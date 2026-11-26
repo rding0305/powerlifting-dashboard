@@ -3,6 +3,7 @@
  * (Today, Plan, Progress, Review, More) replace the placeholder in phase 4.
  */
 import { SignIn } from '../features/auth/SignIn';
+import { ImportSection } from '../features/more/ImportSection';
 import { SessionProvider } from './session';
 import { useSession } from './sessionContext';
 import { Button, Page } from './ui';
@@ -21,6 +22,7 @@ function Home() {
       <p className="text-iron-2">
         Signed in. Logging, blocks and reports arrive here next, one phase at a time.
       </p>
+      <ImportSection />
     </Page>
   );
 }

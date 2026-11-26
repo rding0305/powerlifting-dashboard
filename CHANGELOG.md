@@ -7,6 +7,19 @@ All notable changes to this project are recorded here, in
 
 ### Added
 
+- Spreadsheet import (`npm run import:sheets`): a dependency-free .xlsx reader (zip + XML, size
+  capped, CRC-checked), cell readers for ramps, per-hand dumbbells, rep-time lists,
+  Excel-mangled "8/6" and "8-12", AMRAP results and notes, block sheets (weeks by column, days by
+  date, meet-day attempts, max-out LWU and attempts), the free-text Past Data sheet (years from
+  its header, month typos, moved days), a starting exercise library with aliases, and a review
+  file listing every row as read, guessed or left out. Past days with nothing in the RPE or
+  Velocity column are flagged; where two blocks share a date, the one with recorded effort wins.
+- `POST /api/edit/import`: applies an import file (athlete and exercises matched by name, every
+  record validated, safe to upload twice) and an upload control on the home screen.
+
+### Changed
+
+- RPE may be 0 (about 10 reps in reserve), which the coach's program uses.
 - Spec part 6 (approved): name tabs, optional daily log with backfill, weight comparison chart,
   habits calendar, and a Logging / Healthy-habits leaderboard.
 - Record kinds `day` (daily log, with when each field was first entered) and `target` (per-person

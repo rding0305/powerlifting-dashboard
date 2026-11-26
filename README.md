@@ -1,6 +1,6 @@
 # Powerlifting dashboard
 
-Last updated: 2026-11-25 11:40 PM EST
+Last updated: 2026-11-26 12:36 AM EST
 
 [![check](https://github.com/rding0305/powerlifting-dashboard/actions/workflows/check.yml/badge.svg)](https://github.com/rding0305/powerlifting-dashboard/actions/workflows/check.yml)
 
@@ -54,6 +54,18 @@ More → Backup downloads every record still encrypted (`powerlifting-backup-<da
 SHA-256 manifest). `npm.cmd run restore:check -- <file>` verifies a backup with your keys without
 writing; `npm.cmd run restore -- <file>` loads it into an empty database only. The JSON export is
 readable data for you, not a backup.
+
+## Importing spreadsheets
+
+```sh
+npm.cmd run import:sheets -- --athlete=Raymond --unit=lb "C:\path\Plan.xlsx" "C:\path\Log.xlsx"
+```
+
+Runs locally, sends nothing anywhere and needs no keys. It writes two git-ignored files to
+`private/`: `import-<athlete>-<day>.json` (upload it on the home screen, later More → Import)
+and `import-review-<athlete>-<day>.html` (open it in a browser: every row as read, guessed or
+left out, and a "Please check first" list). Uploading the same or a corrected file replaces what
+it added; nothing is duplicated.
 
 ## CI
 

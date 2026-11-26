@@ -92,9 +92,10 @@ export const BLOCK_TYPES = [
   'max-test',
 ] as const;
 
+/** RPE 0–10 in halves. 0 is real here: the coach trains at "RPE 0", about 10 reps in reserve. */
 const rpeValue = z
   .number()
-  .min(1)
+  .min(0)
   .max(10)
   .refine((n) => Number.isInteger(n * 2), 'RPE goes in halves');
 
