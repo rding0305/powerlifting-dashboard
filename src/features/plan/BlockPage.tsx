@@ -4,12 +4,15 @@
  * a block is written once rather than on every change.
  */
 import { useId, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import type { ReactNode } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ApiError } from '../../app/api';
 import { useAppData, useData, type Rec } from '../../app/dataContext';
 import { NumberInput } from '../../app/NumberInput';
+import { Segmented } from '../../app/Segmented';
 import { Button, Page, Problem } from '../../app/ui';
 import { formatDay, todayIn } from '../../lib/dates';
+import { dayGrid, liftRows } from '../../lib/planViews';
 import { addDay, copyWeek, removeDay, setDay } from '../../lib/planEdit';
 import {
   blockSchema,
@@ -21,7 +24,8 @@ import {
   type Prescription,
 } from '../../lib/schemas';
 import { prescriptionText } from '../../lib/today';
-import { field, newId, TYPE_LABEL } from './shared';
+import { DaysGrid, LiftsGrid } from './BlockViews';
+import { field, newId, STATUS_LABEL, TYPE_LABEL } from './shared';
 
 /** JSON with object keys sorted, so two equal blocks compare equal whatever order keys were set in. */
 function canonical(value: unknown): string {
@@ -42,9 +46,18 @@ const TAG_LABEL: Record<Prescription['tag'], string> = {
   attempt: 'Attempt',
 };
 
+type View = 'days' | 'lifts' | 'edit';
+const VIEWS = [
+  ['days', 'Days'],
+  ['lifts', 'Lifts'],
+  ['edit', 'Edit'],
+] as const;
+
 export function BlockPage() {
   const { blockId } = useParams();
   const data = useAppData();
+  const [params, setParams] = useSearchParams();
+  const view: View = VIEWS.find(([v]) => v === params.get('view'))?.[0] ?? 'days';
   const found = data.blocks.find((b) => b.id === blockId);
   if (!found) {
     return (
@@ -57,10 +70,91 @@ export function BlockPage() {
     );
   }
   const athlete = data.athletes.find((a) => a.id === found.data.athleteId);
-  return <BlockEditor key={found.id} block={found} unit={athlete?.data.unit ?? 'lb'} />;
+  const unit = athlete?.data.unit ?? 'lb';
+  const switcher = (
+    <Segmented
+      label="View"
+      options={VIEWS}
+      value={view}
+      onChange={(v) => {
+        setParams(v === 'days' ? {} : { view: v });
+      }}
+    />
+  );
+  return view === 'edit' ? (
+    <BlockEditor key={found.id} block={found} unit={unit} switcher={switcher} />
+  ) : (
+    <BlockReader block={found} unit={unit} view={view} switcher={switcher} />
+  );
 }
 
-function BlockEditor({ block, unit }: { block: Rec<Block>; unit: 'lb' | 'kg' }) {
+/** Days and Lifts: the block read at a glance, nothing to edit. */
+function BlockReader({
+  block,
+  unit,
+  view,
+  switcher,
+}: {
+  block: Rec<Block>;
+  unit: 'lb' | 'kg';
+  view: 'days' | 'lifts';
+  switcher: ReactNode;
+}) {
+  const data = useAppData();
+  const exercises = useMemo(
+    () => new Map(data.exercises.map((e) => [e.id, e.data])),
+    [data.exercises],
+  );
+  const today = todayIn(new Date());
+  const grid = useMemo(
+    () => dayGrid(block.id, block.data, data.sessions, exercises, unit, today),
+    [block, data.sessions, exercises, unit, today],
+  );
+  const rows = useMemo(
+    () => liftRows(block.id, block.data, data.sessions, exercises, unit),
+    [block, data.sessions, exercises, unit],
+  );
+  const dated = block.data.days.flatMap((d) => (d.date ? [d.date] : [])).sort();
+  const last = dated[dated.length - 1];
+  return (
+    <Page title={block.data.name || 'Block'}>
+      <div className="-mt-4 flex flex-col gap-1">
+        <Link
+          to="/plan"
+          className="font-semibold text-plate-blue underline-offset-4 hover:underline"
+        >
+          All blocks
+        </Link>
+        <p className="text-iron-2">
+          {TYPE_LABEL[block.data.type]}, {STATUS_LABEL[block.data.status].toLowerCase()},{' '}
+          {block.data.weeks} weeks from {formatDay(block.data.startDate)}
+          {last ? ` to ${formatDay(last)}` : ''}
+        </p>
+      </div>
+      {switcher}
+      {view === 'days' ? (
+        <DaysGrid
+          weeks={grid.weeks}
+          dayNumbers={grid.dayNumbers}
+          cells={grid.cells}
+          blockId={block.id}
+        />
+      ) : (
+        <LiftsGrid rows={rows} weeks={grid.weeks} />
+      )}
+    </Page>
+  );
+}
+
+function BlockEditor({
+  block,
+  unit,
+  switcher,
+}: {
+  block: Rec<Block>;
+  unit: 'lb' | 'kg';
+  switcher: ReactNode;
+}) {
   const data = useAppData();
   const { save, remove } = useData();
   const navigate = useNavigate();
@@ -133,6 +227,11 @@ function BlockEditor({ block, unit }: { block: Rec<Block>; unit: 'lb' | 'kg' }) 
       >
         All blocks
       </Link>
+      {dirty ? (
+        <p className="text-small text-iron-2">Save or undo your changes to switch views.</p>
+      ) : (
+        switcher
+      )}
 
       <section
         aria-label="Block settings"

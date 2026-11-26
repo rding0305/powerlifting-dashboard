@@ -7,7 +7,6 @@ import { useId, useState } from 'react';
 import { ApiError } from '../../app/api';
 import { useAppData, useData, type DayValues } from '../../app/dataContext';
 import { Button, Problem } from '../../app/ui';
-import { addDays } from '../../lib/days';
 import { formatDay, todayIn } from '../../lib/dates';
 import type { DayLog } from '../../lib/schemas';
 
@@ -29,53 +28,49 @@ function toText(v: number | undefined): string {
   return v === undefined ? '' : String(v);
 }
 
-export function DailyLogCard({ athleteId, unit }: { athleteId: string; unit: 'lb' | 'kg' }) {
+export function DailyLogCard({
+  athleteId,
+  unit,
+  date,
+}: {
+  athleteId: string;
+  unit: 'lb' | 'kg';
+  date: string;
+}) {
   const data = useAppData();
   const { saveDay } = useData();
   const ids = { heading: useId(), date: useId(), bw: useId(), walk: useId(), minutes: useId() };
   const today = todayIn(new Date());
-  const [date, setDate] = useState(today);
   const day: DayLog | undefined = data.days.find(
     (d) => d.data.athleteId === athleteId && d.data.date === date,
   )?.data;
   return (
     <section aria-labelledby={ids.heading} className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <h2 id={ids.heading} className="text-lead font-semibold">
-          Daily log
-        </h2>
-        <div>
-          <label htmlFor={ids.date} className="sr-only">
-            Day
-          </label>
-          <input
-            id={ids.date}
-            type="date"
-            className={`${field} mt-0 w-auto`}
-            value={date}
-            max={today}
-            min={addDays(today, -365)}
-            onChange={(e) => {
-              if (e.target.value) setDate(e.target.value);
-            }}
-          />
-        </div>
-      </div>
-      {date !== today && (
-        <p className="text-small text-iron-2">
-          Filling in {formatDay(date)}. Entries made more than 3 days after a day don’t earn points.
-        </p>
+      <h2 id={ids.heading} className="text-lead font-semibold">
+        Daily log
+      </h2>
+      {date > today ? (
+        <p className="text-iron-2">The daily log for {formatDay(date)} opens on the day.</p>
+      ) : (
+        date !== today && (
+          <p className="text-small text-iron-2">
+            Filling in {formatDay(date)}. Entries made more than 3 days after a day don’t earn
+            points.
+          </p>
+        )
       )}
       {/* Remount the form per athlete and day so it always starts from what's saved. */}
-      <DailyLogForm
-        key={`${athleteId}-${date}`}
-        athleteId={athleteId}
-        date={date}
-        unit={unit}
-        day={day}
-        saveDay={saveDay}
-        ids={ids}
-      />
+      {date <= today && (
+        <DailyLogForm
+          key={`${athleteId}-${date}`}
+          athleteId={athleteId}
+          date={date}
+          unit={unit}
+          day={day}
+          saveDay={saveDay}
+          ids={ids}
+        />
+      )}
     </section>
   );
 }

@@ -7,6 +7,12 @@ All notable changes to this project are recorded here, in
 
 ### Added
 
+- Today: arrows (and a Mon–Sun strip showing logged, missed and planned days) move between days.
+  The planned session, what was logged on it, and the daily log all follow the chosen day.
+- Plan: a block opens on Days (weeks across, days down, each day's main work and whether it was
+  logged) with Lifts (each main lift and variation across the weeks) beside it; editing moves to
+  Edit.
+
 - Log: a Gear section (knee sleeves: stiff, regular or none; belt), starting from what was worn
   last time. Weekly report facts carry it, so squat work is compared within the same sleeves.
 

@@ -7,6 +7,7 @@ import {
   plannedOn,
   prescriptionText,
   setsText,
+  weekStrip,
 } from './today.js';
 
 const lb = (value: number) => ({ value, unit: 'lb' as const });
@@ -42,6 +43,48 @@ describe('planned days', () => {
     if (!ref) throw new Error('setup');
     const s = { id: 's1', data: { planned: { blockId: 'cur', week: 1, day: 1 } } as Session };
     expect(loggedFor([s], ref)?.id).toBe('s1');
+  });
+});
+
+describe('looking back', () => {
+  it('finds a past day in a finished block when asked to', () => {
+    const past = [{ id: 'old', data: block('done', ['2026-10-05']) }];
+    expect(plannedOn(past, 'a', '2026-10-05')).toBeNull();
+    expect(plannedOn(past, 'a', '2026-10-05', { includeDone: true })?.blockId).toBe('old');
+    // An open block still wins over a finished one on the same date.
+    expect(plannedOn(blocks, 'a', '2026-11-26', { includeDone: true })?.blockId).toBe('cur');
+  });
+
+  it('marks each day of the week done, missed, planned or rest', () => {
+    const logged = {
+      id: 's1',
+      data: { athleteId: 'a', date: '2026-11-23', entries: [] } as unknown as Session,
+    };
+    const week = [
+      { id: 'w', data: block('active', ['2026-11-23', '2026-11-25', '2026-11-27', '2026-11-29']) },
+    ];
+    // Wednesday's planned day was logged a day late, on Thursday.
+    const late = {
+      id: 's2',
+      data: {
+        athleteId: 'a',
+        date: '2026-11-26',
+        planned: { blockId: 'w', week: 1, day: 2 },
+        entries: [],
+      } as unknown as Session,
+    };
+    expect(
+      weekStrip(week, [logged, late], 'a', '2026-11-27', '2026-11-26').map((d) => d.status),
+    ).toEqual(['done', 'rest', 'done', 'done', 'planned', 'rest', 'planned']);
+    expect(weekStrip(week, [logged], 'a', '2026-11-27', '2026-11-26')).toEqual([
+      { date: '2026-11-23', status: 'done' },
+      { date: '2026-11-24', status: 'rest' },
+      { date: '2026-11-25', status: 'missed' },
+      { date: '2026-11-26', status: 'rest' },
+      { date: '2026-11-27', status: 'planned' },
+      { date: '2026-11-28', status: 'rest' },
+      { date: '2026-11-29', status: 'planned' },
+    ]);
   });
 });
 

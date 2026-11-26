@@ -141,7 +141,7 @@ function NewBlockForm({
     setBusy(true);
     try {
       const id = await save('block', undefined, block);
-      await navigate(`/plan/${id}`);
+      await navigate(`/plan/${id}?view=edit`);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Saving failed. Try again.');
       setBusy(false);

@@ -1,14 +1,16 @@
 /**
- * Today: the selected athlete's planned day (or the next one), each exercise with what they did
- * last time, a button into the log, and the daily log.
+ * Today: one day at a time (today unless `?day=` says otherwise). Arrows and the week strip move
+ * between days; the planned session (with what was logged, or last time), the log button and the
+ * daily log all follow the chosen day.
  */
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useAthlete } from '../../app/athleteContext';
 import { useAppData } from '../../app/dataContext';
 import { Page } from '../../app/ui';
-import { formatDay, todayIn } from '../../lib/dates';
+import { formatDay, isIsoDate, todayIn } from '../../lib/dates';
+import { addDays } from '../../lib/days';
 import { backupAge, daysAgo } from '../../lib/status';
-import type { Exercise } from '../../lib/schemas';
+import type { Exercise, Session } from '../../lib/schemas';
 import {
   lastTime,
   loggedFor,
@@ -16,7 +18,10 @@ import {
   plannedOn,
   prescriptionText,
   setsText,
+  weekStrip,
+  type DayStatus,
   type PlannedRef,
+  type Rec,
 } from '../../lib/today';
 import { DailyLogCard } from './DailyLogCard';
 
@@ -27,7 +32,13 @@ const quietLink = 'inline-flex min-h-11 items-center px-2 font-semibold text-pla
 export function TodayPage() {
   const { selected } = useAthlete();
   const data = useAppData();
+  const [params, setParams] = useSearchParams();
   const today = todayIn(new Date());
+  const asked = params.get('day');
+  const day = asked && isIsoDate(asked) ? asked : today;
+  const go = (d: string) => {
+    setParams(d === today ? {} : { day: d });
+  };
   if (!selected) {
     return (
       <Page title="Today">
@@ -43,30 +54,38 @@ export function TodayPage() {
   }
   const unit = selected.data.unit;
   const exercises = new Map(data.exercises.map((e) => [e.id, e.data] as [string, Exercise]));
-  const ref = plannedOn(data.blocks, selected.id, today);
-  const next = ref ? null : nextPlanned(data.blocks, selected.id, today);
+  // Past days can belong to finished blocks; today and later follow the open ones.
+  const ref = plannedOn(data.blocks, selected.id, day, { includeDone: day < today });
+  const next = ref ? null : nextPlanned(data.blocks, selected.id, day);
   const logged = ref ? loggedFor(data.sessions, ref) : null;
-  const unplannedToday = data.sessions.filter(
-    (s) => s.data.athleteId === selected.id && s.data.date === today && !s.data.planned,
+  const unplanned = data.sessions.filter(
+    (s) => s.data.athleteId === selected.id && s.data.date === day && !s.data.planned,
   );
+  const isToday = day === today;
 
   return (
     <Page title="Today">
-      <p className="-mt-4 text-iron-2">{formatDay(today)}</p>
-      <AppHealth />
+      <DateBar day={day} today={today} go={go} />
+      <WeekStrip
+        days={weekStrip(data.blocks, data.sessions, selected.id, day, today)}
+        day={day}
+        today={today}
+        go={go}
+      />
+      {isToday && <AppHealth />}
       {ref ? (
         <PlannedDayCard
           refDay={ref}
           athleteId={selected.id}
-          today={today}
+          day={day}
           exercises={exercises}
           unit={unit}
-          logged={logged?.id ?? null}
+          logged={logged}
           sessions={data.sessions}
         />
       ) : (
-        <section className="flex flex-col gap-3" aria-label="No session planned today">
-          <p>No session planned today.</p>
+        <section className="flex flex-col gap-3" aria-label="No session planned">
+          <p>{isToday ? 'No session planned today.' : 'No session planned on this day.'}</p>
           {next?.day.date && (
             <p className="text-iron-2">
               Next: {formatDay(next.day.date)}, {next.block.name} week {next.day.week} day{' '}
@@ -76,17 +95,137 @@ export function TodayPage() {
         </section>
       )}
       <div className="flex flex-wrap gap-2">
-        {unplannedToday.map((s) => (
+        {unplanned.map((s) => (
           <Link key={s.id} to={`/log?session=${s.id}`} className={quietLink}>
-            Edit today’s extra session
+            {isToday ? 'Edit today’s extra session' : 'Edit this day’s extra session'}
           </Link>
         ))}
-        <Link to={`/log?date=${today}`} className={quietLink}>
+        <Link to={`/log?date=${day}`} className={quietLink}>
           Log an unplanned session
         </Link>
       </div>
-      <DailyLogCard athleteId={selected.id} unit={unit} />
+      <DailyLogCard athleteId={selected.id} unit={unit} date={day} />
     </Page>
+  );
+}
+
+/** "Today", "Yesterday", "Tomorrow", "3 days ago" or "In 4 days". */
+function relative(day: string, today: string): string {
+  const n = Math.round(
+    (Date.parse(`${day}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000,
+  );
+  if (n === 0) return 'Today';
+  if (n === -1) return 'Yesterday';
+  if (n === 1) return 'Tomorrow';
+  return n < 0 ? `${String(-n)} days ago` : `In ${String(n)} days`;
+}
+
+const arrow =
+  'inline-flex size-11 items-center justify-center rounded-md text-lead text-iron hover:bg-surface';
+
+function DateBar({ day, today, go }: { day: string; today: string; go: (d: string) => void }) {
+  return (
+    <div className="-mx-2 -mt-4 grid grid-cols-[2.75rem_1fr_2.75rem] items-center">
+      <button
+        type="button"
+        className={arrow}
+        aria-label="Previous day"
+        onClick={() => {
+          go(addDays(day, -1));
+        }}
+      >
+        ‹
+      </button>
+      <div className="text-center" aria-live="polite">
+        <p className="scoreboard text-lead font-semibold">{formatDay(day)}</p>
+        <p className="text-small text-iron-2">
+          {relative(day, today)}
+          {day !== today && (
+            <>
+              {' · '}
+              <button
+                type="button"
+                className="min-h-11 font-semibold text-plate-blue underline underline-offset-4"
+                onClick={() => {
+                  go(today);
+                }}
+              >
+                Back to today
+              </button>
+            </>
+          )}
+        </p>
+      </div>
+      <button
+        type="button"
+        className={arrow}
+        aria-label="Next day"
+        onClick={() => {
+          go(addDays(day, 1));
+        }}
+      >
+        ›
+      </button>
+    </div>
+  );
+}
+
+const STATUS_LABEL: Record<DayStatus, string> = {
+  done: 'logged',
+  missed: 'missed',
+  planned: 'planned',
+  rest: 'nothing planned',
+};
+const DOT: Record<DayStatus, string> = {
+  done: 'bg-plate-green',
+  missed: 'bg-plate-red',
+  planned: 'border border-current',
+  rest: '',
+};
+const weekday = (date: string) =>
+  new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' }).format(
+    new Date(`${date}T12:00:00Z`),
+  );
+
+function WeekStrip({
+  days,
+  day,
+  today,
+  go,
+}: {
+  days: { date: string; status: DayStatus }[];
+  day: string;
+  today: string;
+  go: (d: string) => void;
+}) {
+  return (
+    <div role="group" aria-label="This week" className="grid grid-cols-7 gap-1">
+      {days.map((d) => {
+        const on = d.date === day;
+        const num = String(Number(d.date.slice(8)));
+        return (
+          <button
+            key={d.date}
+            type="button"
+            aria-pressed={on}
+            aria-label={`${weekday(d.date)} ${num}, ${STATUS_LABEL[d.status]}${d.date === today ? ', today' : ''}`}
+            className={`flex min-h-14 flex-col items-center justify-center rounded-md text-small ${on ? 'bg-iron text-on-iron' : 'text-iron-2 hover:bg-surface'}`}
+            onClick={() => {
+              go(d.date);
+            }}
+          >
+            <span aria-hidden="true">{weekday(d.date)}</span>
+            <span
+              aria-hidden="true"
+              className={`scoreboard font-semibold ${on ? '' : 'text-iron'} ${d.date === today ? 'underline decoration-2 underline-offset-4' : ''}`}
+            >
+              {num}
+            </span>
+            <span aria-hidden="true" className={`mt-1 size-1.5 rounded-full ${DOT[d.status]}`} />
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -127,7 +266,7 @@ function AppHealth() {
 function PlannedDayCard({
   refDay,
   athleteId,
-  today,
+  day: date,
   exercises,
   unit,
   logged,
@@ -135,13 +274,17 @@ function PlannedDayCard({
 }: {
   refDay: PlannedRef;
   athleteId: string;
-  today: string;
+  day: string;
   exercises: Map<string, Exercise>;
   unit: 'lb' | 'kg';
-  logged: string | null;
+  logged: Rec<Session> | null;
   sessions: Parameters<typeof lastTime>[0];
 }) {
   const { block, day } = refDay;
+  const done = (prescriptionId: string) =>
+    logged?.data.entries
+      .filter((e) => e.prescriptionId === prescriptionId)
+      .flatMap((e) => e.sets) ?? [];
   return (
     <section aria-labelledby="planned-heading" className="flex flex-col gap-3">
       <div>
@@ -152,7 +295,8 @@ function PlannedDayCard({
       </div>
       <ol className="divide-y divide-hairline rounded-lg bg-surface">
         {day.items.map((p) => {
-          const last = lastTime(sessions, athleteId, p.exerciseId, today);
+          const last = lastTime(sessions, athleteId, p.exerciseId, date);
+          const sets = done(p.id);
           return (
             <li key={p.id} className="flex flex-col gap-0.5 px-4 py-3">
               <span className="font-semibold">
@@ -160,9 +304,15 @@ function PlannedDayCard({
               </span>
               <span className="scoreboard text-lead">{prescriptionText(p, unit)}</span>
               {p.note && <span className="text-small text-iron-2">{p.note}</span>}
-              <span className="text-small text-iron-2">
-                {last ? `Last time: ${setsText(last.sets, unit)}` : 'No earlier sets'}
-              </span>
+              {logged ? (
+                <span className="text-small text-iron-2">
+                  {sets.length > 0 ? `Done: ${setsText(sets, unit)}` : 'Not logged'}
+                </span>
+              ) : (
+                <span className="text-small text-iron-2">
+                  {last ? `Last time: ${setsText(last.sets, unit)}` : 'No earlier sets'}
+                </span>
+              )}
             </li>
           );
         })}
@@ -174,8 +324,8 @@ function PlannedDayCard({
         <Link
           to={
             logged
-              ? `/log?session=${logged}`
-              : `/log?date=${today}&block=${refDay.blockId}&week=${String(day.week)}&day=${String(day.day)}`
+              ? `/log?session=${logged.id}`
+              : `/log?date=${date}&block=${refDay.blockId}&week=${String(day.week)}&day=${String(day.day)}`
           }
           className={primaryLink}
         >

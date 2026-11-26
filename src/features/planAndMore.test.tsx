@@ -103,7 +103,7 @@ describe('Plan', () => {
 
   it('edits a prescription, copies the week with a load step, and saves the block once', async () => {
     const calls = stubApi(base);
-    window.history.pushState({}, '', '/plan/b2');
+    window.history.pushState({}, '', '/plan/b2?view=edit');
     const { container } = render(<App />);
     expect(await screen.findByRole('heading', { level: 1, name: 'Mesocycle 4' })).toBeVisible();
     expect(screen.getByText('3 × 4 @ 270 lb')).toBeVisible();
@@ -137,7 +137,7 @@ describe('Plan', () => {
 
   it('adds an exercise to a day only once it is complete', async () => {
     const calls = stubApi(base);
-    window.history.pushState({}, '', '/plan/b2');
+    window.history.pushState({}, '', '/plan/b2?view=edit');
     render(<App />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
@@ -167,7 +167,7 @@ describe('Block editor safeguards', () => {
       const b2 = blocks.find((x) => x.id === 'b2');
       if (b2) b2.data = { ...b2.data, name: 'Renamed elsewhere' };
     });
-    window.history.pushState({}, '', '/plan/b2');
+    window.history.pushState({}, '', '/plan/b2?view=edit');
     render(<App />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
@@ -191,7 +191,7 @@ describe('Block editor safeguards', () => {
 
   it('shows Saved, not Unsaved changes, once the save lands', async () => {
     stubApi(base);
-    window.history.pushState({}, '', '/plan/b2');
+    window.history.pushState({}, '', '/plan/b2?view=edit');
     render(<App />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
@@ -212,7 +212,7 @@ describe('Block editor safeguards', () => {
 
   it('accepts a planned load of 0 (bodyweight only)', async () => {
     const calls = stubApi(base);
-    window.history.pushState({}, '', '/plan/b2');
+    window.history.pushState({}, '', '/plan/b2?view=edit');
     render(<App />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
@@ -241,7 +241,7 @@ describe('Block editor safeguards', () => {
         },
       },
     ]);
-    window.history.pushState({}, '', '/plan/b2');
+    window.history.pushState({}, '', '/plan/b2?view=edit');
     const { container } = render(<App />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Delete block' }));
@@ -262,6 +262,70 @@ describe('Block editor safeguards', () => {
       kind: 'block',
       id: 'b2',
     });
+  });
+
+  it('opens on the Days grid, turns to Lifts, and edits under Edit', async () => {
+    const twoWeeks = {
+      ...block('Mesocycle 4', '2026-11-02', 'active'),
+      days: [
+        { week: 1, day: 1, date: '2026-11-02', items: [rx] },
+        {
+          week: 2,
+          day: 1,
+          date: '2026-11-09',
+          items: [
+            { ...rx, id: 'rx2', load: { kind: 'weight', weight: { value: 275, unit: 'lb' } } },
+          ],
+        },
+      ],
+    };
+    stubApi({ ...base, blocks: [{ id: 'b2', data: twoWeeks }] }, [
+      {
+        id: 's1',
+        data: {
+          athleteId: 'a1',
+          date: '2026-11-02',
+          planned: { blockId: 'b2', week: 1, day: 1 },
+          type: 'normal',
+          entries: [
+            {
+              exerciseId: 'sq',
+              prescriptionId: 'rx1',
+              sets: [1, 2, 3].map(() => ({
+                load: { value: 270, unit: 'lb' },
+                reps: 4,
+                tag: 'working',
+                made: true,
+              })),
+            },
+          ],
+          createdAt: '2026-11-02T20:00:00.000Z',
+        },
+      },
+    ]);
+    window.history.pushState({}, '', '/plan/b2');
+    const { container } = render(<App />);
+    const user = userEvent.setup();
+    const day1 = await screen.findByRole('link', {
+      name: /^Week 1 day 1, .*logged: Squat 3 × 4 @ 270$/,
+    });
+    expect(day1).toHaveAttribute('href', '/today?day=2026-11-02');
+    expect(
+      screen.getByRole('link', { name: /^Week 2 day 1, .*: Squat 3 × 4 @ 275$/ }),
+    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Save block' })).not.toBeInTheDocument();
+    await expectNoAxeViolations(container);
+
+    await user.click(screen.getByRole('radio', { name: 'Lifts' }));
+    const table = screen.getByRole('table', { name: 'Back-offs and variations' });
+    const row = within(table).getByRole('row', { name: /Squat/ });
+    expect(row).toHaveTextContent('270');
+    expect(row).toHaveTextContent('3 × 4');
+    expect(row).toHaveTextContent('+5');
+    await expectNoAxeViolations(container);
+
+    await user.click(screen.getByRole('radio', { name: 'Edit' }));
+    expect(screen.getByRole('button', { name: 'Save block' })).toBeVisible();
   });
 
   it('opens a logged day’s sets, or logs an unlogged day, from the plan', async () => {
@@ -291,7 +355,7 @@ describe('Block editor safeguards', () => {
         },
       },
     ]);
-    window.history.pushState({}, '', '/plan/b2');
+    window.history.pushState({}, '', '/plan/b2?view=edit');
     const { container } = render(<App />);
     const user = userEvent.setup();
     const edit = await screen.findByRole('link', { name: 'Edit day 1’s sets' });

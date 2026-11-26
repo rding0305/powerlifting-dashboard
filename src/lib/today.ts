@@ -17,20 +17,30 @@ export interface PlannedRef {
   day: PlannedDay;
 }
 
-/** Blocks that can still be followed: active first, then drafts. Finished blocks are history. */
-function openBlocks(blocks: readonly Rec<Block>[], athleteId: string): Rec<Block>[] {
+const STATUS_ORDER: Record<Block['status'], number> = { active: 0, draft: 1, done: 2 };
+
+/**
+ * Blocks that can still be followed: active first, then drafts. Finished blocks are history,
+ * included (last) only when looking back at a past day.
+ */
+function openBlocks(
+  blocks: readonly Rec<Block>[],
+  athleteId: string,
+  includeDone = false,
+): Rec<Block>[] {
   return blocks
-    .filter((b) => b.data.athleteId === athleteId && b.data.status !== 'done')
-    .sort((a, b) => (a.data.status === 'active' ? -1 : 0) - (b.data.status === 'active' ? -1 : 0));
+    .filter((b) => b.data.athleteId === athleteId && (includeDone || b.data.status !== 'done'))
+    .sort((a, b) => STATUS_ORDER[a.data.status] - STATUS_ORDER[b.data.status]);
 }
 
-/** The planned day on `date`, or null. */
+/** The planned day on `date`, or null. `includeDone` also looks in finished blocks. */
 export function plannedOn(
   blocks: readonly Rec<Block>[],
   athleteId: string,
   date: string,
+  { includeDone = false }: { includeDone?: boolean } = {},
 ): PlannedRef | null {
-  for (const b of openBlocks(blocks, athleteId)) {
+  for (const b of openBlocks(blocks, athleteId, includeDone)) {
     const day = b.data.days.find((d) => d.date === date);
     if (day) return { blockId: b.id, block: b.data, day };
   }
@@ -64,6 +74,43 @@ export function loggedFor(sessions: readonly Rec<Session>[], ref: PlannedRef): R
         s.data.planned.day === ref.day.day,
     ) ?? null
   );
+}
+
+export type DayStatus = 'done' | 'missed' | 'planned' | 'rest';
+
+/**
+ * The Monday-to-Sunday week around `day`: each date logged (any session), missed (a planned day
+ * before `today` with nothing logged), planned (today or later) or a rest day.
+ */
+export function weekStrip(
+  blocks: readonly Rec<Block>[],
+  sessions: readonly Rec<Session>[],
+  athleteId: string,
+  day: string,
+  today: string,
+): { date: string; status: DayStatus }[] {
+  const d = new Date(`${day}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return Array.from({ length: 7 }, (_, i) => {
+    const x = new Date(d);
+    x.setUTCDate(d.getUTCDate() + i);
+    const date = x.toISOString().slice(0, 10);
+    // The same rules as the day itself: finished blocks only for past days, and a planned day
+    // counts as logged by the session logged against it, whatever date that session has.
+    const ref = plannedOn(blocks, athleteId, date, { includeDone: date < today });
+    const planned = ref !== null;
+    const logged =
+      (ref !== null && loggedFor(sessions, ref) !== null) ||
+      sessions.some((s) => s.data.athleteId === athleteId && s.data.date === date);
+    const status: DayStatus = logged
+      ? 'done'
+      : !planned
+        ? 'rest'
+        : date < today
+          ? 'missed'
+          : 'planned';
+    return { date, status };
+  });
 }
 
 export function repsText(r: Reps): string {

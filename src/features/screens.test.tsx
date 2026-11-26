@@ -208,6 +208,62 @@ describe('Today and Log', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Mark at least one set done');
   });
 
+  it('moves between days with the arrows and the week strip, and the daily log follows', async () => {
+    stubApi(withPlan);
+    const { container } = render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Mesocycle 5, week 1 day 1' })).toBeVisible();
+    const week = screen.getByRole('group', { name: 'This week' });
+    const days = within(week).getAllByRole('button');
+    expect(days).toHaveLength(7);
+    expect(within(week).getByRole('button', { name: /planned, today$/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expectNoAxeViolations(container);
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Previous day' }));
+    expect(screen.getByText('No session planned on this day.')).toBeVisible();
+    expect(screen.getByText(/^Filling in/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Next day' }));
+    await user.click(screen.getByRole('button', { name: 'Next day' }));
+    expect(screen.getByText('Tomorrow', { exact: false })).toBeVisible();
+    expect(screen.getByText(/opens on the day/)).toBeVisible();
+    expect(screen.queryByLabelText('Bodyweight (lb)')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back to today' }));
+    expect(screen.getByRole('heading', { name: 'Mesocycle 5, week 1 day 1' })).toBeVisible();
+  });
+
+  it('shows what was done on a logged day instead of last time', async () => {
+    stubApi(withPlan, [
+      {
+        id: 's1',
+        data: {
+          athleteId: 'a1',
+          date: today,
+          planned: { blockId: 'b1', week: 1, day: 1 },
+          type: 'normal',
+          entries: [
+            {
+              exerciseId: 'sq',
+              prescriptionId: 'rx1',
+              sets: [{ load: lb(280), reps: 3, tag: 'working', made: true, repTime: 1.1 }],
+            },
+          ],
+          createdAt: `${today}T18:00:00.000Z`,
+        },
+      },
+    ]);
+    render(<App />);
+    expect(await screen.findByText('Done: 280 × 3, 1.1s')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Edit this session' })).toHaveAttribute(
+      'href',
+      '/log?session=s1',
+    );
+    const week = screen.getByRole('group', { name: 'This week' });
+    expect(within(week).getByRole('button', { name: /logged, today$/ })).toBeVisible();
+  });
+
   it('starts from the gear worn last time and saves a change to it', async () => {
     const earlier = {
       id: 's0',
