@@ -6,39 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../app/App';
 import { expectNoAxeViolations } from '../test/axe';
-
-interface Call {
-  path: string;
-  body: unknown;
-}
-
-function stubApi(base: Record<string, unknown>) {
-  const calls: Call[] = [];
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((path: string, init?: RequestInit) => {
-      const raw = init?.body;
-      calls.push({ path, body: typeof raw === 'string' ? (JSON.parse(raw) as unknown) : null });
-      const p = path.split('?')[0];
-      const body =
-        p === '/api/auth/session'
-          ? { authenticated: true }
-          : p === '/api/data/base'
-            ? base
-            : p === '/api/data/sessions' || p === '/api/data/days'
-              ? { records: [] }
-              : p === '/api/edit/save'
-                ? { id: 'new-id' }
-                : p === '/api/edit/day'
-                  ? { day: {} }
-                  : null;
-      return Promise.resolve(
-        new Response(JSON.stringify(body ?? { error: 'Not found' }), { status: body ? 200 : 404 }),
-      );
-    }),
-  );
-  return calls;
-}
+import { stubApi } from '../test/stubApi';
 
 const athlete = (name: string, order: number) => ({
   name,

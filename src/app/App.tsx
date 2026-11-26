@@ -4,6 +4,8 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { SignIn } from '../features/auth/SignIn';
 import { LogPage } from '../features/log/LogPage';
+import { BlockPage } from '../features/plan/BlockPage';
+import { PlanPage } from '../features/plan/PlanPage';
 import { TodayPage } from '../features/today/TodayPage';
 import { MorePage } from '../features/more/MorePage';
 import { Later } from '../features/placeholder/Later';
@@ -41,12 +43,8 @@ function Loaded() {
           <Route index element={<Navigate to="/today" replace />} />
           <Route path="today" element={<TodayPage />} />
           <Route path="log" element={<LogPage />} />
-          <Route
-            path="plan"
-            element={
-              <Later title="Plan" what="Blocks as week-by-day grids you can edit." when="phase 4" />
-            }
-          />
+          <Route path="plan" element={<PlanPage />} />
+          <Route path="plan/:blockId" element={<BlockPage />} />
           <Route
             path="progress"
             element={

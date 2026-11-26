@@ -1,0 +1,133 @@
+/**
+ * Editing a block's plan: pure functions that return a new block. Prescription ids are fresh
+ * wherever a prescription is copied, so a logged set never points at two plan rows.
+ */
+import type { Unit } from './commonSchemas.js';
+import { addDays } from './days.js';
+import type { Block, PlannedDay, Prescription } from './schemas.js';
+import { fromKg, toKg } from './units.js';
+
+export type IdMaker = () => string;
+
+export interface Progression {
+  /** Added to every planned weight (in its own unit after conversion); null for none. */
+  load: { value: number; unit: Unit } | null;
+  /** Added to fixed reps and to both ends of a range; AMRAP is left alone. */
+  reps: number;
+}
+
+const quarter = (n: number) => Math.round(n * 4) / 4;
+
+/** One prescription moved on by a progression, with a fresh id. */
+export function progress(p: Prescription, step: Progression, newId: IdMaker): Prescription {
+  const load =
+    p.load.kind === 'weight' && step.load
+      ? {
+          kind: 'weight' as const,
+          weight: {
+            value: quarter(p.load.weight.value + fromKg(toKg(step.load), p.load.weight.unit)),
+            unit: p.load.weight.unit,
+          },
+        }
+      : p.load;
+  const reps =
+    p.reps.kind === 'fixed'
+      ? { kind: 'fixed' as const, n: Math.max(1, p.reps.n + step.reps) }
+      : p.reps.kind === 'range'
+        ? {
+            kind: 'range' as const,
+            min: Math.max(1, p.reps.min + step.reps),
+            max: Math.max(2, p.reps.max + step.reps),
+          }
+        : p.reps;
+  return { ...p, id: newId(), load, reps };
+}
+
+/**
+ * Copy week `from` onto week `to` with a progression (replacing any days already in `to`).
+ * Dates move by 7 days per week of distance. Grows the block if `to` is past its end.
+ */
+export function copyWeek(
+  block: Block,
+  from: number,
+  to: number,
+  step: Progression,
+  newId: IdMaker,
+): Block {
+  const source = block.days.filter((d) => d.week === from);
+  const copied: PlannedDay[] = source.map((d) => ({
+    ...d,
+    week: to,
+    ...(d.date ? { date: addDays(d.date, (to - from) * 7) } : {}),
+    items: d.items.map((p) => progress(p, step, newId)),
+  }));
+  const days = [...block.days.filter((d) => d.week !== to), ...copied].sort(
+    (a, b) => a.week - b.week || a.day - b.day,
+  );
+  return { ...block, weeks: Math.max(block.weeks, to), days };
+}
+
+/** The day after the block's last planned date (or its start plus its length in weeks). */
+export function blockEnd(block: Block): string {
+  const dates = block.days.flatMap((d) => (d.date ? [d.date] : [])).sort();
+  const last = dates[dates.length - 1];
+  return last ? addDays(last, 1) : addDays(block.startDate, block.weeks * 7);
+}
+
+/**
+ * A draft of the next block: same days and exercises, dates moved to start at `start`
+ * (keeping each day's weekday offset), a fresh id for every prescription.
+ */
+export function nextBlockFrom(block: Block, name: string, start: string, newId: IdMaker): Block {
+  const shift = (date: string) => {
+    const offset = Math.round(
+      (Date.parse(`${date}T00:00:00Z`) - Date.parse(`${block.startDate}T00:00:00Z`)) / 86_400_000,
+    );
+    return addDays(start, offset);
+  };
+  return {
+    athleteId: block.athleteId,
+    name,
+    type: block.type,
+    startDate: start,
+    weeks: block.weeks,
+    daysPerWeek: block.daysPerWeek,
+    status: 'draft',
+    ...(block.goal ? { goal: block.goal } : {}),
+    days: block.days.map((d) => ({
+      ...d,
+      ...(d.date ? { date: shift(d.date) } : {}),
+      items: d.items.map((p) => ({ ...p, id: newId() })),
+    })),
+  };
+}
+
+/** An empty day at the end of a week, dated the day after the week's last day if it has one. */
+export function addDay(block: Block, week: number): Block {
+  const inWeek = block.days.filter((d) => d.week === week);
+  const dayNumber = Math.max(0, ...inWeek.map((d) => d.day)) + 1;
+  const lastDate = inWeek
+    .flatMap((d) => (d.date ? [d.date] : []))
+    .sort()
+    .pop();
+  const date = lastDate ? addDays(lastDate, 1) : addDays(block.startDate, (week - 1) * 7);
+  const day: PlannedDay = { week, day: dayNumber, date, items: [] };
+  return {
+    ...block,
+    daysPerWeek: Math.max(block.daysPerWeek, dayNumber),
+    days: [...block.days, day].sort((a, b) => a.week - b.week || a.day - b.day),
+  };
+}
+
+/** Replace one day (found by week and day number). */
+export function setDay(block: Block, day: PlannedDay): Block {
+  return {
+    ...block,
+    days: block.days.map((d) => (d.week === day.week && d.day === day.day ? day : d)),
+  };
+}
+
+/** Remove a day; later days in the week keep their numbers (sessions point at them). */
+export function removeDay(block: Block, week: number, day: number): Block {
+  return { ...block, days: block.days.filter((d) => !(d.week === week && d.day === day)) };
+}

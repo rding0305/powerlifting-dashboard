@@ -1,0 +1,58 @@
+/**
+ * A stubbed fetch for screen tests: a signed-in session, the given base data (and sessions), and a
+ * log of calls. Saves land in the stub's own copy of the base, so the reload after a save sees
+ * them, as it would against the real API.
+ */
+import { vi } from 'vitest';
+
+export interface Call {
+  path: string;
+  body: unknown;
+}
+
+interface Rec {
+  id: string;
+  data: unknown;
+}
+
+export function stubApi(initial: Record<string, unknown>, sessions: Rec[] = []) {
+  const calls: Call[] = [];
+  const base = structuredClone(initial);
+  const remember = (body: unknown) => {
+    const { kind, id, data } = body as { kind: string; id?: string; data: unknown };
+    const list = base[`${kind}s`];
+    if (!Array.isArray(list)) return;
+    const records = list as Rec[];
+    const at = records.findIndex((r) => r.id === id);
+    if (at >= 0) records[at] = { id: id ?? 'new-id', data };
+    else records.push({ id: id ?? 'new-id', data });
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((path: string, init?: RequestInit) => {
+      const raw = init?.body;
+      const sent = typeof raw === 'string' ? (JSON.parse(raw) as unknown) : null;
+      calls.push({ path, body: sent });
+      const p = path.split('?')[0];
+      if (p === '/api/edit/save') remember(sent);
+      const body =
+        p === '/api/auth/session'
+          ? { authenticated: true }
+          : p === '/api/data/base'
+            ? base
+            : p === '/api/data/sessions'
+              ? { records: sessions }
+              : p === '/api/data/days'
+                ? { records: [] }
+                : p === '/api/edit/save'
+                  ? { id: 'new-id' }
+                  : p === '/api/edit/day' || p === '/api/edit/delete'
+                    ? { day: {}, ok: true }
+                    : null;
+      return Promise.resolve(
+        new Response(JSON.stringify(body ?? { error: 'Not found' }), { status: body ? 200 : 404 }),
+      );
+    }),
+  );
+  return calls;
+}

@@ -1,6 +1,6 @@
 /**
  * More: athletes, appearance, your data (backup, export, import) and signing out.
- * Exercises and targets join here with the screens that use them.
+ * Also each athlete's targets and the shared exercise library.
  */
 import { useId, useState } from 'react';
 import { ApiError } from '../../app/api';
@@ -9,7 +9,9 @@ import { useSession } from '../../app/sessionContext';
 import { readAppearance, setAppearance, type Appearance } from '../../app/theme';
 import { Button, Page, Problem } from '../../app/ui';
 import { AthletesSection } from './AthletesSection';
+import { ExercisesSection } from './ExercisesSection';
 import { ImportSection } from './ImportSection';
+import { TargetsSection } from './TargetsSection';
 
 function AppearanceSection() {
   const heading = useId();
@@ -128,6 +130,8 @@ export function MorePage() {
   return (
     <Page title="More">
       <AthletesSection />
+      <TargetsSection />
+      <ExercisesSection />
       <AppearanceSection />
       <DataSection />
       <ImportSection />

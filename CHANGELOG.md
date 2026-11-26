@@ -7,6 +7,16 @@ All notable changes to this project are recorded here, in
 
 ### Added
 
+- Plan: each athlete's blocks, newest first, and a new block either blank or started from the
+  latest (same days and exercises, dates moved on, as a draft). The block editor changes name,
+  type, status and goal, switches weeks, edits each day's date and exercises (sets, reps as a
+  number, range or AMRAP, load as weight, % or work up, RPE range, kind, note), reorders, adds
+  days and weeks, and copies a week forward with a load and rep step. One Save writes the block.
+  Deleting asks first, and a day with a logged session can't be removed.
+- More → Targets: calories, macros, steps, incline walk and sleep per athlete, from today on.
+  Changing them on the same day updates that day's record; past days keep their targets.
+- More → Exercises: find by name or alias, add and edit (aliases, kind, lift, load type, unit,
+  main and helper muscles). A name another exercise already uses is refused.
 - Today: the selected athlete's planned day (or the next one), each exercise with last time's
   sets and rep time, Start or Edit session, an unplanned session, and the daily log
   (bodyweight, calories and macros, steps, incline walk, sleep) for today or earlier days.

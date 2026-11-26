@@ -1,0 +1,327 @@
+/**
+ * Plan (blocks list, new block, block editor) and More → Targets and Exercises, against a stubbed
+ * API: what each screen shows and exactly what it sends to save.
+ */
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../app/App';
+import { expectNoAxeViolations } from '../test/axe';
+import { stubApi, type Call } from '../test/stubApi';
+
+const today = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/New_York',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+}).format(new Date());
+
+const exercise = (name: string, aliases: string[] = []) => ({
+  name,
+  aliases,
+  role: 'competition',
+  lift: 'squat',
+  primary: ['quads'],
+  secondary: [],
+  loadType: 'barbell',
+  defaultUnit: 'lb',
+});
+
+const rx = {
+  id: 'rx1',
+  exerciseId: 'sq',
+  sets: 3,
+  reps: { kind: 'fixed', n: 4 },
+  load: { kind: 'weight', weight: { value: 270, unit: 'lb' } },
+  tag: 'working',
+};
+
+const block = (name: string, startDate: string, status: string) => ({
+  athleteId: 'a1',
+  name,
+  type: 'strength',
+  startDate,
+  weeks: 2,
+  daysPerWeek: 1,
+  status,
+  days: [{ week: 1, day: 1, date: startDate, items: [rx] }],
+});
+
+const base = {
+  athletes: [
+    { id: 'a1', data: { name: 'Raymond', unit: 'lb', timedRep: 'last', archived: false } },
+  ],
+  exercises: [{ id: 'sq', data: exercise('Squat', ['Comp Squat']) }],
+  blocks: [
+    { id: 'b1', data: block('Mesocycle 3', '2026-09-28', 'done') },
+    { id: 'b2', data: block('Mesocycle 4', '2026-11-02', 'active') },
+  ],
+  meets: [],
+  notes: [],
+  targets: [],
+};
+
+const saved = (calls: Call[]) =>
+  calls.filter((c) => c.path === '/api/edit/save').map((c) => c.body);
+
+beforeEach(() => {
+  window.localStorage.clear();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('Plan', () => {
+  it('lists blocks newest first and starts the next block from the latest as a draft', async () => {
+    const calls = stubApi(base);
+    window.history.pushState({}, '', '/plan');
+    const { container } = render(<App />);
+    const links = await screen.findAllByRole('link', { name: /Mesocycle/ });
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/plan/b2', '/plan/b1']);
+    expect(
+      within(screen.getByRole('link', { name: /Mesocycle 4/ })).getByText('Running'),
+    ).toBeVisible();
+    await expectNoAxeViolations(container);
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'New block' }));
+    expect(screen.getByLabelText(/Start from Mesocycle 4/)).toBeChecked();
+    await user.type(screen.getByLabelText('Name'), 'Mesocycle 5');
+    await user.click(screen.getByRole('button', { name: 'Create block' }));
+    const [body] = saved(calls);
+    expect(body).toMatchObject({
+      kind: 'block',
+      data: {
+        name: 'Mesocycle 5',
+        status: 'draft',
+        // The day after Mesocycle 4's last planned date.
+        startDate: '2026-11-03',
+        days: [{ week: 1, day: 1, date: '2026-11-03', items: [{ exerciseId: 'sq', sets: 3 }] }],
+      },
+    });
+  });
+
+  it('edits a prescription, copies the week with a load step, and saves the block once', async () => {
+    const calls = stubApi(base);
+    window.history.pushState({}, '', '/plan/b2');
+    const { container } = render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Mesocycle 4' })).toBeVisible();
+    expect(screen.getByText('3 × 4 @ 270 lb')).toBeVisible();
+    const user = userEvent.setup();
+    const save = screen.getByRole('button', { name: 'Save block' });
+    expect(save).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const sets = screen.getByLabelText('Sets');
+    await user.clear(sets);
+    await user.type(sets, '4');
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByText('4 × 4 @ 270 lb')).toBeVisible();
+    expect(screen.getByText('Unsaved changes.')).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Copy to week 2' }));
+    expect(screen.getByRole('button', { name: 'Week 2' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('4 × 4 @ 275 lb')).toBeVisible();
+    await expectNoAxeViolations(container);
+
+    await user.click(save);
+    const [body] = saved(calls);
+    expect(body).toMatchObject({ kind: 'block', id: 'b2' });
+    const days = (body as { data: { days: { week: number; date: string }[] } }).data.days;
+    expect(days.map((d) => [d.week, d.date])).toEqual([
+      [1, '2026-11-02'],
+      [2, '2026-11-09'],
+    ]);
+    expect(saved(calls)).toHaveLength(1);
+  });
+
+  it('adds an exercise to a day only once it is complete', async () => {
+    const calls = stubApi(base);
+    window.history.pushState({}, '', '/plan/b2');
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByText('Choose an exercise.')).toBeVisible();
+    await user.selectOptions(screen.getByLabelText('Exercise'), 'sq');
+    await user.selectOptions(screen.getByLabelText('Load as'), 'open');
+    await user.selectOptions(screen.getByLabelText('RPE from'), '8');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(screen.getByRole('button', { name: 'Save block' }));
+    const items = (saved(calls)[0] as { data: { days: { items: Record<string, unknown>[] }[] } })
+      .data.days[0]?.items;
+    expect(items?.[1]).toMatchObject({
+      exerciseId: 'sq',
+      sets: 3,
+      reps: { kind: 'fixed', n: 5 },
+      load: { kind: 'open' },
+      rpe: { min: 8, max: 8 },
+    });
+  });
+});
+
+describe('Block editor safeguards', () => {
+  it('shows Saved, not Unsaved changes, once the save lands', async () => {
+    stubApi(base);
+    window.history.pushState({}, '', '/plan/b2');
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
+    await user.selectOptions(screen.getByLabelText('Exercise'), 'sq');
+    await user.selectOptions(screen.getByLabelText('Load as'), 'open');
+    await user.selectOptions(screen.getByLabelText('RPE from'), '7');
+    await user.selectOptions(screen.getByLabelText('RPE to'), '6');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByText('“RPE to” can’t be lower than “RPE from”.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Save block' })).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText('RPE to'), '8');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(screen.getByRole('button', { name: 'Save block' }));
+    expect(await screen.findByText('Saved.')).toBeVisible();
+    expect(screen.queryByText('Unsaved changes.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save block' })).toBeDisabled();
+  });
+
+  it('accepts a planned load of 0 (bodyweight only)', async () => {
+    const calls = stubApi(base);
+    window.history.pushState({}, '', '/plan/b2');
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
+    await user.selectOptions(screen.getByLabelText('Exercise'), 'sq');
+    await user.type(screen.getByLabelText('Load'), '0');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(screen.getByRole('button', { name: 'Save block' }));
+    const items = (saved(calls)[0] as { data: { days: { items: Record<string, unknown>[] }[] } })
+      .data.days[0]?.items;
+    expect(items?.[1]).toMatchObject({
+      load: { kind: 'weight', weight: { value: 0, unit: 'lb' } },
+    });
+  });
+
+  it('asks before deleting, and keeps a logged day', async () => {
+    const calls = stubApi(base, [
+      {
+        id: 's1',
+        data: {
+          athleteId: 'a1',
+          date: '2026-11-02',
+          planned: { blockId: 'b2', week: 1, day: 1 },
+          type: 'normal',
+          entries: [],
+          createdAt: '2026-11-02T20:00:00.000Z',
+        },
+      },
+    ]);
+    window.history.pushState({}, '', '/plan/b2');
+    const { container } = render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Delete block' }));
+    expect(screen.getByText(/1 logged session keep their sets/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Remove day' })).not.toBeInTheDocument();
+    await expectNoAxeViolations(container);
+    await user.click(screen.getByRole('button', { name: 'Keep it' }));
+    expect(calls.some((c) => c.path === '/api/edit/delete')).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Delete block' }));
+    await user.click(screen.getByRole('button', { name: 'Delete for good' }));
+    expect(calls.find((c) => c.path === '/api/edit/delete')?.body).toEqual({
+      kind: 'block',
+      id: 'b2',
+    });
+  });
+});
+
+describe('More → Targets', () => {
+  it('saves targets from today, refusing a half-filled range', async () => {
+    const calls = stubApi(base);
+    window.history.pushState({}, '', '/more');
+    const { container } = render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Set targets' }));
+    const protein = screen.getByRole('group', { name: 'Protein (g)' });
+    await user.type(within(protein).getByLabelText('From'), '180');
+    await user.click(screen.getByRole('button', { name: 'Save targets' }));
+    expect(screen.getByText(/Protein \(g\): fill in both ends/)).toBeVisible();
+    await user.type(within(protein).getByLabelText('To'), '220');
+    await user.type(screen.getByLabelText('Steps, at least'), '10000');
+    await user.click(screen.getByLabelText('Incline walk each day'));
+    await expectNoAxeViolations(container);
+    await user.click(screen.getByRole('button', { name: 'Save targets' }));
+    expect(saved(calls)).toEqual([
+      {
+        kind: 'target',
+        data: {
+          athleteId: 'a1',
+          effectiveFrom: today,
+          protein: { min: 180, max: 220 },
+          steps: { min: 10000 },
+          inclineWalk: true,
+        },
+      },
+    ]);
+  });
+
+  it('updates today’s record instead of adding a second one', async () => {
+    const calls = stubApi({
+      ...base,
+      targets: [
+        { id: 't1', data: { athleteId: 'a1', effectiveFrom: today, steps: { min: 8000 } } },
+      ],
+    });
+    window.history.pushState({}, '', '/more');
+    render(<App />);
+    expect(await screen.findByText(/8,000\+ steps/)).toBeVisible();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Change targets' }));
+    const steps = screen.getByLabelText('Steps, at least');
+    await user.clear(steps);
+    await user.type(steps, '9000');
+    await user.click(screen.getByRole('button', { name: 'Save targets' }));
+    expect(saved(calls)[0]).toMatchObject({
+      kind: 'target',
+      id: 't1',
+      data: { steps: { min: 9000 } },
+    });
+  });
+});
+
+describe('More → Exercises', () => {
+  it('finds by alias, refuses a name already in use, and adds an exercise', async () => {
+    const calls = stubApi(base);
+    window.history.pushState({}, '', '/more');
+    const { container } = render(<App />);
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Find an exercise'), 'comp');
+    expect(screen.getByRole('button', { name: 'Edit Squat' })).toBeVisible();
+
+    const section = screen.getByRole('region', { name: 'Exercises' });
+    await user.click(within(section).getByRole('button', { name: 'Add exercise' }));
+    await user.type(within(section).getByLabelText('Name'), 'Comp squats');
+    await user.click(within(section).getByRole('button', { name: 'Add exercise' }));
+    expect(within(section).getByRole('alert')).toHaveTextContent('already means Squat');
+
+    const name = within(section).getByLabelText('Name');
+    await user.clear(name);
+    await user.type(name, 'Leg Press');
+    await user.type(within(section).getByLabelText('Other names'), 'LP, leg press machine');
+    await user.selectOptions(within(section).getByLabelText('Loaded with'), 'machine');
+    const main = within(section).getByRole('group', { name: /Main muscles/ });
+    await user.click(within(main).getByLabelText('Quads'));
+    await expectNoAxeViolations(container);
+    await user.click(within(section).getByRole('button', { name: 'Add exercise' }));
+    expect(saved(calls)).toEqual([
+      {
+        kind: 'exercise',
+        data: {
+          name: 'Leg Press',
+          aliases: ['LP', 'leg press machine'],
+          role: 'accessory',
+          primary: ['quads'],
+          secondary: [],
+          loadType: 'machine',
+          defaultUnit: 'lb',
+        },
+      },
+    ]);
+  });
+});

@@ -1,0 +1,888 @@
+/**
+ * One block: settings, a week switcher, each day's prescriptions (edit, add, remove, reorder),
+ * copy a week with progression, and one Save for all of it. Edits are held here until Save, so
+ * a block is written once rather than on every change.
+ */
+import { useId, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { ApiError } from '../../app/api';
+import { useAppData, useData, type Rec } from '../../app/dataContext';
+import { NumberInput } from '../../app/NumberInput';
+import { Button, Page, Problem } from '../../app/ui';
+import { formatDay } from '../../lib/dates';
+import { addDay, copyWeek, removeDay, setDay } from '../../lib/planEdit';
+import {
+  blockSchema,
+  BLOCK_TYPES,
+  SET_TAGS,
+  type Block,
+  type Exercise,
+  type PlannedDay,
+  type Prescription,
+} from '../../lib/schemas';
+import { prescriptionText } from '../../lib/today';
+import { field, newId, TYPE_LABEL } from './shared';
+
+/** JSON with object keys sorted, so two equal blocks compare equal whatever order keys were set in. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)))
+      : v,
+  );
+}
+
+const TAG_LABEL: Record<Prescription['tag'], string> = {
+  'warm-up': 'Warm-up',
+  'last-warm-up': 'Last warm-up',
+  working: 'Working',
+  top: 'Top set',
+  overwarm: 'Overwarm single',
+  'back-off': 'Back-off',
+  attempt: 'Attempt',
+};
+
+export function BlockPage() {
+  const { blockId } = useParams();
+  const data = useAppData();
+  const found = data.blocks.find((b) => b.id === blockId);
+  if (!found) {
+    return (
+      <Page title="Block">
+        <Problem>That block no longer exists.</Problem>
+        <Link to="/plan" className="font-semibold text-plate-blue underline underline-offset-4">
+          Back to Plan
+        </Link>
+      </Page>
+    );
+  }
+  const athlete = data.athletes.find((a) => a.id === found.data.athleteId);
+  return <BlockEditor key={found.id} block={found} unit={athlete?.data.unit ?? 'lb'} />;
+}
+
+function BlockEditor({ block, unit }: { block: Rec<Block>; unit: 'lb' | 'kg' }) {
+  const data = useAppData();
+  const { save, remove } = useData();
+  const navigate = useNavigate();
+  const [draft, setDraft] = useState<Block>(block.data);
+  const [week, setWeek] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const exercises = useMemo(
+    () => [...data.exercises].sort((a, b) => a.data.name.localeCompare(b.data.name)),
+    [data.exercises],
+  );
+  const names = useMemo(
+    () => new Map(data.exercises.map((e) => [e.id, e.data.name])),
+    [data.exercises],
+  );
+  const dirty = canonical(draft) !== canonical(block.data);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const logged = data.sessions.filter((s) => s.data.planned?.blockId === block.id);
+  const loggedOn = (week: number, day: number) =>
+    logged.some((s) => s.data.planned?.week === week && s.data.planned.day === day);
+  const ids = { name: useId(), type: useId(), status: useId(), start: useId(), goal: useId() };
+
+  const change = (next: Block) => {
+    setDraft(next);
+    setSaved(false);
+  };
+
+  async function submit() {
+    setError(null);
+    const parsed = blockSchema.safeParse(draft);
+    if (!parsed.success) {
+      setError('Some fields are missing or out of range. Check names, dates and numbers.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await save('block', block.id, parsed.data);
+      setDraft(parsed.data);
+      setSaved(true);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Saving failed. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const days = draft.days.filter((d) => d.week === week);
+  const weeks = Array.from({ length: draft.weeks }, (_, i) => i + 1);
+
+  return (
+    <Page title={draft.name || 'Block'}>
+      <Link
+        to="/plan"
+        className="-mt-4 font-semibold text-plate-blue underline-offset-4 hover:underline"
+      >
+        All blocks
+      </Link>
+
+      <section
+        aria-label="Block settings"
+        className="flex flex-col gap-3 rounded-lg bg-surface p-4"
+      >
+        <div>
+          <label htmlFor={ids.name} className="font-semibold">
+            Name
+          </label>
+          <input
+            id={ids.name}
+            className={field}
+            maxLength={60}
+            value={draft.name}
+            onChange={(e) => {
+              change({ ...draft, name: e.target.value });
+            }}
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor={ids.type} className="font-semibold">
+              Type
+            </label>
+            <select
+              id={ids.type}
+              className={field}
+              value={draft.type}
+              onChange={(e) => {
+                const t = BLOCK_TYPES.find((x) => x === e.target.value);
+                if (t) change({ ...draft, type: t });
+              }}
+            >
+              {BLOCK_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {TYPE_LABEL[t]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor={ids.status} className="font-semibold">
+              Status
+            </label>
+            <select
+              id={ids.status}
+              className={field}
+              value={draft.status}
+              onChange={(e) => {
+                const s = (['draft', 'active', 'done'] as const).find((x) => x === e.target.value);
+                if (s) change({ ...draft, status: s });
+              }}
+            >
+              <option value="draft">Draft</option>
+              <option value="active">Running</option>
+              <option value="done">Done</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label htmlFor={ids.goal} className="font-semibold">
+            Goal
+          </label>
+          <input
+            id={ids.goal}
+            className={field}
+            maxLength={300}
+            value={draft.goal ?? ''}
+            onChange={(e) => {
+              const rest = { ...draft };
+              delete rest.goal;
+              change(e.target.value ? { ...rest, goal: e.target.value } : rest);
+            }}
+          />
+        </div>
+      </section>
+
+      <div role="group" aria-label="Week" className="flex flex-wrap gap-1">
+        {weeks.map((w) => (
+          <button
+            key={w}
+            type="button"
+            aria-pressed={w === week}
+            onClick={() => {
+              setWeek(w);
+            }}
+            className={`min-h-11 min-w-11 rounded-md border px-3 ${w === week ? 'border-iron bg-iron font-semibold text-on-iron' : 'border-hairline bg-surface'}`}
+          >
+            Week {w}
+          </button>
+        ))}
+      </div>
+
+      {days.map((d) => (
+        <DayCard
+          key={`${String(d.week)}-${String(d.day)}`}
+          day={d}
+          unit={unit}
+          names={names}
+          exercises={exercises}
+          onChange={(next) => {
+            change(setDay(draft, next));
+          }}
+          editing={editing}
+          setEditing={setEditing}
+          logged={loggedOn(d.week, d.day)}
+          onRemove={() => {
+            change(removeDay(draft, d.week, d.day));
+          }}
+        />
+      ))}
+      {days.length === 0 && <p className="text-iron-2">No days in week {week} yet.</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          kind="quiet"
+          onClick={() => {
+            change(addDay(draft, week));
+          }}
+        >
+          Add a day to week {week}
+        </Button>
+        <Button
+          kind="quiet"
+          onClick={() => {
+            change({ ...draft, weeks: Math.min(20, draft.weeks + 1) });
+            setWeek(Math.min(20, draft.weeks + 1));
+          }}
+        >
+          Add a week
+        </Button>
+      </div>
+
+      <CopyWeekForm
+        key={week}
+        weeks={draft.weeks}
+        from={week}
+        unit={unit}
+        onCopy={(to, step) => {
+          change(copyWeek(draft, week, to, step, newId));
+          setWeek(to);
+        }}
+      />
+
+      <div role="alert">{error && <Problem>{error}</Problem>}</div>
+      <div role="status" aria-live="polite">
+        {saved && !dirty && <p className="text-plate-green">Saved.</p>}
+        {dirty && <p className="text-iron-2">Unsaved changes.</p>}
+        {editing !== null && <p className="text-iron-2">Finish the open exercise to save.</p>}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={busy || !dirty || editing !== null} onClick={() => void submit()}>
+          {busy ? 'Saving…' : 'Save block'}
+        </Button>
+        <Button
+          kind="quiet"
+          disabled={busy || !dirty}
+          onClick={() => {
+            setDraft(block.data);
+            setEditing(null);
+            setWeek((w) => Math.min(w, block.data.weeks));
+          }}
+        >
+          Undo changes
+        </Button>
+        {!confirmDelete && (
+          <Button
+            kind="subtle"
+            disabled={busy}
+            onClick={() => {
+              setConfirmDelete(true);
+            }}
+          >
+            Delete block
+          </Button>
+        )}
+      </div>
+      {confirmDelete && (
+        <div className="flex flex-col gap-2 rounded-lg border border-plate-red p-4">
+          <p>
+            Delete {block.data.name} for good?
+            {logged.length > 0
+              ? ` ${String(logged.length)} logged session${logged.length === 1 ? '' : 's'} keep their sets but lose their link to this plan.`
+              : ''}
+          </p>
+          <div className="flex gap-2">
+            <Button
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                remove('block', block.id).then(
+                  () => navigate('/plan'),
+                  (e: unknown) => {
+                    setError(e instanceof ApiError ? e.message : 'Deleting failed. Try again.');
+                    setBusy(false);
+                  },
+                );
+              }}
+            >
+              Delete for good
+            </Button>
+            <Button
+              kind="quiet"
+              onClick={() => {
+                setConfirmDelete(false);
+              }}
+            >
+              Keep it
+            </Button>
+          </div>
+        </div>
+      )}
+    </Page>
+  );
+}
+
+function DayCard({
+  day,
+  unit,
+  names,
+  exercises,
+  onChange,
+  onRemove,
+  editing: openForm,
+  setEditing: setOpenForm,
+  logged,
+}: {
+  day: PlannedDay;
+  unit: 'lb' | 'kg';
+  names: Map<string, string>;
+  exercises: Rec<Exercise>[];
+  onChange: (day: PlannedDay) => void;
+  onRemove: () => void;
+  /** The one open exercise form in the whole block (`week-day:id`), or null. */
+  editing: string | null;
+  setEditing: (key: string | null) => void;
+  /** A session was logged against this day, so it stays (sessions point at its number). */
+  logged: boolean;
+}) {
+  const headingId = useId();
+  const dateId = useId();
+  const prefix = `${String(day.week)}-${String(day.day)}:`;
+  const editing = openForm?.startsWith(prefix) ? openForm.slice(prefix.length) : null;
+  const setEditing = (id: string | null) => {
+    setOpenForm(id === null ? null : prefix + id);
+  };
+  const move = (i: number, by: -1 | 1) => {
+    const items = [...day.items];
+    const [item] = items.splice(i, 1);
+    if (!item) return;
+    items.splice(i + by, 0, item);
+    onChange({ ...day, items });
+  };
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-3 rounded-lg bg-surface p-4">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <h2 id={headingId} className="text-lead font-semibold">
+          Day {day.day}
+          {day.date ? (
+            <span className="font-normal text-iron-2"> · {formatDay(day.date)}</span>
+          ) : null}
+        </h2>
+        <div className="flex items-end gap-2">
+          <div>
+            <label htmlFor={dateId} className="sr-only">
+              Date of day {day.day}
+            </label>
+            <input
+              id={dateId}
+              type="date"
+              className={`${field} mt-0 w-auto`}
+              value={day.date ?? ''}
+              onChange={(e) => {
+                const rest = { ...day };
+                delete rest.date;
+                onChange(e.target.value ? { ...rest, date: e.target.value } : rest);
+              }}
+            />
+          </div>
+          {!logged && (
+            <Button kind="subtle" onClick={onRemove}>
+              Remove day
+            </Button>
+          )}
+        </div>
+      </div>
+      <ol className="flex flex-col divide-y divide-hairline">
+        {day.items.map((p, i) => (
+          <li key={p.id} className="py-2">
+            {editing === p.id ? (
+              <PrescriptionForm
+                initial={p}
+                unit={unit}
+                exercises={exercises}
+                onDone={(next) => {
+                  if (next)
+                    onChange({ ...day, items: day.items.map((x) => (x.id === p.id ? next : x)) });
+                  setEditing(null);
+                }}
+              />
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-semibold">{names.get(p.exerciseId) ?? 'Unknown exercise'}</p>
+                  <p className="scoreboard">{prescriptionText(p, unit)}</p>
+                  {p.note && <p className="text-small text-iron-2">{p.note}</p>}
+                </div>
+                <div className="flex gap-1">
+                  {i > 0 && (
+                    <Button
+                      kind="quiet"
+                      aria-label={`Move ${names.get(p.exerciseId) ?? 'exercise'} up`}
+                      onClick={() => {
+                        move(i, -1);
+                      }}
+                    >
+                      ↑
+                    </Button>
+                  )}
+                  <Button
+                    kind="quiet"
+                    disabled={openForm !== null}
+                    onClick={() => {
+                      setEditing(p.id);
+                    }}
+                  >
+                    Edit
+                  </Button>
+                  <Button
+                    kind="subtle"
+                    onClick={() => {
+                      onChange({ ...day, items: day.items.filter((x) => x.id !== p.id) });
+                    }}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+      {editing === 'new' ? (
+        <PrescriptionForm
+          initial={null}
+          unit={unit}
+          exercises={exercises}
+          onDone={(next) => {
+            if (next) onChange({ ...day, items: [...day.items, next] });
+            setEditing(null);
+          }}
+        />
+      ) : (
+        <div>
+          <Button
+            kind="quiet"
+            disabled={openForm !== null}
+            onClick={() => {
+              setEditing('new');
+            }}
+          >
+            Add exercise
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function PrescriptionForm({
+  initial,
+  unit,
+  exercises,
+  onDone,
+}: {
+  initial: Prescription | null;
+  unit: 'lb' | 'kg';
+  exercises: Rec<Exercise>[];
+  onDone: (p: Prescription | null) => void;
+}) {
+  const ids = {
+    ex: useId(),
+    sets: useId(),
+    repsKind: useId(),
+    reps: useId(),
+    max: useId(),
+    loadKind: useId(),
+    load: useId(),
+    unit: useId(),
+    rpeMin: useId(),
+    rpeMax: useId(),
+    tag: useId(),
+    note: useId(),
+  };
+  const [exerciseId, setExerciseId] = useState(initial?.exerciseId ?? '');
+  const [sets, setSets] = useState<number | null>(initial?.sets ?? 3);
+  const [repsKind, setRepsKind] = useState<Prescription['reps']['kind']>(
+    initial?.reps.kind ?? 'fixed',
+  );
+  const [repsMin, setRepsMin] = useState<number | null>(
+    initial?.reps.kind === 'fixed'
+      ? initial.reps.n
+      : initial?.reps.kind === 'range'
+        ? initial.reps.min
+        : 5,
+  );
+  const [repsMax, setRepsMax] = useState<number | null>(
+    initial?.reps.kind === 'range' ? initial.reps.max : null,
+  );
+  const [loadKind, setLoadKind] = useState<Prescription['load']['kind']>(
+    initial?.load.kind ?? 'weight',
+  );
+  const [load, setLoad] = useState<number | null>(
+    initial?.load.kind === 'weight'
+      ? initial.load.weight.value
+      : initial?.load.kind === 'percent'
+        ? initial.load.percent
+        : null,
+  );
+  const [loadUnit, setLoadUnit] = useState<'lb' | 'kg'>(
+    initial?.load.kind === 'weight' ? initial.load.weight.unit : unit,
+  );
+  const [rpeMin, setRpeMin] = useState<number | null>(initial?.rpe?.min ?? null);
+  const [rpeMax, setRpeMax] = useState<number | null>(initial?.rpe?.max ?? null);
+  const [tag, setTag] = useState<Prescription['tag']>(initial?.tag ?? 'working');
+  const [note, setNote] = useState(initial?.note ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const rpeChoices = Array.from({ length: 21 }, (_, i) => i / 2);
+
+  function done() {
+    setError(null);
+    if (!exerciseId) {
+      setError('Choose an exercise.');
+      return;
+    }
+    if (!sets || sets > 30) {
+      setError('Sets must be 1–30.');
+      return;
+    }
+    const reps: Prescription['reps'] =
+      repsKind === 'amrap'
+        ? { kind: 'amrap' }
+        : repsKind === 'range'
+          ? { kind: 'range', min: repsMin ?? 0, max: repsMax ?? 0 }
+          : { kind: 'fixed', n: repsMin ?? 0 };
+    if (
+      reps.kind !== 'amrap' &&
+      ((reps.kind === 'fixed' && reps.n < 1) ||
+        (reps.kind === 'range' && !(reps.min >= 1 && reps.max > reps.min)))
+    ) {
+      setError('Reps must be at least 1 (a range needs a higher top).');
+      return;
+    }
+    const loadValue: Prescription['load'] =
+      loadKind === 'open'
+        ? { kind: 'open' }
+        : loadKind === 'percent'
+          ? { kind: 'percent', percent: load ?? 0 }
+          : { kind: 'weight', weight: { value: load ?? 0, unit: loadUnit } };
+    if (loadKind !== 'open' && load === null) {
+      setError('Enter a load, or choose “Work up”.');
+      return;
+    }
+    if (rpeMin === null && rpeMax !== null) {
+      setError('Choose “RPE from” too, or clear “RPE to”.');
+      return;
+    }
+    if (rpeMin !== null && rpeMax !== null && rpeMax < rpeMin) {
+      setError('“RPE to” can’t be lower than “RPE from”.');
+      return;
+    }
+    const p: Prescription = {
+      id: initial?.id ?? newId(),
+      exerciseId,
+      sets,
+      reps,
+      load: loadValue,
+      tag,
+      ...(rpeMin !== null ? { rpe: { min: rpeMin, max: rpeMax ?? rpeMin } } : {}),
+      ...(note.trim() ? { note: note.trim() } : {}),
+    };
+    onDone(p);
+  }
+
+  return (
+    <div className="flex flex-col gap-3 rounded-md border border-iron p-3">
+      <div>
+        <label htmlFor={ids.ex} className="font-semibold">
+          Exercise
+        </label>
+        <select
+          id={ids.ex}
+          className={field}
+          value={exerciseId}
+          onChange={(e) => {
+            setExerciseId(e.target.value);
+          }}
+        >
+          <option value="">Choose…</option>
+          {exercises.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.data.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <div>
+          <label htmlFor={ids.sets} className="font-semibold">
+            Sets
+          </label>
+          <NumberInput id={ids.sets} integer className={field} value={sets} onValue={setSets} />
+        </div>
+        <div>
+          <label htmlFor={ids.repsKind} className="font-semibold">
+            Reps as
+          </label>
+          <select
+            id={ids.repsKind}
+            className={field}
+            value={repsKind}
+            onChange={(e) => {
+              const k = (['fixed', 'range', 'amrap'] as const).find((x) => x === e.target.value);
+              if (k) setRepsKind(k);
+            }}
+          >
+            <option value="fixed">Number</option>
+            <option value="range">Range</option>
+            <option value="amrap">AMRAP</option>
+          </select>
+        </div>
+        {repsKind !== 'amrap' && (
+          <div>
+            <label htmlFor={ids.reps} className="font-semibold">
+              {repsKind === 'range' ? 'From' : 'Reps'}
+            </label>
+            <NumberInput
+              id={ids.reps}
+              integer
+              className={field}
+              value={repsMin}
+              onValue={setRepsMin}
+            />
+          </div>
+        )}
+      </div>
+      {repsKind === 'range' && (
+        <div className="w-1/3">
+          <label htmlFor={ids.max} className="font-semibold">
+            To
+          </label>
+          <NumberInput
+            id={ids.max}
+            integer
+            className={field}
+            value={repsMax}
+            onValue={setRepsMax}
+          />
+        </div>
+      )}
+      <div className="grid grid-cols-3 gap-2">
+        <div>
+          <label htmlFor={ids.loadKind} className="font-semibold">
+            Load as
+          </label>
+          <select
+            id={ids.loadKind}
+            className={field}
+            value={loadKind}
+            onChange={(e) => {
+              const k = (['weight', 'percent', 'open'] as const).find((x) => x === e.target.value);
+              if (k) setLoadKind(k);
+            }}
+          >
+            <option value="weight">Weight</option>
+            <option value="percent">% of e1RM</option>
+            <option value="open">Work up</option>
+          </select>
+        </div>
+        {loadKind !== 'open' && (
+          <div>
+            <label htmlFor={ids.load} className="font-semibold">
+              {loadKind === 'percent' ? 'Percent' : 'Load'}
+            </label>
+            <NumberInput id={ids.load} className={field} value={load} onValue={setLoad} />
+          </div>
+        )}
+        {loadKind === 'weight' && (
+          <div>
+            <label htmlFor={ids.unit} className="font-semibold">
+              Unit
+            </label>
+            <select
+              id={ids.unit}
+              className={field}
+              value={loadUnit}
+              onChange={(e) => {
+                setLoadUnit(e.target.value === 'kg' ? 'kg' : 'lb');
+              }}
+            >
+              <option value="lb">lb</option>
+              <option value="kg">kg</option>
+            </select>
+          </div>
+        )}
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <div>
+          <label htmlFor={ids.rpeMin} className="font-semibold">
+            RPE from
+          </label>
+          <select
+            id={ids.rpeMin}
+            className={field}
+            value={rpeMin ?? ''}
+            onChange={(e) => {
+              setRpeMin(e.target.value === '' ? null : Number(e.target.value));
+            }}
+          >
+            <option value="">—</option>
+            {rpeChoices.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor={ids.rpeMax} className="font-semibold">
+            RPE to
+          </label>
+          <select
+            id={ids.rpeMax}
+            className={field}
+            value={rpeMax ?? ''}
+            onChange={(e) => {
+              setRpeMax(e.target.value === '' ? null : Number(e.target.value));
+            }}
+          >
+            <option value="">—</option>
+            {rpeChoices.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor={ids.tag} className="font-semibold">
+            Kind
+          </label>
+          <select
+            id={ids.tag}
+            className={field}
+            value={tag}
+            onChange={(e) => {
+              const t = SET_TAGS.find((x) => x === e.target.value);
+              if (t) setTag(t);
+            }}
+          >
+            {SET_TAGS.map((t) => (
+              <option key={t} value={t}>
+                {TAG_LABEL[t]}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div>
+        <label htmlFor={ids.note} className="font-semibold">
+          Note
+        </label>
+        <input
+          id={ids.note}
+          className={field}
+          maxLength={300}
+          value={note}
+          onChange={(e) => {
+            setNote(e.target.value);
+          }}
+        />
+      </div>
+      <div role="alert">{error && <Problem>{error}</Problem>}</div>
+      <div className="flex gap-2">
+        <Button onClick={done}>{initial ? 'Done' : 'Add'}</Button>
+        <Button
+          kind="quiet"
+          onClick={() => {
+            onDone(null);
+          }}
+        >
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function CopyWeekForm({
+  weeks,
+  from,
+  unit,
+  onCopy,
+}: {
+  weeks: number;
+  from: number;
+  unit: 'lb' | 'kg';
+  onCopy: (
+    to: number,
+    step: { load: { value: number; unit: 'lb' | 'kg' } | null; reps: number },
+  ) => void;
+}) {
+  const ids = { to: useId(), load: useId(), reps: useId() };
+  const [to, setTo] = useState<number | null>(Math.min(20, from + 1));
+  const [loadStep, setLoadStep] = useState<number | null>(unit === 'kg' ? 2.5 : 5);
+  const [repStep, setRepStep] = useState<number | null>(0);
+  return (
+    <section aria-label="Copy a week" className="flex flex-col gap-3 rounded-lg bg-surface p-4">
+      <h2 className="text-lead font-semibold">Copy week {from} with progression</h2>
+      <p className="text-small text-iron-2">
+        Replaces the target week. New load = planned load + the step (in each load’s own unit).
+      </p>
+      <div className="grid grid-cols-3 gap-2">
+        <div>
+          <label htmlFor={ids.to} className="font-semibold">
+            To week
+          </label>
+          <NumberInput id={ids.to} integer className={field} value={to} onValue={setTo} />
+        </div>
+        <div>
+          <label htmlFor={ids.load} className="font-semibold">
+            + Load ({unit})
+          </label>
+          <NumberInput id={ids.load} className={field} value={loadStep} onValue={setLoadStep} />
+        </div>
+        <div>
+          <label htmlFor={ids.reps} className="font-semibold">
+            + Reps
+          </label>
+          <NumberInput
+            id={ids.reps}
+            integer
+            className={field}
+            value={repStep}
+            onValue={setRepStep}
+          />
+        </div>
+      </div>
+      <div>
+        <Button
+          kind="quiet"
+          className="border border-hairline"
+          disabled={!to || to === from || to > 20 || to < 1}
+          onClick={() => {
+            if (!to) return;
+            onCopy(to, { load: loadStep ? { value: loadStep, unit } : null, reps: repStep ?? 0 });
+          }}
+        >
+          Copy to week {to ?? '…'}
+        </Button>
+      </div>
+      {to !== null && to > weeks && (
+        <p className="text-small text-iron-2">The block grows to {to} weeks.</p>
+      )}
+    </section>
+  );
+}
