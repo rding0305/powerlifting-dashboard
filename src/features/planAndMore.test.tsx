@@ -219,6 +219,12 @@ describe('Block editor safeguards', () => {
     await user.click(await screen.findByRole('button', { name: 'Delete block' }));
     expect(screen.getByText(/1 logged session keep their sets/)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Remove day' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Week 2' }));
+    const to = screen.getByLabelText('To week');
+    await user.clear(to);
+    await user.type(to, '1');
+    expect(screen.getByRole('button', { name: 'Copy to week 1' })).toBeDisabled();
+    expect(screen.getByText(/Week 1 has logged sessions/)).toBeVisible();
     await expectNoAxeViolations(container);
     await user.click(screen.getByRole('button', { name: 'Keep it' }));
     expect(calls.some((c) => c.path === '/api/edit/delete')).toBe(false);

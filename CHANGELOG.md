@@ -12,7 +12,8 @@ All notable changes to this project are recorded here, in
   type, status and goal, switches weeks, edits each day's date and exercises (sets, reps as a
   number, range or AMRAP, load as weight, % or work up, RPE range, kind, note), reorders, adds
   days and weeks, and copies a week forward with a load and rep step. One Save writes the block.
-  Deleting asks first, and a day with a logged session can't be removed.
+  Deleting asks first. A day with a logged session can't be removed, and a week with one can't
+  be replaced by a copy.
 - More → Targets: calories, macros, steps, incline walk and sleep per athlete, from today on.
   Changing them on the same day updates that day's record; past days keep their targets.
 - More → Exercises: find by name or alias, add and edit (aliases, kind, lift, load type, unit,

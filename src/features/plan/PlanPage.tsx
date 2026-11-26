@@ -65,8 +65,8 @@ export function PlanPage() {
               <span>
                 <span className="block font-semibold">{b.data.name}</span>
                 <span className="text-small text-iron-2">
-                  {TYPE_LABEL[b.data.type]} · {String(b.data.weeks)} weeks · from{' '}
-                  {formatDay(b.data.startDate)}
+                  {TYPE_LABEL[b.data.type]} · {String(b.data.weeks)}{' '}
+                  {b.data.weeks === 1 ? 'week' : 'weeks'} · from {formatDay(b.data.startDate)}
                 </span>
               </span>
               <span

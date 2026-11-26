@@ -255,6 +255,7 @@ function BlockEditor({ block, unit }: { block: Rec<Block>; unit: 'lb' | 'kg' }) 
       <CopyWeekForm
         key={week}
         weeks={draft.weeks}
+        loggedWeeks={new Set(logged.flatMap((x) => (x.data.planned ? [x.data.planned.week] : [])))}
         from={week}
         unit={unit}
         onCopy={(to, step) => {
@@ -819,11 +820,14 @@ function PrescriptionForm({
 
 function CopyWeekForm({
   weeks,
+  loggedWeeks,
   from,
   unit,
   onCopy,
 }: {
   weeks: number;
+  /** Weeks with a logged session: copying over them would cut sets off what they followed. */
+  loggedWeeks: Set<number>;
   from: number;
   unit: 'lb' | 'kg';
   onCopy: (
@@ -871,7 +875,7 @@ function CopyWeekForm({
         <Button
           kind="quiet"
           className="border border-hairline"
-          disabled={!to || to === from || to > 20 || to < 1}
+          disabled={!to || to === from || to > 20 || to < 1 || loggedWeeks.has(to)}
           onClick={() => {
             if (!to) return;
             onCopy(to, { load: loadStep ? { value: loadStep, unit } : null, reps: repStep ?? 0 });
@@ -882,6 +886,11 @@ function CopyWeekForm({
       </div>
       {to !== null && to > weeks && (
         <p className="text-small text-iron-2">The block grows to {to} weeks.</p>
+      )}
+      {to !== null && loggedWeeks.has(to) && (
+        <p className="text-small text-iron-2">
+          Week {to} has logged sessions, so it can’t be replaced. Edit its days instead.
+        </p>
       )}
     </section>
   );
