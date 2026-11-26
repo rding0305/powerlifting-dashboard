@@ -27,7 +27,12 @@ export interface SheetImport {
    * `evidence`: something was written in the RPE / Velocity column that day. The sheet is plan
    * and log in one, so a past day with only the planned numbers may not have been done.
    */
-  sessions: { id: string; data: Session; evidence: boolean }[];
+  sessions: {
+    id: string;
+    data: Session;
+    evidence: boolean;
+    source: { file: string; sheet: string; cell: string };
+  }[];
   meets: { id: string; data: Meet }[];
 }
 
@@ -326,21 +331,9 @@ export function importBlockSheet(
     plannedDays.push({ week: day.week, day: day.day, date: day.date, items });
     if (logged && entries.length > 0) {
       const id = stableId(file, sheet.name, day.ref, 'session');
-      if (!evidence) {
-        ctx.report({
-          file,
-          sheet: sheet.name,
-          cell: day.ref,
-          text: day.date,
-          status: 'guessed',
-          result: `Day ${day.date} imported as done.`,
-          reasons: [
-            'Please check: nothing in the RPE or Velocity column this day, so these may be the planned numbers rather than what was done. Remove the session in the app if it was not done.',
-          ],
-        });
-      }
       sessions.push({
         evidence,
+        source: { file, sheet: sheet.name, cell: day.ref },
         id,
         data: {
           athleteId: IMPORT_ATHLETE,
@@ -424,6 +417,7 @@ export function importBlockSheet(
     if (date <= ctx.today && withSets.length > 0) {
       sessions.push({
         evidence: true,
+        source: { file, sheet: sheet.name, cell: m.ref },
         id: stableId(file, sheet.name, m.ref, 'session'),
         data: { athleteId: IMPORT_ATHLETE, date, type: 'meet', entries: withSets, createdAt },
       });

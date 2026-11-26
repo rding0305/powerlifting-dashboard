@@ -24,11 +24,7 @@ export function buildImport(
   const ctx = new ImportContext(o.today, o.unit);
   const blocks: ImportBundle['blocks'] = [];
   const sessions: ImportBundle['sessions'] = [];
-  const blockSessions: {
-    id: string;
-    data: ImportBundle['sessions'][number]['data'];
-    evidence: boolean;
-  }[] = [];
+  const blockSessions: ReturnType<typeof importBlockSheet>['sessions'] = [];
   const meets: ImportBundle['meets'] = [];
   for (const file of files) {
     for (const sheet of readWorkbook(file.buffer)) {
@@ -48,15 +44,24 @@ export function buildImport(
     const rivals = blockSessions.filter((o) => o !== s && o.data.date === s.data.date);
     if (!s.evidence && rivals.some((o) => o.evidence)) {
       ctx.report({
-        file: '',
-        sheet: '',
-        cell: s.id,
+        ...s.source,
         text: s.data.date,
         status: 'note',
-        result: `On ${s.data.date} another block has your RPE or rep times, so this block's day stays planned only.`,
+        result: `Day ${s.data.date} stays planned only: another block has your RPE or rep times that day.`,
         reasons: [],
       });
       continue;
+    }
+    if (!s.evidence) {
+      ctx.report({
+        ...s.source,
+        text: s.data.date,
+        status: 'guessed',
+        result: `Day ${s.data.date} imported as done.`,
+        reasons: [
+          'Please check: nothing in the RPE or Velocity column this day, so these may be the planned numbers rather than what was done. Remove the session in the app if it was not done.',
+        ],
+      });
     }
     sessions.push({ id: s.id, data: s.data });
   }
