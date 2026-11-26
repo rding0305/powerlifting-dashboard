@@ -10,7 +10,7 @@ interface Reply {
   headers?: Record<string, string>;
 }
 
-/** Answers fetch by path; anything not listed is a 404. */
+/** Answers fetch by path (query ignored); anything not listed is a 404. */
 function stubFetch(routes: Record<string, Reply | Reply[]>) {
   const calls: { path: string; body: unknown }[] = [];
   vi.stubGlobal(
@@ -18,7 +18,7 @@ function stubFetch(routes: Record<string, Reply | Reply[]>) {
     vi.fn((path: string, init?: RequestInit) => {
       const raw = init?.body;
       calls.push({ path, body: typeof raw === 'string' ? (JSON.parse(raw) as unknown) : null });
-      const entry = routes[path];
+      const entry = routes[path.split('?')[0] ?? path];
       const reply = Array.isArray(entry) ? (entry.shift() ?? entry[0]) : entry;
       const r = reply ?? { status: 404, body: { error: 'Not found' } };
       return Promise.resolve(
@@ -74,23 +74,29 @@ describe('sign-in', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Try again in 10 minutes.');
   });
 
-  it('signs in, then signs out back to the form', async () => {
+  it('signs in, loads the data, then signs out from More back to the form', async () => {
+    const empty = { athletes: [], exercises: [], blocks: [], meets: [], notes: [], targets: [] };
     const calls = stubFetch({
       '/api/auth/session': { status: 401, body: {} },
       '/api/auth/login': { status: 200, body: { ok: true } },
       '/api/auth/logout': { status: 200, body: { ok: true } },
+      '/api/data/base': { status: 200, body: empty },
+      '/api/data/sessions': { status: 200, body: { records: [] } },
+      '/api/data/days': { status: 200, body: { records: [] } },
     });
     render(<App />);
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText('Username'), ' coach ');
     await user.type(screen.getByLabelText('Password'), 'right password');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByText(/Signed in\./)).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
     expect(calls.find((c) => c.path === '/api/auth/login')?.body).toEqual({
       username: 'coach',
       password: 'right password',
     });
-    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(screen.getByRole('link', { name: 'Add athletes in More' })).toBeVisible();
+    await user.click(screen.getByRole('link', { name: 'More' }));
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
     expect(await screen.findByRole('button', { name: 'Sign in' })).toBeVisible();
   });
 

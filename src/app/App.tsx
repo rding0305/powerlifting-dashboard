@@ -1,29 +1,93 @@
 /**
- * The app shell for plan step 3: sign-in, then a placeholder home with sign-out. The tabs
- * (Today, Plan, Progress, Review, More) replace the placeholder in phase 4.
+ * Routes. Signed out: the sign-in screen. Signed in: the data loads once, then the tabs.
  */
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { SignIn } from '../features/auth/SignIn';
-import { ImportSection } from '../features/more/ImportSection';
+import { MorePage } from '../features/more/MorePage';
+import { Later } from '../features/placeholder/Later';
+import { AppShell } from './AppShell';
+import { AthleteProvider } from './AthleteProvider';
+import { useData } from './dataContext';
+import { DataProvider } from './DataProvider';
 import { SessionProvider } from './session';
 import { useSession } from './sessionContext';
-import { Button, Page } from './ui';
+import { Button, Problem } from './ui';
 
-function Home() {
-  const { signOut } = useSession();
-  return (
-    <Page
-      title="Powerlifting"
-      actions={
-        <Button kind="quiet" onClick={() => void signOut()}>
-          Sign out
-        </Button>
-      }
-    >
-      <p className="text-iron-2">
-        Signed in. Logging, blocks and reports arrive here next, one phase at a time.
+function Loaded() {
+  const { data, loading, error, reload } = useData();
+  if (loading && !data) {
+    return (
+      <p role="status" className="mx-auto max-w-160 px-4 pt-10 text-iron-2">
+        Loading your training…
       </p>
-      <ImportSection />
-    </Page>
+    );
+  }
+  if (!data) {
+    return (
+      <div className="mx-auto flex max-w-160 flex-col gap-4 px-4 pt-10">
+        <Problem>{error ?? 'Could not load your data.'}</Problem>
+        <div>
+          <Button onClick={() => void reload()}>Try again</Button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <AthleteProvider>
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route index element={<Navigate to="/today" replace />} />
+          <Route
+            path="today"
+            element={
+              <Later
+                title="Today"
+                what="Today's planned session with last week's numbers, logging, and the daily log."
+                when="the next update"
+              />
+            }
+          />
+          <Route
+            path="plan"
+            element={
+              <Later title="Plan" what="Blocks as week-by-day grids you can edit." when="phase 4" />
+            }
+          />
+          <Route
+            path="progress"
+            element={
+              <Later
+                title="Progress"
+                what="e1RM per lift, weekly sets, RPE and rep-time drift, and the weight chart."
+                when="phase 5"
+              />
+            }
+          />
+          <Route
+            path="board"
+            element={
+              <Later
+                title="Board"
+                what="The Logging and Healthy-habits leaderboards."
+                when="phase 5"
+              />
+            }
+          />
+          <Route
+            path="review"
+            element={
+              <Later
+                title="Review"
+                what="Weekly and block reports with Done, Not now and Apply."
+                when="phase 6"
+              />
+            }
+          />
+          <Route path="more" element={<MorePage />} />
+          <Route path="*" element={<Navigate to="/today" replace />} />
+        </Route>
+      </Routes>
+    </AthleteProvider>
   );
 }
 
@@ -36,13 +100,20 @@ function Screens() {
       </p>
     );
   }
-  return state === 'signed-in' ? <Home /> : <SignIn />;
+  if (state !== 'signed-in') return <SignIn />;
+  return (
+    <DataProvider>
+      <Loaded />
+    </DataProvider>
+  );
 }
 
 export function App() {
   return (
     <SessionProvider>
-      <Screens />
+      <BrowserRouter>
+        <Screens />
+      </BrowserRouter>
     </SessionProvider>
   );
 }

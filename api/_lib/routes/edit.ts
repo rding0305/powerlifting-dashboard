@@ -1,6 +1,10 @@
 /**
- * POST /api/edit/:action (session and same-origin required). For now: `import`, the upload of an
- * import file made by `npm run import:sheets`. Later phases add the other edits here.
+ * POST /api/edit/:action (session and same-origin required):
+ *  - import: an import file made by `npm run import:sheets`;
+ *  - save { kind, id?, data }: create or replace an athlete, exercise, block, meet, note, target
+ *    or session;
+ *  - delete { kind, id }: a block, meet, note, target, session or daily log;
+ *  - day { athleteId, date, values }: merge into one person's daily log.
  */
 import { importBundleSchema } from '../../../src/lib/importBundle.js';
 import {
@@ -13,6 +17,15 @@ import {
   withErrorHandling,
   type Handler,
 } from '../http.js';
+import {
+  dayBodySchema,
+  deleteBodySchema,
+  deleteRecord,
+  EditError,
+  saveBodySchema,
+  saveDay,
+  saveRecord,
+} from '../edits.js';
 import { applyImport } from '../importer.js';
 import { log } from '../log.js';
 import type { RecordStore } from '../store.js';
@@ -49,6 +62,36 @@ export function makeEditHandler(deps: EditDeps): Handler {
       return json(200, result);
     }
 
+    try {
+      if (action === 'save') {
+        const body = await parseJsonBody(req, saveBodySchema, SAVE_MAX_BYTES);
+        if (failed(body)) return body.response;
+        const id = await saveRecord(deps.store, body.data, deps.now());
+        log.info('edit.saved', { kind: body.data.kind, created: body.data.id === undefined });
+        return json(200, { id });
+      }
+      if (action === 'delete') {
+        const body = await parseJsonBody(req, deleteBodySchema);
+        if (failed(body)) return body.response;
+        await deleteRecord(deps.store, body.data);
+        log.info('edit.deleted', { kind: body.data.kind });
+        return json(200, { ok: true });
+      }
+      if (action === 'day') {
+        const body = await parseJsonBody(req, dayBodySchema);
+        if (failed(body)) return body.response;
+        const day = await saveDay(deps.store, body.data, deps.now());
+        log.info('edit.day', {});
+        return json(200, { day });
+      }
+    } catch (error) {
+      if (error instanceof EditError) return json(error.status, { error: error.message });
+      throw error;
+    }
+
     return errors.notFound();
   });
 }
+
+/** A block of 20 weeks × 7 days of prescriptions is the largest record (~150 KB). */
+export const SAVE_MAX_BYTES = 512 * 1024;

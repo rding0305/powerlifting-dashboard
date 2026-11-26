@@ -1,0 +1,72 @@
+/**
+ * GET /api/data/:action (session required). Reads, decrypted and validated:
+ *  - base: athletes, exercises, blocks, meets, notes and targets (small; the app loads them once);
+ *  - sessions?from=YYYY-MM&to=YYYY-MM and days?from&to: logged sessions and daily logs by month
+ *    (the plaintext `month` field lets the database filter without decrypting).
+ */
+import { z } from 'zod';
+import { addMonths } from '../../../src/lib/dates.js';
+import { monthSchema } from '../../../src/lib/commonSchemas.js';
+import { errors, hasValidSession, json, withErrorHandling, type Handler } from '../http.js';
+import { KIND_SCHEMAS } from '../kinds.js';
+import type { Kind, RecordStore } from '../store.js';
+
+/** At most this many months per request (a few years of history). */
+export const MAX_MONTHS = 60;
+
+export interface DataDeps {
+  config: { sessionSecret: Uint8Array };
+  store: RecordStore;
+  now: () => Date;
+}
+
+const rangeSchema = z
+  .object({ from: monthSchema, to: monthSchema })
+  .refine((r) => r.from <= r.to, 'from after to');
+
+function monthsBetween(from: string, to: string): string[] | null {
+  const out: string[] = [];
+  for (let m = from; m <= to; m = addMonths(m, 1)) {
+    out.push(m);
+    if (out.length > MAX_MONTHS) return null;
+  }
+  return out;
+}
+
+async function all(store: RecordStore, kind: Kind, months?: string[]) {
+  const schema: z.ZodType = KIND_SCHEMAS[kind];
+  return store.list(kind, schema, months ? { months } : undefined);
+}
+
+export function makeDataHandler(deps: DataDeps): Handler {
+  const session = { sessionSecret: deps.config.sessionSecret, store: deps.store, now: deps.now };
+  return withErrorHandling('data', async (req) => {
+    if (req.method !== 'GET') return errors.method('GET');
+    if (!(await hasValidSession(req, session))) return errors.unauthorized();
+    const url = new URL(req.url);
+    const action = url.searchParams.get('action');
+
+    if (action === 'base') {
+      const [athletes, exercises, blocks, meets, notes, targets] = await Promise.all(
+        (['athlete', 'exercise', 'block', 'meet', 'note', 'target'] as const).map((k) =>
+          all(deps.store, k),
+        ),
+      );
+      return json(200, { athletes, exercises, blocks, meets, notes, targets });
+    }
+
+    if (action === 'sessions' || action === 'days') {
+      const range = rangeSchema.safeParse({
+        from: url.searchParams.get('from'),
+        to: url.searchParams.get('to'),
+      });
+      if (!range.success) return errors.invalid();
+      const months = monthsBetween(range.data.from, range.data.to);
+      if (!months) return errors.invalid();
+      const records = await all(deps.store, action === 'sessions' ? 'session' : 'day', months);
+      return json(200, { records });
+    }
+
+    return errors.notFound();
+  });
+}

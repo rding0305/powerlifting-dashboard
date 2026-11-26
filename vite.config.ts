@@ -2,8 +2,14 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
+// `npm run dev:mock` (mode "mock") adds a local API with made-up data to the dev server only
+// (scripts/devMockApi.ts). Builds never include it.
+export default defineConfig(async ({ mode }) => ({
+  plugins: [
+    react(),
+    tailwindcss(),
+    ...(mode === 'mock' ? [(await import('./scripts/devMockApi.js')).devMockApi()] : []),
+  ],
   build: {
     sourcemap: false,
   },
@@ -35,4 +41,4 @@ export default defineConfig({
       },
     ],
   },
-});
+}));

@@ -12,3 +12,13 @@ createRoot(root).render(
     <App />
   </StrictMode>,
 );
+
+// Installable app and offline shell (public/sw.js). Not in development, where Vite serves
+// changing modules the worker would otherwise cache.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // Without the worker the app still works online; nothing to tell the person.
+    });
+  });
+}

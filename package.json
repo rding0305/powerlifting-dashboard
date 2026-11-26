@@ -20,7 +20,8 @@
     "setup-env": "tsx scripts/setup-env.ts",
     "restore": "tsx scripts/restore.ts",
     "restore:check": "tsx scripts/restore.ts --check",
-    "import:sheets": "tsx scripts/import-sheets.ts"
+    "import:sheets": "tsx scripts/import-sheets.ts",
+    "dev:mock": "vite --mode mock --port 5174 --strictPort"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "5.3.0",

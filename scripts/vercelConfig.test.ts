@@ -54,6 +54,16 @@ describe('vercel.json security headers', () => {
     expect(directive('form-action')).toEqual(["'self'"]);
   });
 
+  it('lets only the app itself provide the service worker and manifest', () => {
+    expect(directive('worker-src')).toEqual(["'self'"]);
+    expect(directive('manifest-src')).toEqual(["'self'"]);
+  });
+
+  it('never lets a browser keep a stale service worker', () => {
+    const sw = config.headers.find((r) => r.source === '/sw.js');
+    expect(sw?.headers).toContainEqual({ key: 'Cache-Control', value: 'no-cache' });
+  });
+
   it('sends the standard hardening headers', () => {
     expect(header('Strict-Transport-Security')).toMatch(/max-age=\d{8,}/);
     expect(header('X-Content-Type-Options')).toBe('nosniff');

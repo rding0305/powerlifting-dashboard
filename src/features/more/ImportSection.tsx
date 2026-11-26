@@ -1,11 +1,11 @@
 /**
  * Upload an import file made by `npm run import:sheets`. The file is checked here first (so a
- * wrong file fails fast with a clear message), then again by the server. Moves to More → Import
- * when the More screen is built.
+ * wrong file fails fast with a clear message), then again by the server.
  */
 import { useId, useState } from 'react';
 import { z } from 'zod';
 import { api, ApiError } from '../../app/api';
+import { useData } from '../../app/dataContext';
 import { Button, Problem } from '../../app/ui';
 import { importBundleSchema } from '../../lib/importBundle';
 
@@ -21,6 +21,7 @@ const resultSchema = z.object({
 type Result = z.infer<typeof resultSchema>;
 
 export function ImportSection() {
+  const { reload } = useData();
   const ids = { file: useId(), heading: useId() };
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -44,6 +45,7 @@ export function ImportSection() {
         throw new Error('That file isn’t an import file from npm run import:sheets.');
       }
       setDone(await api('/api/edit/import', { body: bundle.data, schema: resultSchema }));
+      await reload();
     } catch (e) {
       setError(e instanceof ApiError || e instanceof Error ? e.message : 'Upload failed.');
     } finally {

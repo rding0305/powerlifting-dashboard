@@ -1,0 +1,59 @@
+/** Everything the signed-in app reads, and the writes, shared by every tab. */
+import { createContext, use } from 'react';
+import type { Athlete, Block, DayLog, Exercise, Meet, Note, Session, Target } from '../lib/schemas';
+
+export interface Rec<T> {
+  id: string;
+  data: T;
+}
+
+export interface AppData {
+  athletes: Rec<Athlete>[];
+  exercises: Rec<Exercise>[];
+  blocks: Rec<Block>[];
+  meets: Rec<Meet>[];
+  notes: Rec<Note>[];
+  targets: Rec<Target>[];
+  sessions: Rec<Session>[];
+  days: Rec<DayLog>[];
+}
+
+export type SavableKind = 'athlete' | 'exercise' | 'block' | 'meet' | 'note' | 'target' | 'session';
+export type DeletableKind = 'block' | 'meet' | 'note' | 'target' | 'session' | 'day';
+
+export interface DayValues {
+  bodyweight?: { value: number; unit: 'lb' | 'kg' } | null;
+  calories?: number | null;
+  protein?: number | null;
+  carbs?: number | null;
+  fat?: number | null;
+  steps?: number | null;
+  inclineWalk?: { done: boolean; minutes?: number } | null;
+  sleepHours?: number | null;
+  note?: string | null;
+}
+
+export interface DataValue {
+  data: AppData | null;
+  loading: boolean;
+  error: string | null;
+  reload: () => Promise<void>;
+  save: (kind: SavableKind, id: string | undefined, data: object) => Promise<string>;
+  remove: (kind: DeletableKind, id: string) => Promise<void>;
+  saveDay: (athleteId: string, date: string, values: DayValues) => Promise<void>;
+}
+
+export const DataContext = createContext<DataValue | null>(null);
+
+export function useData(): DataValue {
+  const value = use(DataContext);
+  if (!value) throw new Error('useData needs a DataProvider');
+  return value;
+}
+
+/** The loaded data; only for screens rendered after loading finished. */
+export function useAppData(): AppData {
+  const { data } = useData();
+  if (!data) throw new Error('useAppData before data loaded');
+  return data;
+}

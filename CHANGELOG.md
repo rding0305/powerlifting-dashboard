@@ -7,6 +7,17 @@ All notable changes to this project are recorded here, in
 
 ### Added
 
+- Data API: `GET /api/data/base`, `/sessions` and `/days` (by month), and edit actions `save`,
+  `delete` and `day`. Every write is validated; the server sets session `createdAt` and each
+  daily-log field's first-entered time (kept on edits and clears). Saves refuse unknown athletes
+  and exercises.
+- App shell: athlete name tabs, bottom tabs Today · Plan · Progress · Board · Review, More in the
+  header (athletes, appearance, backup and export, import, sign out). Tabs not built yet say
+  what's coming.
+- Installable PWA: manifest, barbell icons, and a service worker that caches the app (never
+  `/api`), so it opens with no signal. CSP gains `worker-src` and `manifest-src 'self'`.
+- `npm run dev:mock`: the real route handlers on an in-memory store with made-up lifters, for
+  local screen work.
 - Spreadsheet import (`npm run import:sheets`): a dependency-free .xlsx reader (zip + XML, size
   capped, CRC-checked), cell readers for ramps, per-hand dumbbells, rep-time lists,
   Excel-mangled "8/6" and "8-12", AMRAP results and notes, block sheets (weeks by column, days by

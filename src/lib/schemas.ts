@@ -26,8 +26,18 @@ export const athleteSchema = z.strictObject({
   timedRep: z.enum(TIMED_REPS).default('last'),
   /** Hidden from the switcher without losing history. */
   archived: z.boolean().default(false),
+  /** Position in the name tabs (lowest first); unset sorts after, by name. */
+  order: z.number().int().min(0).max(100).optional(),
 });
 export type Athlete = z.infer<typeof athleteSchema>;
+
+/** Athletes in name-tab order. */
+export function sortAthletes<T extends { data: Athlete }>(list: readonly T[]): T[] {
+  return [...list].sort(
+    (a, b) =>
+      (a.data.order ?? 1000) - (b.data.order ?? 1000) || a.data.name.localeCompare(b.data.name),
+  );
+}
 
 // ---------------------------------------------------------------- exercises
 
