@@ -13,6 +13,7 @@ import {
   sessionSchema,
   targetSchema,
 } from '../../src/lib/schemas.js';
+import { reportRecordSchema } from '../../src/lib/reports.js';
 import { backupStatusRecordSchema, settingsRecordSchema } from './settings.js';
 import type { Kind } from './store.js';
 
@@ -27,4 +28,5 @@ export const KIND_SCHEMAS = {
   target: targetSchema,
   session: sessionSchema,
   day: dayLogSchema,
+  report: reportRecordSchema,
 } satisfies Record<Kind, z.ZodType>;

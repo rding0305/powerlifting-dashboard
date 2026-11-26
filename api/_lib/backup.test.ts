@@ -76,6 +76,25 @@ async function seed(store: RecordStore) {
     id: 'noteA',
     data: { athleteId: 'athleteA', text: 'pulls sumo', createdAt: NOW.toISOString() },
   });
+  await store.put('report', {
+    id: 'reportA',
+    data: {
+      athleteId: 'athleteA',
+      period: { from: '2026-11-16', to: '2026-11-22' },
+      content: {
+        kind: 'weekly',
+        title: 'Week of November 16',
+        headline: 'A steady week.',
+        summary: 'Every planned day was done.',
+        sections: [],
+        steps: [{ id: 'keep-going', text: 'Keep the plan as it is.' }],
+        askAbout: [],
+      },
+      unverified: [],
+      decisions: { 'keep-going': 'done' },
+      createdAt: NOW.toISOString(),
+    },
+  });
   const session = (date: string, load: number) => ({
     athleteId: 'athleteA',
     date,
@@ -142,6 +161,7 @@ function restoreContract(name: string, emptyBackend: () => Promise<RecordBackend
         target: 0,
         session: 2,
         day: 0,
+        report: 1,
       });
 
       for (const original of source.records.values()) {
@@ -205,15 +225,21 @@ describe('backup file checks', () => {
       version: 1,
       createdAt: NOW.toISOString(),
     });
-    expect(lines).toHaveLength(1 + 9 + 1);
+    expect(lines).toHaveLength(1 + 10 + 1);
     const parsed = parseBackup(text);
-    expect(parsed.manifest.records).toBe(9);
+    expect(parsed.manifest.records).toBe(10);
     expect(parsed.manifest.counts.session).toBe(2);
   });
 
   it('keeps every record encrypted: no name, exercise or note in the file', async () => {
     const { text } = await sourceBackup();
-    for (const plain of ['Sample Lifter', 'Low Bar Squat', 'pulls sumo', 'felt quick']) {
+    for (const plain of [
+      'Sample Lifter',
+      'Low Bar Squat',
+      'pulls sumo',
+      'felt quick',
+      'A steady week',
+    ]) {
       expect(text).not.toContain(plain);
     }
   });

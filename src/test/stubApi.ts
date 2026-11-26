@@ -15,7 +15,12 @@ interface Rec {
   data: unknown;
 }
 
-export function stubApi(initial: Record<string, unknown>, sessions: Rec[] = [], days: Rec[] = []) {
+export function stubApi(
+  initial: Record<string, unknown>,
+  sessions: Rec[] = [],
+  days: Rec[] = [],
+  reports: Rec[] = [],
+) {
   const calls: Call[] = [];
   const base = structuredClone(initial);
   const remember = (body: unknown) => {
@@ -44,11 +49,17 @@ export function stubApi(initial: Record<string, unknown>, sessions: Rec[] = [], 
               ? { records: sessions }
               : p === '/api/data/days'
                 ? { records: days }
-                : p === '/api/edit/save'
-                  ? { id: 'new-id' }
-                  : p === '/api/edit/day' || p === '/api/edit/delete'
-                    ? { day: {}, ok: true }
-                    : null;
+                : p === '/api/data/reports'
+                  ? { records: reports }
+                  : p === '/api/edit/report'
+                    ? { id: 'r-new', unverified: ['410'] }
+                    : p === '/api/edit/review'
+                      ? { ok: true }
+                      : p === '/api/edit/save'
+                        ? { id: 'new-id' }
+                        : p === '/api/edit/day' || p === '/api/edit/delete'
+                          ? { day: {}, ok: true }
+                          : null;
       return Promise.resolve(
         new Response(JSON.stringify(body ?? { error: 'Not found' }), { status: body ? 200 : 404 }),
       );

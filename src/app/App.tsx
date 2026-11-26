@@ -10,7 +10,7 @@ import { PlanPage } from '../features/plan/PlanPage';
 import { ProgressPage } from '../features/progress/ProgressPage';
 import { TodayPage } from '../features/today/TodayPage';
 import { MorePage } from '../features/more/MorePage';
-import { Later } from '../features/placeholder/Later';
+import { ReviewPage } from '../features/review/ReviewPage';
 import { AppShell } from './AppShell';
 import { AthleteProvider } from './AthleteProvider';
 import { useData } from './dataContext';
@@ -49,16 +49,7 @@ function Loaded() {
           <Route path="plan/:blockId" element={<BlockPage />} />
           <Route path="progress" element={<ProgressPage />} />
           <Route path="board" element={<BoardPage />} />
-          <Route
-            path="review"
-            element={
-              <Later
-                title="Review"
-                what="Weekly and block reports with Done, Not now and Apply."
-                when="phase 6"
-              />
-            }
-          />
+          <Route path="review" element={<ReviewPage />} />
           <Route path="more" element={<MorePage />} />
           <Route path="*" element={<Navigate to="/today" replace />} />
         </Route>

@@ -7,6 +7,23 @@ All notable changes to this project are recorded here, in
 
 ### Added
 
+- Review: per athlete, a weekly or block report. Download the facts for a week or a block, have
+  Claude write the report in the coding chat (rules in `docs/reports/`), and upload it. The upload
+  is checked: numbers not found in the facts are flagged on the report, and set questions or
+  suggested changes that don't match the facts and the plan are refused.
+- Review: steps take Done or Not now with an optional reason; questions about single sets take an
+  answer; suggested changes show before → after and apply to next week's planned days (or the
+  next block's draft) with one tap, never to a day with a logged session, and can be undone while
+  the day is still as Apply left it. The next report reads the decisions, answers and changes.
+  Uploading an update for the same week keeps them.
+- Review: athlete notes, the standing facts every report reads first.
+- Report facts: e1RM per lift (this week, the 4 before, block start, tested singles), the trend
+  over 3 weeks, RPE and rep-time drift, the climb within each session, practice sets against the
+  intensity guide, main-lift against isolation sets, heavy exposures, volume per lift and muscle
+  against the 4-week average, compliance, bodyweight, cardio, sleep, notes and pain, next week's
+  planned days, and every set with an id. The block facts compare each lift, the same load,
+  volume, variations, intensity and heavy exposures with the block before.
+
 - Progress → Lifts: estimated max per week for squat, bench and deadlift (competition lifts,
   tested singles ringed), working sets per week, sets per muscle this week against the four
   before, how the most repeated load felt over 8 weeks (RPE and rep time), and block against

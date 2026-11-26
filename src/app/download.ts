@@ -16,7 +16,19 @@ export async function downloadFile(path: string): Promise<string> {
     reportUnauthorized();
     throw new ApiError(401, 'Sign in to continue.');
   }
-  if (!res.ok) throw new ApiError(res.status, 'The download failed. Try again.');
+  if (!res.ok) {
+    // A refusal the server explains ("That week hasn’t started yet") beats a generic message.
+    let message = 'The download failed. Try again.';
+    try {
+      const body: unknown = await res.json();
+      if (body && typeof body === 'object' && 'error' in body && typeof body.error === 'string') {
+        message = body.error;
+      }
+    } catch {
+      // Not JSON: keep the generic message.
+    }
+    throw new ApiError(res.status, message);
+  }
 
   let blob: Blob;
   try {

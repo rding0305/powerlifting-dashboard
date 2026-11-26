@@ -1,0 +1,197 @@
+import { describe, expect, it } from 'vitest';
+import { blockFacts, weeklyFacts, type FactsInput } from './reportFacts.js';
+import type { ReportRecord } from './reports.js';
+import { athlete, blocks, exercises, sessions } from './reportFixture.test-data.js';
+
+const input = (over: Partial<FactsInput> = {}): FactsInput => ({
+  kind: 'weekly',
+  today: '2026-11-26',
+  now: new Date('2026-11-26T17:00:00Z'),
+  athlete,
+  exercises,
+  blocks,
+  meets: [{ id: 'm1', data: { athleteId: 'a1', date: '2027-03-06', name: 'Spring open' } }],
+  notes: [{ athleteId: 'a1', text: 'Pulls sumo.', createdAt: '2026-10-01T00:00:00.000Z' }],
+  sessions,
+  days: [
+    { athleteId: 'a1', date: '2026-11-17', sleepHours: 7.5, firstEntered: {} },
+    { athleteId: 'a1', date: '2026-11-18', sleepHours: 6.5, firstEntered: {}, note: 'Long shift.' },
+    {
+      athleteId: 'a1',
+      date: '2026-11-19',
+      inclineWalk: { done: true, minutes: 40 },
+      firstEntered: {},
+    },
+  ],
+  week: '2026-11-18',
+  lastReport: null,
+  ...over,
+});
+
+describe('weeklyFacts', () => {
+  const f = weeklyFacts(input());
+
+  it('covers Monday to Sunday and opens with the athlete, notes and meets', () => {
+    expect(f.period).toEqual({ from: '2026-11-16', to: '2026-11-22' });
+    expect(f.athlete).toMatchObject({ id: 'a1', name: 'Raymond', unit: 'lb' });
+    expect(f.athleteNotes).toEqual(['Pulls sumo.']);
+    expect(f.upcomingMeets).toEqual([{ name: 'Spring open', date: '2027-03-06', daysAway: 100 }]);
+    expect(f.block).toMatchObject({ id: 'b1', week: 3, weeks: 4 });
+  });
+
+  it('gives e1RM per lift: this week, the weeks before and the reference for % of e1RM', () => {
+    // 365 × 1 @ RPE 8 is 92.2% on the chart: 395.9 lb, better than 315 × 2 @ 6 (83.7%).
+    expect(f.e1rm.squat.thisWeek).toEqual({ value: 395.9, source: 'rpe' });
+    expect(f.e1rm.squat.weeksBefore.at(-1)).toEqual({
+      week: '2026-11-09',
+      value: 364.4,
+      source: 'rpe',
+    });
+    expect(f.e1rm.squat.reference).toMatchObject({ value: 395.9, date: '2026-11-16' });
+    expect(f.e1rm.bench.thisWeek).toBeNull();
+    expect(f.trend.squat.trend).toBe('unknown');
+  });
+
+  it('puts practice sets against the guide, and counts heavy exposures apart', () => {
+    expect(f.intensity).toHaveLength(3);
+    expect(f.intensity[0]).toMatchObject({
+      setId: 's-w3.0.1',
+      load: 315,
+      reps: 2,
+      pctOfE1rm: 79.6,
+      guidePct: 76,
+      diffPct: 3.6,
+    });
+    expect(f.heavyExposures.at(-1)).toEqual({
+      week: '2026-11-16',
+      squat: 1,
+      bench: 0,
+      deadlift: 0,
+    });
+  });
+
+  it('splits main-lift and isolation work and reads the climb within a session', () => {
+    expect(f.setSplit).toEqual({
+      mainLift: { sets: 4, withRpe: 4, avgRpe: 6.9 },
+      isolation: { sets: 3, withRpe: 2, avgRpe: 9.5, atRpe9OrMore: 2, withoutRpe: 1 },
+    });
+    expect(f.sessionClimbs[0]).toMatchObject({
+      exercise: 'Squat',
+      load: 315,
+      sets: 3,
+      rpeClimb: 1,
+      repTimeClimb: 0.1,
+      fatigued: true,
+    });
+    // Two curls at 40 × 10, only one with an RPE: no climb to read.
+    expect(f.sessionClimbs[1]).toMatchObject({ exercise: 'Curl', rpeClimb: null, fatigued: false });
+  });
+
+  it('says how the planned week was followed', () => {
+    expect(f.compliance).toMatchObject({ plannedDays: 2, loggedDays: 1, missedDays: [2] });
+    expect(f.compliance?.prescriptions[0]).toMatchObject({
+      prescriptionId: 'p31',
+      plannedSets: 3,
+      loggedSets: 4,
+      loadDiff: 12.5,
+    });
+  });
+
+  it('counts a planned day done a day late, dated in the next week', () => {
+    const late = {
+      id: 's-late',
+      data: {
+        athleteId: 'a1',
+        date: '2026-11-23',
+        type: 'normal' as const,
+        planned: { blockId: 'b1', week: 3, day: 2 },
+        entries: [],
+        createdAt: '2026-11-23T17:00:00.000Z',
+      },
+    };
+    const g = weeklyFacts(input({ sessions: [...sessions, late] }));
+    expect(g.compliance).toMatchObject({ plannedDays: 2, loggedDays: 2, missedDays: [] });
+  });
+
+  it('carries cardio, sleep, bodyweight, pain and notes', () => {
+    expect(f.cardio).toMatchObject({
+      sessionMinutes: 30,
+      inclineWalkMinutes: 40,
+      totalMinutes: 70,
+    });
+    expect(f.sleep).toEqual({ avgHours: 7, daysLogged: 2 });
+    expect(f.bodyweight).toMatchObject({ avgThisWeek: 200, daysLogged: 1 });
+    expect(f.sessions[0]?.pain).toEqual({ where: 'left knee', what: 'ache on the way down' });
+    expect(f.dayNotes).toEqual([{ date: '2026-11-18', note: 'Long shift.' }]);
+  });
+
+  it('lists next week’s planned days for changes, and every set with an id and a quote', () => {
+    expect(f.nextWeek).toMatchObject({ blockId: 'b1', week: 4 });
+    expect(f.nextWeek?.days.map((d) => d.items[0]?.prescriptionId)).toEqual(['p41', 'p42']);
+    expect(f.nextWeek?.days[0]?.items[0]?.text).toBe('3 × 2 @ 320 lb · RPE 5–6');
+    expect(f.log).toHaveLength(8);
+    expect(f.log[4]).toMatchObject({
+      setId: 's-w3.0.4',
+      quote: '2026-11-16 Squat: 365 lb × 1 @ RPE 8 (top)',
+    });
+  });
+
+  it('reads the last report’s steps, decisions and answers', () => {
+    const last: ReportRecord = {
+      athleteId: 'a1',
+      period: { from: '2026-11-09', to: '2026-11-15' },
+      content: {
+        kind: 'weekly',
+        title: 'Week of November 9',
+        headline: 'h',
+        summary: 's',
+        sections: [],
+        steps: [{ id: 'walk', text: 'Walk more.' }],
+        progressed: [],
+        stalled: [],
+        explanations: [],
+        questions: [],
+        sinceLast: [],
+        gaps: [],
+        askAbout: [{ setId: 's-w2.0.0', question: 'Was this easy?' }],
+        changes: [],
+      },
+      unverified: [],
+      decisions: { walk: 'notnow' },
+      reasons: { walk: 'Exams.' },
+      asked: { 's-w2.0.0': 'quote' },
+      answers: { 's-w2.0.0': 'Yes.' },
+      changeViews: {},
+      applied: {},
+      createdAt: '2026-11-16T12:00:00.000Z',
+    };
+    const g = weeklyFacts(input({ lastReport: { id: 'r1', data: last } }));
+    expect(g.lastReport?.steps).toEqual([
+      { id: 'walk', text: 'Walk more.', decision: 'notnow', whyNot: 'Exams.' },
+    ]);
+    expect(g.lastReport?.askedAbout[0]).toMatchObject({ answer: 'Yes.', set: 'quote' });
+  });
+});
+
+describe('blockFacts', () => {
+  const f = blockFacts(input({ kind: 'block', blockId: 'b1' }));
+
+  it('covers the block to today, with compliance by week and the drafted next block', () => {
+    expect(f.period).toEqual({ from: '2026-11-02', to: '2026-11-25' });
+    expect(f.compliance).toMatchObject({ plannedDays: 8, loggedDays: 2 });
+    expect(f.compliance.byWeek.map((w) => w.week)).toEqual([1, 2, 3, 4]);
+    expect(f.nextBlock).toMatchObject({ id: 'b2', name: 'Mesocycle 4' });
+    expect(f.previousBlock).toBeNull();
+  });
+
+  it('gives each lift’s best e1RM, intensity against the guide and heavy exposures', () => {
+    expect(f.lifts.squat.thisBlock.best).toMatchObject({ value: 395.9 });
+    expect(f.lifts.squat.change).toBeNull();
+    expect(f.intensity.squat).toMatchObject({ sets: 5, avgGuidePct: 76 });
+    expect(f.heavyExposures.thisBlock).toMatchObject({ squat: 1, weeks: 4 });
+    expect(f.painNotes).toEqual([
+      { date: '2026-11-16', where: 'left knee', what: 'ache on the way down' },
+    ]);
+    expect(f.log).toHaveLength(10);
+  });
+});

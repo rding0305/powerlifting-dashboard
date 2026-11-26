@@ -1,6 +1,7 @@
 /**
  * GET /api/download/export and /api/download/backup (session required): the JSON export and the
- * encrypted backup, streamed so neither is limited by Vercel's 4.5 MB response cap.
+ * encrypted backup, streamed so neither is limited by Vercel's 4.5 MB response cap. And
+ * /api/download/facts?kind&athleteId&week|blockId: a report's facts bundle.
  *
  * A failure part-way aborts the stream rather than ending it cleanly, so the browser reports a
  * failed download instead of saving a silently short file (and a short backup has no manifest,
@@ -10,7 +11,9 @@ import { todayIn } from '../../../src/lib/dates.js';
 import { backupLines } from '../backup.js';
 import { exportChunks } from '../exportData.js';
 import { errors, hasValidSession, withErrorHandling, type Handler } from '../http.js';
+import { EditError } from '../edits.js';
 import { errorFields, log } from '../log.js';
+import { factsQuerySchema, gatherFacts } from '../reportOps.js';
 import { recordBackup } from '../settings.js';
 import type { RecordStore } from '../store.js';
 
@@ -80,6 +83,36 @@ export function makeDownloadHandler(deps: DownloadDeps): Handler {
         status: 200,
         headers: attachment(`powerlifting-export-${day}.json`, 'application/json; charset=utf-8'),
       });
+    }
+
+    if (action === 'facts') {
+      const params = Object.fromEntries(new URL(req.url).searchParams);
+      const q = factsQuerySchema.safeParse(params);
+      if (!q.success) return errors.invalid();
+      try {
+        const { facts, name } = await gatherFacts(deps.store, q.data, now);
+        const slug =
+          name
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-|-$/g, '') || 'athlete';
+        log.info('facts.downloaded', { kind: q.data.kind, sets: facts.log.length });
+        return new Response(JSON.stringify(facts, null, 1), {
+          status: 200,
+          headers: attachment(
+            `report-data-${q.data.kind}-${slug}-${facts.period.from}.json`,
+            'application/json; charset=utf-8',
+          ),
+        });
+      } catch (error) {
+        if (error instanceof EditError) {
+          return new Response(JSON.stringify({ error: error.message }), {
+            status: error.status,
+            headers: { 'content-type': 'application/json; charset=utf-8' },
+          });
+        }
+        throw error;
+      }
     }
 
     if (action === 'backup') {

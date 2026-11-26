@@ -4,7 +4,9 @@
  *  - save { kind, id?, data }: create or replace an athlete, exercise, block, meet, note, target
  *    or session;
  *  - delete { kind, id }: a block, meet, note, target, session or daily log;
- *  - day { athleteId, date, values }: merge into one person's daily log.
+ *  - day { athleteId, date, values }: merge into one person's daily log;
+ *  - report { athleteId, upload }: a report written from a facts bundle (checked, then saved);
+ *  - review { op, reportId, … }: a decision, an answer, or applying or undoing a change.
  */
 import { importBundleSchema } from '../../../src/lib/importBundle.js';
 import {
@@ -27,6 +29,13 @@ import {
   saveRecord,
 } from '../edits.js';
 import { applyImport } from '../importer.js';
+import {
+  REPORT_MAX_BYTES,
+  reviewBodySchema,
+  reviewReport,
+  uploadBodySchema,
+  uploadReport,
+} from '../reportOps.js';
 import { log } from '../log.js';
 import type { RecordStore } from '../store.js';
 
@@ -75,6 +84,23 @@ export function makeEditHandler(deps: EditDeps): Handler {
         if (failed(body)) return body.response;
         await deleteRecord(deps.store, body.data);
         log.info('edit.deleted', { kind: body.data.kind });
+        return json(200, { ok: true });
+      }
+      if (action === 'report') {
+        const body = await parseJsonBody(req, uploadBodySchema, REPORT_MAX_BYTES);
+        if (failed(body)) return body.response;
+        const result = await uploadReport(deps.store, body.data, deps.now());
+        log.info('report.uploaded', {
+          kind: body.data.upload.report.kind,
+          unverified: result.unverified.length,
+        });
+        return json(200, result);
+      }
+      if (action === 'review') {
+        const body = await parseJsonBody(req, reviewBodySchema);
+        if (failed(body)) return body.response;
+        await reviewReport(deps.store, body.data, deps.now());
+        log.info('report.reviewed', { op: body.data.op });
         return json(200, { ok: true });
       }
       if (action === 'day') {

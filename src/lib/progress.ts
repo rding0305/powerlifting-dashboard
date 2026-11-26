@@ -57,7 +57,7 @@ export function amrapIds(blocks: readonly Rec<Block>[]): Set<string> {
 }
 
 /** The e1RM estimates a session's sets of one competition lift support. */
-function liftEstimates(
+export function liftEstimates(
   s: Session,
   exercises: Exercises,
   lift: Lift,

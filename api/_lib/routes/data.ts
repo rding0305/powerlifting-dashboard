@@ -2,13 +2,15 @@
  * GET /api/data/:action (session required). Reads, decrypted and validated:
  *  - base: athletes, exercises, blocks, meets, notes and targets (small; the app loads them once);
  *  - sessions?from=YYYY-MM&to=YYYY-MM and days?from&to: logged sessions and daily logs by month
- *    (the plaintext `month` field lets the database filter without decrypting).
+ *    (the plaintext `month` field lets the database filter without decrypting);
+ *  - reports?athleteId: one athlete's Review reports, newest first.
  */
 import { z } from 'zod';
 import { addMonths } from '../../../src/lib/dates.js';
-import { monthSchema } from '../../../src/lib/commonSchemas.js';
+import { monthSchema, recordIdSchema } from '../../../src/lib/commonSchemas.js';
 import { errors, hasValidSession, json, withErrorHandling, type Handler } from '../http.js';
 import { KIND_SCHEMAS } from '../kinds.js';
+import { listReports } from '../reportOps.js';
 import type { Kind, RecordStore } from '../store.js';
 
 /** At most this many months per request (a few years of history). */
@@ -53,6 +55,12 @@ export function makeDataHandler(deps: DataDeps): Handler {
         ),
       );
       return json(200, { athletes, exercises, blocks, meets, notes, targets });
+    }
+
+    if (action === 'reports') {
+      const athleteId = recordIdSchema.safeParse(url.searchParams.get('athleteId'));
+      if (!athleteId.success) return errors.invalid();
+      return json(200, { records: await listReports(deps.store, athleteId.data) });
     }
 
     if (action === 'sessions' || action === 'days') {

@@ -18,6 +18,7 @@ export const KINDS = [
   'target',
   'session',
   'day',
+  'report',
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
