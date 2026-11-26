@@ -48,7 +48,7 @@ then uploaded, number-checked and reviewed on a Review tab.
 - **Meets:** date, name, federation, bodyweight; results are that day's session.
 - **Athlete notes:** standing facts every report reads first.
 - **Derived (pure code, tested):** e1RM (RPE table when RPE is logged, else Epley for ≤ 10 reps,
-  marked as an estimate); tested max (made single at RPE ≥ 9.5, or made attempt); working sets and
+  marked as an estimate; no estimate from a set below RPE 6, per the coach, 2026-11-26); tested max (made single at RPE ≥ 9.5, or made attempt); working sets and
   tonnage per lift; fractional hard sets per muscle; compliance; RPE drift and rep-time drift at
   the same load. Values stored as entered with their unit; maths in kg; display in the athlete's
   unit.

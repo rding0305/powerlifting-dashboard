@@ -47,7 +47,8 @@ review it on **Review**. The manual steps below do the same by hand.
 - **Measurement facts.** RPE 10 means no reps in reserve. Speed (rep time) is compared only within
   one lifter and one lift. Never predict a max from speed. Rep-time differences under
   `repTimeNoiseSeconds` (0.05 s) are noise: say "about the same". An e1RM marked `rpe` or `amrap`
-  is an estimate; only `tested` is a lift that happened. Sets without an RPE make no estimate.
+  is an estimate; only `tested` is a lift that happened. Sets without an RPE, or below RPE 6,
+  make no estimate.
 - **No study-based rules.** Don't apply deload timing, taper percentages, volume caps or other
   rules from studies. Say what's uncertain (philosophy point 8).
 - **Training guidance, not medical advice.** A pain note never becomes a diagnosis or a rehab plan.

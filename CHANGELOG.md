@@ -55,6 +55,9 @@ All notable changes to this project are recorded here, in
 
 ### Changed
 
+- Estimated maxes ignore sets logged below RPE 6 (the coach doesn't trust RPE that far from
+  failure). The RPE stays on the set.
+
 - The weekly report judges the planned days dated in its week, not the block week counted from
   the start date; days still ahead aren't called missed (block reports too).
 - Reports: ask Claude in the coding chat and it fetches the facts and uploads the report itself.

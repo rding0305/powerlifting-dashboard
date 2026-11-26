@@ -7,6 +7,9 @@
  *    reps + RIR is at most 13;
  *  - amrap: Epley, only for a set taken to (near) failure: an AMRAP prescription or RPE 10.
  *
+ * A set logged below RPE 6 makes no estimate: the coach doesn't trust RPE that far from failure,
+ * and the chart turns a few reps at RPE 1 into a max far above anything lifted.
+ *
  * Deliberately no estimate from a submaximal set without RPE: with this program's 4–10+ reps in
  * reserve, Epley on a double at 76% would report a "max" far below the real one.
  *
@@ -51,6 +54,9 @@ export function chartPercent(reps: number, rpe: number): number | null {
   return CHART[String(reps + (10 - rpe))] ?? null;
 }
 
+/** Sets logged below this RPE make no estimate (the coach's call). */
+export const MIN_ESTIMATE_RPE = 6;
+
 export type E1rmSource = 'tested' | 'rpe' | 'amrap';
 
 export interface E1rm {
@@ -60,7 +66,8 @@ export interface E1rm {
 
 /**
  * The e1RM a single set supports, in kg, or null when the set can't support one (warm-up,
- * missed, bodyweight-only, or submaximal without RPE). `amrap` says the set was prescribed AMRAP.
+ * missed, bodyweight-only, submaximal without RPE, or below RPE 6). `amrap` says the set was
+ * prescribed AMRAP.
  */
 export function setE1rm(set: LoggedSet, amrap = false): E1rm | null {
   if (!set.made || set.load === null || set.reps < 1) return null;
@@ -69,6 +76,7 @@ export function setE1rm(set: LoggedSet, amrap = false): E1rm | null {
   if (set.reps === 1 && (set.tag === 'attempt' || (set.rpe ?? 0) >= 9.5)) {
     return { kg, source: 'tested' };
   }
+  if (set.rpe !== undefined && set.rpe < MIN_ESTIMATE_RPE) return null;
   if (set.rpe !== undefined) {
     const pct = chartPercent(set.reps, set.rpe);
     if (pct !== null) return { kg: (kg * 100) / pct, source: 'rpe' };

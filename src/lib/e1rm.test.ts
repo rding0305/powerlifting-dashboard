@@ -56,6 +56,15 @@ describe('setE1rm', () => {
     expect(setE1rm(set({ reps: 12 }), true)).toBeNull();
   });
 
+  it('gives no estimate from a set logged below RPE 6 (the coach does not trust those)', () => {
+    expect(setE1rm(set({ reps: 4, rpe: 1 }))).toBeNull();
+    expect(setE1rm(set({ reps: 2, rpe: 5.5 }))).toBeNull();
+    expect(setE1rm(set({ reps: 5, rpe: 5.5 }), true)).toBeNull();
+    expect(setE1rm(set({ reps: 2, rpe: 6 }))?.source).toBe('rpe');
+    // A made attempt is a lift that happened, whatever RPE was written next to it.
+    expect(setE1rm(set({ tag: 'attempt', rpe: 5 }))).toEqual({ kg: 100, source: 'tested' });
+  });
+
   it('gives no estimate for a submaximal set without RPE (this program trains far from failure)', () => {
     expect(setE1rm(set({ reps: 2 }))).toBeNull();
   });
