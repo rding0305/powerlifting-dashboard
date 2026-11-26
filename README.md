@@ -1,6 +1,6 @@
 # Powerlifting dashboard
 
-Last updated: 2026-11-25 11:25 PM EST
+Last updated: 2026-11-25 11:40 PM EST
 
 [![check](https://github.com/rding0305/powerlifting-dashboard/actions/workflows/check.yml/badge.svg)](https://github.com/rding0305/powerlifting-dashboard/actions/workflows/check.yml)
 
@@ -9,7 +9,8 @@ RPE, hand-timed concentric rep time), and two reports per athlete. The weekly re
 block-to-block report are written in a coding chat from a facts bundle the app computes, then
 uploaded, number-checked and reviewed on the Review tab, the same way as the household finance app.
 
-**Status:** plan step 1 (scaffold). The approved spec is [docs/SPEC.md](docs/SPEC.md); the coaching
+**Status:** phase 1 (sign-in, encrypted store, backup and export) built; the dashboard
+screens come next. The approved spec is [docs/SPEC.md](docs/SPEC.md); the coaching
 approach the reports follow is [docs/reports/philosophy.md](docs/reports/philosophy.md); changes
 are in [CHANGELOG.md](CHANGELOG.md).
 
@@ -17,10 +18,13 @@ are in [CHANGELOG.md](CHANGELOG.md).
 
 - **Frontend:** Vite, React 19, TypeScript (strict), Tailwind v4. Phone first, one column.
 - **Backend:** Vercel serverless functions in `api/*.ts` (Node 22), shared server code in
-  `api/_lib/` (from plan step 3).
+  `api/_lib/`. `api/auth.ts` (login, logout, sign out everywhere, session check) and
+  `api/download.ts` (encrypted backup, JSON export), both session-guarded except login.
 - **Shared logic:** pure, tested modules in `src/lib/`, used by the browser and the API. Zod
   validates every boundary.
-- **Storage:** MongoDB Atlas (free tier); every record encrypted with AES-256-GCM (from step 3).
+- **Storage:** MongoDB Atlas (free tier). Each record is encrypted with AES-256-GCM before it is
+  stored, bound to its id and kind. Only `_id`, `kind`, key version, `month` (sessions) and
+  `updatedAt` are plain. Record shapes: `src/lib/schemas.ts`; kind → schema: `api/_lib/kinds.ts`.
 - **Access:** one shared password. Everyone signed in sees and edits every athlete; that is the
   coach's decision for a group of three friends.
 
@@ -35,8 +39,21 @@ npm run check    # typecheck, lint, format, tests, build: must pass before every
 ```
 
 Secrets never go in the repo or in chat. They live in Vercel environment variables, written by
-`npm run setup-env` (arrives in plan step 3), which prompts in your own terminal. Names only are
-listed in `.env.example`.
+`npm run setup-env` (`-- --group=dev` for development + preview, `-- --group=production`), which
+prompts in your own terminal and sends each value to `vercel env add` on stdin. It creates the
+encryption keys once and never overwrites them; save them in your password manager when it
+offers to show them. Names only are listed in `.env.example`.
+
+Atlas: projects `lifting-dev` and `lifting-prod` (M0), a database user `lifting-app` with
+readWrite on the `lifting` database only, network access `0.0.0.0/0` (Vercel Hobby has no fixed
+IPs; the password and TLS protect the cluster).
+
+## Backup and restore
+
+More → Backup downloads every record still encrypted (`powerlifting-backup-<day>.jsonl`, with a
+SHA-256 manifest). `npm.cmd run restore:check -- <file>` verifies a backup with your keys without
+writing; `npm.cmd run restore -- <file>` loads it into an empty database only. The JSON export is
+readable data for you, not a backup.
 
 ## CI
 
@@ -55,4 +72,5 @@ on a branch.
 
 ## Known limitations
 
-- Placeholder page only until plan step 3 (sign-in).
+- After sign-in there is only a placeholder home until the phase 4 screens.
+- The time zone for "today" and weeks is `America/New_York` (`src/lib/config.ts`).

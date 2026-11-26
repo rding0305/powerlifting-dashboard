@@ -1,0 +1,249 @@
+/**
+ * The stored records (spec part 2), one schema per record kind. Every write is parsed with these,
+ * and every read is validated again after decryption.
+ */
+import { z } from 'zod';
+import {
+  isoDateSchema,
+  nameSchema,
+  recordIdSchema,
+  textSchema,
+  unitSchema,
+  weightSchema,
+} from './commonSchemas.js';
+
+// ---------------------------------------------------------------- athletes
+
+/** Which rep of a set the athlete times by frame-stepping (one concentric time per set). */
+export const TIMED_REPS = ['last', 'first', 'slowest'] as const;
+
+export const athleteSchema = z.strictObject({
+  name: nameSchema,
+  /** Unit for entry and display. Each stored weight keeps its own unit. */
+  unit: unitSchema,
+  weightClass: textSchema(20).optional(),
+  note: textSchema(500).optional(),
+  timedRep: z.enum(TIMED_REPS).default('last'),
+  /** Hidden from the switcher without losing history. */
+  archived: z.boolean().default(false),
+});
+export type Athlete = z.infer<typeof athleteSchema>;
+
+// ---------------------------------------------------------------- exercises
+
+export const LIFTS = ['squat', 'bench', 'deadlift'] as const;
+export const liftSchema = z.enum(LIFTS);
+export type Lift = z.infer<typeof liftSchema>;
+
+export const MUSCLES = [
+  'quads',
+  'glutes',
+  'hamstrings',
+  'adductors',
+  'abductors',
+  'calves',
+  'chest',
+  'front-delts',
+  'side-delts',
+  'rear-delts',
+  'triceps',
+  'biceps',
+  'forearms',
+  'lats',
+  'upper-back',
+  'lower-back',
+  'abs',
+] as const;
+export const muscleSchema = z.enum(MUSCLES);
+export type Muscle = z.infer<typeof muscleSchema>;
+
+export const LOAD_TYPES = ['barbell', 'dumbbell', 'machine', 'bodyweight'] as const;
+
+export const exerciseSchema = z
+  .strictObject({
+    name: nameSchema,
+    /** Other names that mean this exercise ("LB Squat"), for typing and the import. */
+    aliases: z.array(nameSchema).max(20).default([]),
+    /** competition: the lift itself; variation: counts toward `lift`; accessory: neither. */
+    role: z.enum(['competition', 'variation', 'accessory']),
+    lift: liftSchema.optional(),
+    /** Counted as a full set each. */
+    primary: z.array(muscleSchema).max(6).default([]),
+    /** Counted as half a set each. */
+    secondary: z.array(muscleSchema).max(8).default([]),
+    /** dumbbell: entered per hand. bodyweight: the load is the added weight. */
+    loadType: z.enum(LOAD_TYPES),
+    defaultUnit: unitSchema,
+  })
+  .refine((e) => (e.role === 'accessory') === (e.lift === undefined), {
+    message: 'Competition lifts and variations name their lift; accessories do not',
+    path: ['lift'],
+  });
+export type Exercise = z.infer<typeof exerciseSchema>;
+
+// ---------------------------------------------------------------- blocks and prescriptions
+
+export const BLOCK_TYPES = [
+  'hypertrophy',
+  'strength',
+  'peaking',
+  'deload',
+  'pivot',
+  'max-test',
+] as const;
+
+const rpeValue = z
+  .number()
+  .min(1)
+  .max(10)
+  .refine((n) => Number.isInteger(n * 2), 'RPE goes in halves');
+
+export const repsSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('fixed'), n: z.number().int().min(1).max(100) }),
+  z
+    .strictObject({
+      kind: z.literal('range'),
+      min: z.number().int().min(1).max(100),
+      max: z.number().int().min(1).max(100),
+    })
+    .refine((r) => r.min < r.max, 'min below max'),
+  z.strictObject({ kind: z.literal('amrap') }),
+]);
+export type Reps = z.infer<typeof repsSchema>;
+
+export const plannedLoadSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('weight'), weight: weightSchema }),
+  /** A share of the athlete's current e1RM for the exercise's lift. */
+  z.strictObject({ kind: z.literal('percent'), percent: z.number().min(1).max(120) }),
+  /** Blank: work up, or bodyweight. */
+  z.strictObject({ kind: z.literal('open') }),
+]);
+export type PlannedLoad = z.infer<typeof plannedLoadSchema>;
+
+export const SET_TAGS = [
+  'warm-up',
+  'last-warm-up',
+  'working',
+  'top',
+  'overwarm',
+  'back-off',
+  'attempt',
+] as const;
+export const setTagSchema = z.enum(SET_TAGS);
+export type SetTag = z.infer<typeof setTagSchema>;
+
+export const prescriptionSchema = z.strictObject({
+  /** Stable id, so a logged entry and a report's suggested change can point at it. */
+  id: recordIdSchema,
+  exerciseId: recordIdSchema,
+  sets: z.number().int().min(1).max(30),
+  reps: repsSchema,
+  load: plannedLoadSchema,
+  rpe: z
+    .strictObject({ min: rpeValue, max: rpeValue })
+    .refine((r) => r.min <= r.max, 'min at most max')
+    .optional(),
+  tag: setTagSchema.default('working'),
+  note: textSchema(300).optional(),
+});
+export type Prescription = z.infer<typeof prescriptionSchema>;
+
+export const plannedDaySchema = z.strictObject({
+  week: z.number().int().min(1).max(20),
+  day: z.number().int().min(1).max(7),
+  date: isoDateSchema.optional(),
+  items: z.array(prescriptionSchema).max(30),
+});
+export type PlannedDay = z.infer<typeof plannedDaySchema>;
+
+export const blockSchema = z
+  .strictObject({
+    athleteId: recordIdSchema,
+    name: nameSchema,
+    type: z.enum(BLOCK_TYPES),
+    startDate: isoDateSchema,
+    weeks: z.number().int().min(1).max(20),
+    daysPerWeek: z.number().int().min(1).max(7),
+    goal: textSchema(300).optional(),
+    meetId: recordIdSchema.optional(),
+    /** draft: being written (reports' changes apply here); active and done: running or past. */
+    status: z.enum(['draft', 'active', 'done']),
+    days: z.array(plannedDaySchema).max(140),
+  })
+  .refine((b) => b.days.every((d) => d.week <= b.weeks && d.day <= b.daysPerWeek), {
+    message: 'A planned day falls outside the block',
+    path: ['days'],
+  })
+  .refine(
+    (b) => new Set(b.days.map((d) => `${String(d.week)}-${String(d.day)}`)).size === b.days.length,
+    { message: 'Two planned days share a week and day', path: ['days'] },
+  );
+export type Block = z.infer<typeof blockSchema>;
+
+// ---------------------------------------------------------------- logged sessions
+
+const httpsUrl = z
+  .url()
+  .max(500)
+  .refine((u) => new URL(u).protocol === 'https:', 'Links must be https');
+
+export const loggedSetSchema = z.strictObject({
+  /** Null for a bodyweight-only set (pull-ups with no added load). */
+  load: weightSchema.nullable(),
+  reps: z.number().int().min(0).max(100),
+  rpe: rpeValue.optional(),
+  /** Concentric seconds for the timed rep, frame-stepped by hand. */
+  repTime: z.number().min(0.05).max(30).optional(),
+  tag: setTagSchema,
+  made: z.boolean(),
+  video: httpsUrl.optional(),
+});
+export type LoggedSet = z.infer<typeof loggedSetSchema>;
+
+export const sessionEntrySchema = z.strictObject({
+  exerciseId: recordIdSchema,
+  /** The prescription this entry was logged against, if any. */
+  prescriptionId: recordIdSchema.optional(),
+  sets: z.array(loggedSetSchema).max(40),
+  note: textSchema(300).optional(),
+});
+export type SessionEntry = z.infer<typeof sessionEntrySchema>;
+
+export const sessionSchema = z.strictObject({
+  athleteId: recordIdSchema,
+  date: isoDateSchema,
+  /** The planned day this session followed; absent for an unplanned session. */
+  planned: z
+    .strictObject({
+      blockId: recordIdSchema,
+      week: z.number().int().min(1).max(20),
+      day: z.number().int().min(1).max(7),
+    })
+    .optional(),
+  type: z.enum(['normal', 'max-test', 'meet']),
+  bodyweight: weightSchema.optional(),
+  notes: textSchema(1000).optional(),
+  pain: z.strictObject({ where: textSchema(80), what: textSchema(500) }).optional(),
+  cardioMinutes: z.number().int().min(0).max(600).optional(),
+  entries: z.array(sessionEntrySchema).max(30),
+});
+export type Session = z.infer<typeof sessionSchema>;
+
+// ---------------------------------------------------------------- meets and notes
+
+export const meetSchema = z.strictObject({
+  athleteId: recordIdSchema,
+  date: isoDateSchema,
+  name: nameSchema,
+  federation: textSchema(40).optional(),
+  bodyweight: weightSchema.optional(),
+});
+export type Meet = z.infer<typeof meetSchema>;
+
+/** A standing fact every report reads first ("pulls sumo"). */
+export const noteSchema = z.strictObject({
+  athleteId: recordIdSchema,
+  text: textSchema(500).pipe(z.string().min(1)),
+  createdAt: z.iso.datetime(),
+});
+export type Note = z.infer<typeof noteSchema>;

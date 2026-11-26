@@ -7,6 +7,14 @@ All notable changes to this project are recorded here, in
 
 ### Added
 
+- Server foundation from the finance app, adapted: AES-256-GCM record store (memory and MongoDB
+  backends), shared-password sign-in with a 30-day session, per-address and global login rate
+  limits, sign out everywhere, encrypted backup and JSON export downloads, `npm run restore` and
+  `npm run setup-env` (no Plaid, `lifting` database, `APP_USERNAME` / `APP_PASSWORD_HASH`).
+- Record shapes for athletes, exercises, blocks with planned days and prescriptions, logged
+  sessions with sets (load and unit, reps, RPE, concentric rep time, tag, made), meets and athlete
+  notes (`src/lib/schemas.ts`). Backups and the export cover every kind generically.
+- Sign-in screen in the new look.
 - Approved spec (`docs/SPEC.md`) and coaching philosophy for the reports
   (`docs/reports/philosophy.md`).
 - Project scaffold from the household finance app's tooling: Vite, React 19, strict TypeScript,
