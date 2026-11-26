@@ -497,15 +497,17 @@ function EntryCard({
                 {s.repTime !== null ? ` · ${String(s.repTime)}s` : ''}
                 {s.done ? (s.made ? ' ✓' : ' · missed') : ''}
               </span>
-              <Button
-                kind="quiet"
-                onClick={() => {
-                  setAt(i, { done: false });
-                }}
-                disabled={!s.done}
-              >
-                {s.done ? 'Edit' : 'Next'}
-              </Button>
+              {s.done && (
+                <Button
+                  kind="quiet"
+                  aria-label={`Edit set ${String(i + 1)}`}
+                  onClick={() => {
+                    setAt(i, { done: false });
+                  }}
+                >
+                  Edit
+                </Button>
+              )}
             </li>
           ),
         )}
