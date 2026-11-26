@@ -1,0 +1,114 @@
+# Powerlifting dashboard: spec
+
+Approved in five parts on 2026-11-25, in a Claude Code session. This file is the record; change it
+only with the coach's sign-off, and say what changed in `CHANGELOG.md`.
+
+The app follows the household finance app (`rding0305/household-finance`): data collection, a
+weekly report and a longer-range report written in a coding chat from a downloaded facts bundle,
+then uploaded, number-checked and reviewed on a Review tab.
+
+## Part 1: foundation
+
+- Folder `C:\Users\rding\Desktop\Powerlifting App`, private repo `rding0305/powerlifting-dashboard`,
+  Vercel project `raytay-lifting` (team ray-tay), site raytay-lifting.vercel.app if free.
+- Every push to `main` deploys to production. Work not ready to go live stays on a branch (preview).
+- Stack: Vite, React 19, strict TypeScript, Tailwind v4, zod at every boundary, serverless routes
+  in `api/`, MongoDB Atlas. `npm run check` (typecheck, lint, format, tests, build) gates every
+  commit. CI runs the check, the gitleaks secret scan and Mongo contract tests.
+- Cloud resources, all $0/month: GitHub private repo (free), Vercel Hobby, Atlas `lifting-dev` and
+  `lifting-prod` (M0, AWS us-east-1). The coach creates the Atlas projects and passwords;
+  `npm run setup-env` prompts locally and writes secrets to Vercel. No secrets in chat or code.
+- Sign-in: one shared password (bcrypt), 30-day session cookie, rate limit and lockout on login.
+  Every route except login needs the session. Everyone with the password sees and edits all
+  athletes (the coach's decision; it replaces "an athlete sees only their own data").
+- Every record is encrypted (AES-GCM); only id, kind, key version, date and updatedAt are plain.
+- CSP and security headers as in the finance app. Encrypted backup, JSON export and
+  `npm run restore`, with a restore drill, before friends start logging.
+- No Claude API inside the app. Reports are written in a coding chat.
+- 19 Dec 2026 is a max-out (Max test session), not a meet. Meets are dated events; no attempt
+  planner.
+
+## Part 2: what the app stores
+
+- **Athletes:** name, entry unit (lb or kg), optional weight class, note, which rep the athlete
+  times (default: last).
+- **Exercise library** (seeded from the coach's sheets, editable): name and aliases; role
+  (competition lift: squat, bench, deadlift; variation of one, counting toward it; accessory);
+  primary muscles (1 set) and secondary muscles (0.5 set); load type (barbell, dumbbell per hand,
+  machine, bodyweight plus added load) and default unit.
+- **Blocks:** per athlete; name, type (hypertrophy, strength, peaking, deload, pivot, max test),
+  start date, weeks, days per week, goal, optional meet. **Planned days** (week, day, date) hold
+  ordered **prescriptions**: exercise, sets × reps (number, range or AMRAP), load (lb/kg, % of
+  e1RM, or blank), target RPE or range, note.
+- **Logged sessions:** date, planned day or unplanned, type (normal, max test, meet), bodyweight,
+  notes, pain flag with where and what, optional cardio minutes. **Sets:** load and unit, reps,
+  RPE (6–10 in halves, optional), concentric rep time in seconds (optional, frame-stepped by hand),
+  tag (warm-up, last warm-up, working, top, back-off, attempt), made or missed, optional video URL.
+  Logging a planned day starts prefilled from the prescription.
+- **Meets:** date, name, federation, bodyweight; results are that day's session.
+- **Athlete notes:** standing facts every report reads first.
+- **Derived (pure code, tested):** e1RM (RPE table when RPE is logged, else Epley for ≤ 10 reps,
+  marked as an estimate); tested max (made single at RPE ≥ 9.5, or made attempt); working sets and
+  tonnage per lift; fractional hard sets per muscle; compliance; RPE drift and rep-time drift at
+  the same load. Values stored as entered with their unit; maths in kg; display in the athlete's
+  unit.
+
+## Part 3: screens and look
+
+- Look: the meet platform. Chalk `#F1F2EF`, iron `#23262A`, plate red `#C62035`, plate blue
+  `#1E4FA0`, plate green `#2B7A4B`, plate yellow `#E3B21A` (sparingly); dark mode on rubber-floor
+  `#1C1E20`. Judges' lights for made (white) and missed (red). Archivo (width axis): body at
+  normal width, loads and reps condensed bold with tabular figures (confirm the font has them).
+  The one bold element: a big load readout with a plate strip (plates per side). Everything else
+  quiet. WCAG 2.2 AA in both themes; System / Light / Dark per device; tap targets ≥ 44 px.
+- Tabs: Today · Plan · Progress · Review · More, with an athlete switcher at the top.
+- **Today:** the planned day; each exercise shows last week's numbers beside it.
+- **Log:** prefilled sets, load steppers, reps, RPE chips, rep time, set done; screen stays awake;
+  the draft is kept on the phone until Save succeeds.
+- **Plan:** blocks as week × day grids; copy week with progression; start next block from this
+  one; meets.
+- **Progress:** e1RM per lift with tested maxes, weekly sets per lift and muscle, RPE and
+  rep-time drift, bodyweight, block-vs-block.
+- **Review:** per athlete; download facts, upload report; steps Done / Not now (with a reason);
+  questions; suggested changes with Apply; athlete notes.
+- **More:** athletes, exercise library, import, backup and export, appearance, sign out.
+
+## Part 4: weekly report (per athlete, Monday–Sunday)
+
+- Flow as in the finance app: download facts → `private/` → Claude writes the report following
+  `docs/reports/weekly.md` → upload → schema and number check; suggested changes naming unknown
+  exercises or days are rejected.
+- Facts: profile, athlete notes, block and week, last report's steps and decisions with reasons;
+  compliance; e1RM per lift (week, last 4 weeks, block start, tested maxes, with source); RPE and
+  rep-time drift; within-session RPE and rep-time climb at the same weight and reps; each working
+  set's % of e1RM against the guide (80% − 2% per rep); main-lift vs isolation set split and how
+  hard isolation sets were; heavy exposures per week; whether each lift is progressing; volume per
+  lift and muscle against the 4-week average; bodyweight rate; cardio; session and pain notes; a
+  `log` of every set with ids.
+- Report: headline, summary, sections (good / watch / act), 1–4 steps, sinceLast, gaps,
+  `askAbout` single sets, optional changes to next week's prescriptions.
+- Rule order: athlete notes, then `docs/reports/philosophy.md` (the coach's approach, paraphrased
+  from Matt Vena's videos), then data rules. Every number from the facts; the athlete's unit.
+  Training guidance, not medical advice: pain becomes a "see a physio or doctor" question.
+  Measurement facts kept: RPE 10 = 0 reps in reserve; speed compared within one lifter and one
+  lift; no max predicted from speed; rep-time differences under 0.05 s are noise. Study-based
+  programming rules (deload timing, taper percentages, volume caps) are not used.
+
+## Part 5: block report, one-click apply, import
+
+- **Block report** (per athlete at block end): block vs previous block per lift (e1RM, tested
+  maxes, rep time and RPE at the same reference loads), volume, variations against comp-lift
+  change, compliance, intensity against the guide, heavy exposures, bodyweight, cardio, pain
+  notes, past steps and decisions. Report: progressed, stalled, explanations (supported /
+  plausible / speculative / unlikely), steps, questions, gaps, suggested changes for the next
+  block.
+- **Changes:** block settings; per exercise sets, reps, load, %, target RPE, progression; swap
+  exercise; add or remove an exercise on a day; add a top or overwarm single. Upload rejects
+  unknown names. Review shows before → after with Apply; Apply edits only the next block's draft
+  (or next week's planned days), never logged sessions; every apply can be undone; the next
+  report reads what was applied.
+- **Import:** `npm run import:sheets` parses the coach's workbooks locally (cycles from May 2026,
+  Mesocycles 1–4, Max Out, and the Past Data free text from Aug 2025 with years corrected),
+  writes `private/import-review.html` listing parsed, guessed and unplaced rows, and an import
+  file the coach uploads in More → Import (validated with zod, saved encrypted). Encryption keys
+  never leave Vercel. Real sheets never enter the repo.

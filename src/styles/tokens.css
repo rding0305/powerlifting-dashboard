@@ -1,0 +1,85 @@
+/*
+ * Design tokens: the meet platform. Chalk and iron, with competition-plate colours used sparingly.
+ * Components use only these names (via Tailwind: bg-chalk, text-iron, ...), never raw hex.
+ * tokens.test.ts checks every text-on-background pair here against WCAG AA.
+ *
+ * Plate yellow is decorative only (the plate strip): it fails text contrast on chalk, so the test
+ * keeps it out of the text list on purpose.
+ *
+ * Theme: follows the system unless <html data-theme="light|dark"> is set by the appearance
+ * setting (applied before first paint by /theme.js).
+ */
+:root {
+  --chalk: #f1f2ef;
+  --surface: #fafaf8;
+  --iron: #23262a;
+  --iron-2: #5b6168;
+  --plate-red: #c62035;
+  --plate-blue: #1e4fa0;
+  --plate-green: #2b7a4b;
+  --plate-yellow: #e3b21a;
+  /* Text on an Iron (primary) button. */
+  --on-iron: #fafaf8;
+  /* Separators inside a grouped list: decorative, so below text contrast on purpose. */
+  --hairline: #d9dbd6;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --chalk: #1c1e20;
+    --surface: #26292c;
+    --iron: #ecede9;
+    --iron-2: #a7acb1;
+    --plate-red: #f2737f;
+    --plate-blue: #8cb0f0;
+    --plate-green: #6fc897;
+    --plate-yellow: #e9c04a;
+    --on-iron: #1c1e20;
+    --hairline: #363a3e;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme='dark'] {
+  --chalk: #1c1e20;
+  --surface: #26292c;
+  --iron: #ecede9;
+  --iron-2: #a7acb1;
+  --plate-red: #f2737f;
+  --plate-blue: #8cb0f0;
+  --plate-green: #6fc897;
+  --plate-yellow: #e9c04a;
+  --on-iron: #1c1e20;
+  --hairline: #363a3e;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-chalk: var(--chalk);
+  --color-surface: var(--surface);
+  --color-iron: var(--iron);
+  --color-iron-2: var(--iron-2);
+  --color-plate-red: var(--plate-red);
+  --color-plate-blue: var(--plate-blue);
+  --color-plate-green: var(--plate-green);
+  --color-plate-yellow: var(--plate-yellow);
+  --color-on-iron: var(--on-iron);
+  --color-hairline: var(--hairline);
+
+  --font-sans: 'Archivo Variable', system-ui, sans-serif;
+
+  /* The 1.25 scale: 13 / 16 / 20 / 25 / 31 / 39 px. */
+  --text-small: 0.8125rem;
+  --text-small--line-height: 1.25rem;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5rem;
+  --text-lead: 1.25rem;
+  --text-lead--line-height: 1.75rem;
+  --text-title: 1.5625rem;
+  --text-title--line-height: 2rem;
+  --text-display: 1.9375rem;
+  --text-display--line-height: 2.375rem;
+  --text-hero: 2.4375rem;
+  --text-hero--line-height: 2.875rem;
+}

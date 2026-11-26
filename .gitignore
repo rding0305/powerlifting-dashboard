@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.vercel/
+*.log
+
+# Secrets and local data: never commit
+.env
+.env.*
+!.env.example
+backups/
+# Report data and reports written in the chat (Review tab)
+private/
+*.backup.json

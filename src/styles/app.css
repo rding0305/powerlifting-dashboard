@@ -1,0 +1,48 @@
+@import 'tailwindcss';
+@import './tokens.css';
+
+@layer base {
+  html {
+    background-color: var(--chalk);
+    color: var(--iron);
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+
+  /* Loads and reps: condensed, bold, even-width digits, like a meet scoreboard. */
+  .scoreboard {
+    font-variant-numeric: tabular-nums;
+    font-stretch: 70%;
+    font-weight: 700;
+  }
+
+  /* Any other number that should line up in a column. */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* One visible focus style everywhere, in plate blue. */
+  :focus-visible {
+    outline: 2px solid var(--plate-blue);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
