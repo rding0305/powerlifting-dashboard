@@ -10,7 +10,7 @@ import { LineChart, type Series } from '../../app/charts/LineChart';
 import { ScatterChart, type ScatterGroup } from '../../app/charts/ScatterChart';
 import { useAppData } from '../../app/dataContext';
 import { Segmented } from '../../app/Segmented';
-import { formatDay, todayIn } from '../../lib/dates';
+import { todayIn } from '../../lib/dates';
 import { addDays, weekStart } from '../../lib/days';
 import {
   estimateCheck,
@@ -196,7 +196,7 @@ export function LiftsView() {
               </span>{' '}
               <span className="text-iron-2">
                 best tested{label ? ` ${label}` : ''},{' '}
-                {b.kind === 'meet' ? 'at the meet' : 'in the gym'} on {formatDay(b.date)}
+                {b.kind === 'meet' ? 'at the meet' : 'in the gym'} on {short(b.date)}
               </span>
             </p>
           ))
@@ -236,7 +236,7 @@ export function LiftsView() {
             {checks.map((c) => (
               <li key={c.date} className="flex items-baseline justify-between gap-3 px-4 py-3">
                 <span>
-                  <span className="font-semibold">{formatDay(c.date)}</span>
+                  <span className="font-semibold">{short(c.date)}</span>
                   <span className="block text-small text-iron-2">
                     Estimate {num(c.estimate)} (week of {short(c.estimateWeek)}), tested{' '}
                     {num(c.tested)}
@@ -315,7 +315,7 @@ export function LiftsView() {
                 >
                   <span>
                     <span className="font-semibold">
-                      {formatDay(d.date)}, {num(d.load)} × {d.reps}
+                      {short(d.date)}, {num(d.load)} × {d.reps}
                     </span>
                     <span className="block text-small text-iron-2">
                       {d.first} s to {d.last} s

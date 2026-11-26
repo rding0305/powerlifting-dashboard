@@ -165,6 +165,14 @@ export function WeightView() {
 }
 
 const LIFT_LABEL = { squat: 'Squat', bench: 'Bench', deadlift: 'Deadlift' } as const;
+/** "Oct 16, 2025": tests span years, so the year is always shown. */
+const withYear = (date: string) =>
+  new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T00:00:00Z`));
 
 /** The selected person's trend, and each tested single against their bodyweight that day. */
 function TrendAndStrength({
@@ -241,7 +249,7 @@ function TrendAndStrength({
             {rows.map((r) => (
               <tr key={`${r.date}${r.lift}`} className="border-t border-hairline">
                 <th scope="row" className="py-1.5 text-left font-normal">
-                  {LIFT_LABEL[r.lift]}, {formatDay(r.date)}
+                  {LIFT_LABEL[r.lift]}, {withYear(r.date)}
                   {r.kind === 'meet' ? ' (meet)' : ''}
                 </th>
                 <td className="py-1.5 text-right">{r.value}</td>
