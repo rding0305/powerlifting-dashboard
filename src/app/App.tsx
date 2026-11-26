@@ -3,6 +3,8 @@
  */
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { SignIn } from '../features/auth/SignIn';
+import { LogPage } from '../features/log/LogPage';
+import { TodayPage } from '../features/today/TodayPage';
 import { MorePage } from '../features/more/MorePage';
 import { Later } from '../features/placeholder/Later';
 import { AppShell } from './AppShell';
@@ -37,16 +39,8 @@ function Loaded() {
       <Routes>
         <Route element={<AppShell />}>
           <Route index element={<Navigate to="/today" replace />} />
-          <Route
-            path="today"
-            element={
-              <Later
-                title="Today"
-                what="Today's planned session with last week's numbers, logging, and the daily log."
-                when="the next update"
-              />
-            }
-          />
+          <Route path="today" element={<TodayPage />} />
+          <Route path="log" element={<LogPage />} />
           <Route
             path="plan"
             element={

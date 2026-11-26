@@ -7,6 +7,13 @@ All notable changes to this project are recorded here, in
 
 ### Added
 
+- Today: the selected athlete's planned day (or the next one), each exercise with last time's
+  sets and rep time, Start or Edit session, an unplanned session, and the daily log
+  (bodyweight, calories and macros, steps, incline walk, sleep) for today or earlier days.
+- Log a session: sets prefilled from the plan in the plan's own units, a big load readout with
+  the plates per side, ±steps, reps, RPE 0–10, rep time, missed, add sets and exercises,
+  bodyweight, cardio, notes and a pain note. The draft stays on the phone until Save succeeds
+  (drafts older than two weeks are removed) and the screen stays awake while logging.
 - Data API: `GET /api/data/base`, `/sessions` and `/days` (by month), and edit actions `save`,
   `delete` and `day`. Every write is validated; the server sets session `createdAt` and each
   daily-log field's first-entered time (kept on edits and clears). Saves refuse unknown athletes

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { expectNoAxeViolations } from '../test/axe';
@@ -95,7 +95,7 @@ describe('sign-in', () => {
       password: 'right password',
     });
     expect(screen.getByRole('link', { name: 'Add athletes in More' })).toBeVisible();
-    await user.click(screen.getByRole('link', { name: 'More' }));
+    await user.click(within(screen.getByRole('banner')).getByRole('link', { name: 'More' }));
     await user.click(await screen.findByRole('button', { name: 'Sign out' }));
     expect(await screen.findByRole('button', { name: 'Sign in' })).toBeVisible();
   });

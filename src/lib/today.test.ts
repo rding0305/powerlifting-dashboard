@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+import type { Block, Session } from './schemas.js';
+import {
+  lastTime,
+  loggedFor,
+  nextPlanned,
+  plannedOn,
+  prescriptionText,
+  setsText,
+} from './today.js';
+
+const lb = (value: number) => ({ value, unit: 'lb' as const });
+const block = (status: Block['status'], dates: string[]): Block => ({
+  athleteId: 'a',
+  name: 'B',
+  type: 'strength',
+  startDate: dates[0] ?? '2026-11-23',
+  weeks: 1,
+  daysPerWeek: dates.length,
+  status,
+  days: dates.map((date, i) => ({ week: 1, day: i + 1, date, items: [] })),
+});
+
+const blocks = [
+  { id: 'old', data: block('done', ['2026-11-26']) },
+  { id: 'draft', data: block('draft', ['2026-11-26', '2026-12-01']) },
+  { id: 'cur', data: block('active', ['2026-11-26', '2026-11-28']) },
+];
+
+describe('planned days', () => {
+  it('finds the day on a date, preferring the active block and never a finished one', () => {
+    expect(plannedOn(blocks, 'a', '2026-11-26')?.blockId).toBe('cur');
+    expect(plannedOn(blocks, 'b', '2026-11-26')).toBeNull();
+  });
+
+  it('finds the next planned day after a date', () => {
+    expect(nextPlanned(blocks, 'a', '2026-11-26')?.day.date).toBe('2026-11-28');
+  });
+
+  it('finds the session logged against a planned day', () => {
+    const ref = plannedOn(blocks, 'a', '2026-11-26');
+    if (!ref) throw new Error('setup');
+    const s = { id: 's1', data: { planned: { blockId: 'cur', week: 1, day: 1 } } as Session };
+    expect(loggedFor([s], ref)?.id).toBe('s1');
+  });
+});
+
+describe('text', () => {
+  it('describes a prescription in the athlete unit', () => {
+    expect(
+      prescriptionText(
+        {
+          id: 'p',
+          exerciseId: 'e',
+          sets: 3,
+          reps: { kind: 'fixed', n: 4 },
+          load: { kind: 'weight', weight: lb(272.5) },
+          rpe: { min: 6, max: 7 },
+          tag: 'working',
+        },
+        'lb',
+      ),
+    ).toBe('3 × 4 @ 272.5 lb · RPE 6–7');
+  });
+
+  it('groups logged sets and ends with the last rep time', () => {
+    expect(
+      setsText(
+        [
+          { load: lb(300), reps: 1, tag: 'top', made: true, repTime: 1.2 },
+          { load: lb(267.5), reps: 4, tag: 'back-off', made: true },
+          { load: lb(267.5), reps: 4, tag: 'back-off', made: true, repTime: 1.17 },
+        ],
+        'lb',
+      ),
+    ).toBe('300 × 1, 267.5 × 4 × 2, 1.17s');
+  });
+});
+
+describe('lastTime', () => {
+  const s = (date: string, load: number, athleteId = 'a'): { id: string; data: Session } => ({
+    id: date,
+    data: {
+      athleteId,
+      date,
+      type: 'normal',
+      createdAt: `${date}T12:00:00Z`,
+      entries: [
+        {
+          exerciseId: 'sq',
+          sets: [
+            { load: lb(135), reps: 5, tag: 'warm-up', made: true },
+            { load: lb(load), reps: 4, tag: 'working', made: true },
+          ],
+        },
+      ],
+    },
+  });
+
+  it('returns the most recent earlier working sets for that athlete and exercise', () => {
+    const r = lastTime(
+      [s('2026-11-11', 250), s('2026-11-18', 260), s('2026-11-25', 270, 'b')],
+      'a',
+      'sq',
+      '2026-11-25',
+    );
+    expect(r?.date).toBe('2026-11-18');
+    expect(r?.sets).toHaveLength(1);
+  });
+
+  it('is null when there is nothing before the date', () => {
+    expect(lastTime([s('2026-11-25', 270)], 'a', 'sq', '2026-11-25')).toBeNull();
+  });
+});

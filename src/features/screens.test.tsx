@@ -29,7 +29,9 @@ function stubApi(base: Record<string, unknown>) {
               ? { records: [] }
               : p === '/api/edit/save'
                 ? { id: 'new-id' }
-                : null;
+                : p === '/api/edit/day'
+                  ? { day: {} }
+                  : null;
       return Promise.resolve(
         new Response(JSON.stringify(body ?? { error: 'Not found' }), { status: body ? 200 : 404 }),
       );
@@ -126,5 +128,131 @@ describe('More → Athletes', () => {
     expect(window.localStorage.getItem('appearance')).toBe('dark');
     await user.click(screen.getByRole('radio', { name: 'System' }));
     expect(document.documentElement).not.toHaveAttribute('data-theme');
+  });
+});
+
+describe('Today and Log', () => {
+  const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/New_York',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+  const lb = (value: number) => ({ value, unit: 'lb' });
+  const withPlan = {
+    ...base,
+    exercises: [
+      {
+        id: 'sq',
+        data: {
+          name: 'Squat',
+          aliases: [],
+          role: 'competition',
+          lift: 'squat',
+          primary: ['quads'],
+          secondary: [],
+          loadType: 'barbell',
+          defaultUnit: 'lb',
+        },
+      },
+    ],
+    blocks: [
+      {
+        id: 'b1',
+        data: {
+          athleteId: 'a1',
+          name: 'Mesocycle 5',
+          type: 'strength',
+          startDate: today,
+          weeks: 1,
+          daysPerWeek: 1,
+          status: 'active',
+          days: [
+            {
+              week: 1,
+              day: 1,
+              date: today,
+              items: [
+                {
+                  id: 'rx1',
+                  exerciseId: 'sq',
+                  sets: 2,
+                  reps: { kind: 'fixed', n: 3 },
+                  load: { kind: 'weight', weight: lb(275) },
+                  tag: 'working',
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  };
+
+  it('shows the planned day with last time, then logs a set and saves only done sets', async () => {
+    const calls = stubApi(withPlan);
+    const { container } = render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Mesocycle 5, week 1 day 1' })).toBeVisible();
+    expect(screen.getByText('2 × 3 @ 275 lb')).toBeVisible();
+    expect(screen.getByText('No earlier sets')).toBeVisible();
+    await expectNoAxeViolations(container);
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('link', { name: 'Start session' }));
+    expect(await screen.findByLabelText('Load (lb)')).toHaveValue('275');
+    // The plate strip for 275 lb: 45, 45, 25 per side.
+    expect(screen.getByRole('img', { name: 'Per side: 45, 45, 25' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Add 5 lb' }));
+    expect(screen.getByLabelText('Load (lb)')).toHaveValue('280');
+    await user.type(screen.getByLabelText('Rep time (s)'), '1.1');
+    await user.click(screen.getByRole('button', { name: 'Set 1 done' }));
+
+    // The draft is kept on this phone until it is saved.
+    const keys = Object.keys(window.localStorage).filter((k) => k.startsWith('draft:'));
+    expect(keys).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: 'Save session' }));
+    const save = calls.find((c) => c.path === '/api/edit/save');
+    expect(save?.body).toMatchObject({
+      kind: 'session',
+      data: {
+        athleteId: 'a1',
+        date: today,
+        planned: { blockId: 'b1', week: 1, day: 1 },
+        entries: [
+          {
+            exerciseId: 'sq',
+            prescriptionId: 'rx1',
+            sets: [{ load: lb(280), reps: 3, tag: 'working', made: true, repTime: 1.1 }],
+          },
+        ],
+      },
+    });
+    expect(Object.keys(window.localStorage).filter((k) => k.startsWith('draft:'))).toHaveLength(0);
+  });
+
+  it('refuses to save with nothing done, and says why', async () => {
+    stubApi(withPlan);
+    window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Save session' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Mark at least one set done');
+  });
+
+  it('saves the daily log with only the fields typed', async () => {
+    const calls = stubApi(withPlan);
+    render(<App />);
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Bodyweight (lb)'), '201.5');
+    await user.type(screen.getByLabelText('Steps'), '12000');
+    await user.click(screen.getByRole('checkbox', { name: 'Incline walk done' }));
+    await user.click(screen.getByRole('button', { name: 'Save daily log' }));
+    const day = calls.find((c) => c.path === '/api/edit/day');
+    expect(day?.body).toEqual({
+      athleteId: 'a1',
+      date: today,
+      values: { bodyweight: lb(201.5), steps: 12000, inclineWalk: { done: true } },
+    });
   });
 });
