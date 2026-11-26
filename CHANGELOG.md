@@ -7,6 +7,10 @@ All notable changes to this project are recorded here, in
 
 ### Added
 
+- Weekly report facts: the daily log against each person's own targets (days hit, missed and
+  blank per habit, the targets in force, average intake and steps against the 4 weeks before)
+  and average sleep in each of the 4 weeks before.
+
 - Review: per athlete, a weekly or block report. Download the facts for a week or a block, have
   Claude write the report in the coding chat (rules in `docs/reports/`), and upload it. The upload
   is checked: numbers not found in the facts are flagged on the report, and set questions or
@@ -37,6 +41,10 @@ All notable changes to this project are recorded here, in
 
 ### Changed
 
+- The weekly report judges the planned days dated in its week, not the block week counted from
+  the start date; days still ahead aren't called missed (block reports too).
+- Reports: ask Claude in the coding chat and it fetches the facts and uploads the report itself.
+- Empty status messages no longer leave a gap in the page (Review, Plan, More, Today).
 - The app loads five years of sessions and daily logs (was two), so "All" means all.
 - Plan: each athlete's blocks, newest first, and a new block either blank or started from the
   latest (same days and exercises, dates moved on, as a draft). The block editor changes name,

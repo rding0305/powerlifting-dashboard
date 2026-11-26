@@ -1,6 +1,6 @@
 # Powerlifting dashboard
 
-Last updated: 2026-11-26 12:36 AM EST
+Last updated: 2026-11-26 2:00 PM EST
 
 [![check](https://github.com/rding0305/powerlifting-dashboard/actions/workflows/check.yml/badge.svg)](https://github.com/rding0305/powerlifting-dashboard/actions/workflows/check.yml)
 
@@ -9,8 +9,9 @@ RPE, hand-timed concentric rep time), and two reports per athlete. The weekly re
 block-to-block report are written in a coding chat from a facts bundle the app computes, then
 uploaded, number-checked and reviewed on the Review tab, the same way as the household finance app.
 
-**Status:** phase 1 (sign-in, encrypted store, backup and export) built; the dashboard
-screens come next. The approved spec is [docs/SPEC.md](docs/SPEC.md); the coaching
+**Status:** every part of the spec is built and live: Today and the set log, Plan, Progress
+(Lifts, Weight, Habits), Board, Review with weekly and block reports, More (people, targets,
+exercises, import, backup, appearance), installable as an app (PWA). The approved spec is [docs/SPEC.md](docs/SPEC.md); the coaching
 approach the reports follow is [docs/reports/philosophy.md](docs/reports/philosophy.md); changes
 are in [CHANGELOG.md](CHANGELOG.md).
 
@@ -18,8 +19,10 @@ are in [CHANGELOG.md](CHANGELOG.md).
 
 - **Frontend:** Vite, React 19, TypeScript (strict), Tailwind v4. Phone first, one column.
 - **Backend:** Vercel serverless functions in `api/*.ts` (Node 22), shared server code in
-  `api/_lib/`. `api/auth.ts` (login, logout, sign out everywhere, session check) and
-  `api/download.ts` (encrypted backup, JSON export), both session-guarded except login.
+  `api/_lib/`: `api/auth.ts` (login, logout, sign out everywhere, session check),
+  `api/data.ts` (reads), `api/edit.ts` (writes, report upload and review) and `api/download.ts`
+  (encrypted backup, JSON export, report facts). Every route except login needs the session;
+  `vercel.json` maps `/api/<route>/<action>` to `?action=`.
 - **Shared logic:** pure, tested modules in `src/lib/`, used by the browser and the API. Zod
   validates every boundary.
 - **Storage:** MongoDB Atlas (free tier). Each record is encrypted with AES-256-GCM before it is
@@ -47,6 +50,16 @@ offers to show them. Names only are listed in `.env.example`.
 Atlas: projects `lifting-dev` and `lifting-prod` (M0), a database user `lifting-app` with
 readWrite on the `lifting` database only, network access `0.0.0.0/0` (Vercel Hobby has no fixed
 IPs; the password and TLS protect the cluster).
+
+## Reports
+
+Review holds a weekly and a block report per athlete. The app computes the facts; Claude writes
+the words in the coding chat (no API cost) following [docs/reports/](docs/reports/README.md).
+Ask in the chat, for example "write Raymond's weekly report": Claude gets the facts and uploads
+the report through the signed-in built-in browser, and the upload checks every number against
+the facts. Then mark steps Done or Not now, answer set questions and apply suggested changes on
+Review. The manual route (download the facts, move them into `private/`, upload the file) is in
+the reports README.
 
 ## Backup and restore
 
@@ -84,5 +97,7 @@ on a branch.
 
 ## Known limitations
 
-- After sign-in there is only a placeholder home until the phase 4 screens.
+- Reports need a coding chat to write them; there is no Claude API in the app.
+- Plan weeks needn't follow calendar weeks; the weekly report judges the planned days dated in
+  the week.
 - The time zone for "today" and weeks is `America/New_York` (`src/lib/config.ts`).

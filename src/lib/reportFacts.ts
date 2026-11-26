@@ -21,7 +21,10 @@ import {
   type Meet,
   type Note,
   type Session,
+  type Target,
 } from './schemas.js';
+import { scorer } from './board.js';
+import { datesBetween, targetOn, type HabitKey, type HabitStatus } from './points.js';
 import { prescriptionText } from './today.js';
 import {
   intensityGuidePercent,
@@ -53,6 +56,8 @@ export interface FactsInput {
   notes: readonly Note[];
   sessions: readonly Rec<Session>[];
   days: readonly DayLog[];
+  /** This athlete's targets (weekly: habit adherence). */
+  targets?: readonly Rec<Target>[];
   /** Weekly: the Monday of the week covered. */
   week?: string;
   /** Block: the block covered. */
@@ -412,6 +417,69 @@ function nextWeekOf(blocks: readonly Rec<Block>[], monday: string) {
 
 // ---------------------------------------------------------------- weekly
 
+const HABITS: readonly HabitKey[] = [
+  'calories',
+  'protein',
+  'carbs',
+  'fat',
+  'steps',
+  'inclineWalk',
+  'sleep',
+  'plannedSession',
+];
+
+/**
+ * The daily log against the athlete's own targets (spec part 6), scored as Progress → Habits
+ * scores it: per habit, days hit, missed and blank (not logged, or no target) up to today; the
+ * targets in force on Sunday; and average intake and steps against the 4 weeks before.
+ */
+function habitFacts(input: FactsInput, from: string, to: string) {
+  const athleteId = input.athlete.id;
+  const targets = input.targets ?? [];
+  const score = scorer({
+    days: input.days.map((d) => ({ id: `${d.athleteId}|${d.date}`, data: d })),
+    sessions: input.sessions,
+    targets,
+    blocks: input.blocks,
+  });
+  const dates = datesBetween(from, to).filter((d) => d <= input.today);
+  const counts = Object.fromEntries(
+    HABITS.map((h) => [h, { hit: 0, missed: 0, blank: 0 }]),
+  ) as Record<HabitKey, Record<HabitStatus, number>>;
+  for (const date of dates) {
+    const { statuses } = score.day(athleteId, date);
+    for (const h of HABITS) counts[h][statuses[h]] += 1;
+  }
+  const target = targetOn(
+    targets.map((t) => t.data),
+    to,
+  );
+  const avgOf = (a: string, b: string) => {
+    const days = input.days.filter((d) => inRange(d.date, a, b));
+    const avg = (pick: (d: DayLog) => number | undefined) => {
+      const m = mean(days.flatMap((d) => (pick(d) === undefined ? [] : [pick(d) ?? 0])));
+      return m === null ? null : Math.round(m);
+    };
+    return {
+      calories: avg((d) => d.calories),
+      protein: avg((d) => d.protein),
+      carbs: avg((d) => d.carbs),
+      fat: avg((d) => d.fat),
+      steps: avg((d) => d.steps),
+      daysWithCalories: days.filter((d) => d.calories !== undefined).length,
+    };
+  };
+  return {
+    daysCounted: dates.length,
+    byHabit: counts,
+    targets: target ? { ...target, athleteId: undefined } : null,
+    intake: {
+      thisWeek: avgOf(from, to),
+      fourWeeksBefore: avgOf(addDays(from, -28), addDays(from, -1)),
+    },
+  };
+}
+
 export function weeklyFacts(input: FactsInput) {
   const c = context(input);
   const from = weekStart(input.week ?? input.today);
@@ -580,8 +648,21 @@ export function weeklyFacts(input: FactsInput) {
         .filter((d) => inRange(d.date, from, to) && d.sleepHours !== undefined)
         .map((d) => d.sleepHours ?? 0);
       const m = mean(hours);
-      return { avgHours: m === null ? null : round1(m), daysLogged: hours.length };
+      return {
+        avgHours: m === null ? null : round1(m),
+        daysLogged: hours.length,
+        /** Average sleep in each of the 4 weeks before, oldest first (weeks of poor sleep). */
+        weeksBefore: [4, 3, 2, 1].map((n) => {
+          const wk = addDays(from, -7 * n);
+          const xs = input.days
+            .filter((d) => inRange(d.date, wk, addDays(wk, 6)) && d.sleepHours !== undefined)
+            .map((d) => d.sleepHours ?? 0);
+          const a = mean(xs);
+          return { week: wk, avgHours: a === null ? null : round1(a), daysLogged: xs.length };
+        }),
+      };
     })(),
+    habits: habitFacts(input, from, to),
     ...c.notesOf(inWeek),
     dayNotes: input.days
       .filter((d) => inRange(d.date, from, to) && d.note)

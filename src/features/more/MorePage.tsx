@@ -89,7 +89,7 @@ function DataSection() {
           {busy === 'export' ? 'Downloading…' : 'Download export'}
         </Button>
       </div>
-      <div role="status" aria-live="polite">
+      <div role="status" aria-live="polite" className="empty:sr-only">
         {message && <p>{message}</p>}
       </div>
       <div role="alert">{error && <Problem>{error}</Problem>}</div>

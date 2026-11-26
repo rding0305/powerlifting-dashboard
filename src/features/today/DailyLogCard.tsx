@@ -228,7 +228,7 @@ function DailyLogForm({
         </div>
       </div>
       <div role="alert">{error && <Problem>{error}</Problem>}</div>
-      <div role="status" aria-live="polite">
+      <div role="status" aria-live="polite" className="empty:sr-only">
         {saved && <p className="text-plate-green">Saved.</p>}
       </div>
       <div>

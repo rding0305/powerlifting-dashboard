@@ -251,10 +251,12 @@ function WriteReport({
           {busy === 'upload' ? 'Uploading…' : 'Upload the report'}
         </Button>
       </div>
-      <div role="status" aria-live="polite">
+      <div role="status" aria-live="polite" className="empty:sr-only">
         {message && <p>{message}</p>}
       </div>
-      <div role="alert">{error && <Problem>{error}</Problem>}</div>
+      <div role="alert" className="empty:sr-only">
+        {error && <Problem>{error}</Problem>}
+      </div>
     </section>
   );
 }
@@ -335,7 +337,9 @@ function NotesSection({ athleteId, name }: { athleteId: string; name: string }) 
           Add note
         </Button>
       </div>
-      <div role="alert">{error && <Problem>{error}</Problem>}</div>
+      <div role="alert" className="empty:sr-only">
+        {error && <Problem>{error}</Problem>}
+      </div>
     </section>
   );
 }
@@ -387,7 +391,7 @@ export function ReviewPage() {
           setParams(k === 'weekly' ? {} : { kind: k }, { replace: true });
         }}
       />
-      <div role="status" aria-live="polite">
+      <div role="status" aria-live="polite" className="empty:sr-only">
         {notice && <p>{notice}</p>}
       </div>
       {error && <Problem>{error}</Problem>}

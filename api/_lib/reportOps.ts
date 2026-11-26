@@ -36,6 +36,7 @@ import {
   exerciseSchema,
   meetSchema,
   noteSchema,
+  targetSchema,
   sessionSchema,
   type Block,
   type Exercise,
@@ -87,11 +88,12 @@ export async function gatherFacts(
   const today = todayIn(now);
   const athlete = await athleteOr404(store, q.athleteId);
   const months = monthsUpTo(today, FACTS_MONTHS);
-  const [exercises, blocks, meets, notes, sessions, days, reports] = await Promise.all([
+  const [exercises, blocks, meets, notes, targets, sessions, days, reports] = await Promise.all([
     store.list('exercise', exerciseSchema),
     store.list('block', blockSchema),
     store.list('meet', meetSchema),
     store.list('note', noteSchema),
+    store.list('target', targetSchema),
     store.list('session', sessionSchema, { months }),
     store.list('day', dayLogSchema, { months }),
     reportsOf(store, q.athleteId),
@@ -107,6 +109,7 @@ export async function gatherFacts(
     blocks: myBlocks,
     meets: mine(meets),
     notes: mine(notes).map((n) => n.data),
+    targets: mine(targets),
     sessions: mine(sessions),
     days: mine(days).map((d) => d.data),
   };

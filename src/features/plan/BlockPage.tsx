@@ -265,7 +265,7 @@ function BlockEditor({ block, unit }: { block: Rec<Block>; unit: 'lb' | 'kg' }) 
       />
 
       <div role="alert">{error && <Problem>{error}</Problem>}</div>
-      <div role="status" aria-live="polite">
+      <div role="status" aria-live="polite" className="empty:sr-only">
         {saved && !dirty && <p className="text-plate-green">Saved.</p>}
         {dirty && <p className="text-iron-2">Unsaved changes.</p>}
         {editing !== null && <p className="text-iron-2">Finish the open exercise to save.</p>}

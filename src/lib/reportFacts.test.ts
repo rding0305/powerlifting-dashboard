@@ -127,6 +127,49 @@ describe('weeklyFacts', () => {
     expect(g.block).toMatchObject({ week: 3 });
   });
 
+  it('scores the daily log against the athlete’s own targets', () => {
+    const g = weeklyFacts(
+      input({
+        targets: [
+          {
+            id: 't1',
+            data: {
+              athleteId: 'a1',
+              effectiveFrom: '2026-11-01',
+              calories: { min: 2500, max: 3000 },
+              inclineWalk: true,
+              sleepHours: { min: 7, max: 9 },
+            },
+          },
+        ],
+        days: [
+          ...input().days,
+          { athleteId: 'a1', date: '2026-11-20', calories: 2000, protein: 150, firstEntered: {} },
+        ],
+      }),
+    );
+    expect(g.habits.daysCounted).toBe(7);
+    expect(g.habits.byHabit.sleep).toEqual({ hit: 1, missed: 1, blank: 5 });
+    expect(g.habits.byHabit.inclineWalk).toEqual({ hit: 1, missed: 0, blank: 6 });
+    expect(g.habits.byHabit.calories).toEqual({ hit: 0, missed: 1, blank: 6 });
+    // No protein target: logged protein can't score.
+    expect(g.habits.byHabit.protein).toEqual({ hit: 0, missed: 0, blank: 7 });
+    expect(g.habits.byHabit.plannedSession).toEqual({ hit: 1, missed: 1, blank: 5 });
+    expect(g.habits.targets).toEqual({
+      effectiveFrom: '2026-11-01',
+      calories: { min: 2500, max: 3000 },
+      inclineWalk: true,
+      sleepHours: { min: 7, max: 9 },
+    });
+    expect(g.habits.intake.thisWeek).toMatchObject({
+      calories: 2000,
+      protein: 150,
+      daysWithCalories: 1,
+    });
+    expect(g.sleep.weeksBefore).toHaveLength(4);
+    expect(f.habits.targets).toBeNull();
+  });
+
   it('counts a planned day done a day late, dated in the next week', () => {
     const late = {
       id: 's-late',
@@ -149,7 +192,7 @@ describe('weeklyFacts', () => {
       inclineWalkMinutes: 40,
       totalMinutes: 70,
     });
-    expect(f.sleep).toEqual({ avgHours: 7, daysLogged: 2 });
+    expect(f.sleep).toMatchObject({ avgHours: 7, daysLogged: 2 });
     expect(f.bodyweight).toMatchObject({ avgThisWeek: 200, daysLogged: 1 });
     expect(f.sessions[0]?.pain).toEqual({ where: 'left knee', what: 'ache on the way down' });
     expect(f.dayNotes).toEqual([{ date: '2026-11-18', note: 'Long shift.' }]);

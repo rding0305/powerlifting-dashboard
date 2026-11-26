@@ -81,7 +81,7 @@ export function ImportSection() {
           {busy ? 'Uploading…' : 'Upload import file'}
         </Button>
       </div>
-      <div role="status" aria-live="polite">
+      <div role="status" aria-live="polite" className="empty:sr-only">
         {done && (
           <p>
             Imported {done.blocks} blocks, {done.sessions} sessions and {done.meets} meet
