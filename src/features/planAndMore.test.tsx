@@ -161,6 +161,34 @@ describe('Plan', () => {
 });
 
 describe('Block editor safeguards', () => {
+  it('sends the block as loaded, and after a change elsewhere restarts from the latest', async () => {
+    const calls = stubApi(base, [], [], [], (b) => {
+      const blocks = b['blocks'] as { id: string; data: { name: string } }[];
+      const b2 = blocks.find((x) => x.id === 'b2');
+      if (b2) b2.data = { ...b2.data, name: 'Renamed elsewhere' };
+    });
+    window.history.pushState({}, '', '/plan/b2');
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const sets = screen.getByLabelText('Sets');
+    await user.clear(sets);
+    await user.type(sets, '5');
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    await user.click(screen.getByRole('button', { name: 'Save block' }));
+
+    const tried = calls.find((c) => c.path === '/api/edit/save')?.body;
+    expect(tried).toMatchObject({ id: 'b2', expected: { name: 'Mesocycle 4' } });
+    expect(await screen.findByText(/make your change again/)).toBeVisible();
+    // The draft now shows the other change, and the refused edit is gone.
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Renamed elsewhere' }),
+    ).toBeVisible();
+    expect(screen.getByText('3 × 4 @ 270 lb')).toBeVisible();
+    // Only the refused attempt reached the server.
+    expect(saved(calls)).toHaveLength(1);
+  });
+
   it('shows Saved, not Unsaved changes, once the save lands', async () => {
     stubApi(base);
     window.history.pushState({}, '', '/plan/b2');
@@ -329,5 +357,38 @@ describe('More → Exercises', () => {
         },
       },
     ]);
+  });
+});
+
+describe('App health', () => {
+  it('nudges on Today without a recent backup, and lists server problems on More', async () => {
+    stubApi({
+      ...base,
+      status: {
+        lastBackupAt: '2026-11-10T15:00:00.000Z',
+        problems: [
+          { route: 'edit', method: 'POST', error: 'TypeError', at: '2026-11-25T19:04:00.000Z' },
+        ],
+      },
+    });
+    window.history.pushState({}, '', '/');
+    const { container } = render(<App />);
+    const health = await screen.findByRole('region', { name: 'App health' });
+    expect(within(health).getByText(/Last backup was \d+ days ago/)).toBeVisible();
+    expect(within(health).getByText(/server hit a problem/)).toBeVisible();
+    await expectNoAxeViolations(container);
+
+    const user = userEvent.setup();
+    await user.click(within(health).getByRole('link', { name: 'See More' }));
+    expect(await screen.findByText(/Last backup downloaded \d+ days ago/)).toBeVisible();
+    expect(screen.getByText('Nov 25, 2:04 PM: edit (POST), TypeError')).toBeVisible();
+  });
+
+  it('says nothing on Today after a backup today and no problems', async () => {
+    stubApi({ ...base, status: { lastBackupAt: new Date().toISOString(), problems: [] } });
+    window.history.pushState({}, '', '/');
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'App health' })).not.toBeInTheDocument();
   });
 });

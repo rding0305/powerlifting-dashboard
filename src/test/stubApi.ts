@@ -20,7 +20,10 @@ export function stubApi(
   sessions: Rec[] = [],
   days: Rec[] = [],
   reports: Rec[] = [],
+  /** Simulate another phone: on the first save, change the stored base and refuse with 409. */
+  changedElsewhere?: (base: Record<string, unknown>) => void,
 ) {
+  let conflictPending = changedElsewhere !== undefined;
   const calls: Call[] = [];
   const base = structuredClone(initial);
   const remember = (body: unknown) => {
@@ -39,6 +42,15 @@ export function stubApi(
       const sent = typeof raw === 'string' ? (JSON.parse(raw) as unknown) : null;
       calls.push({ path, body: sent });
       const p = path.split('?')[0];
+      if (p === '/api/edit/save' && conflictPending && changedElsewhere) {
+        conflictPending = false;
+        changedElsewhere(base);
+        return Promise.resolve(
+          new Response(JSON.stringify({ error: 'This was changed somewhere else.' }), {
+            status: 409,
+          }),
+        );
+      }
       if (p === '/api/edit/save') remember(sent);
       const body =
         p === '/api/auth/session'

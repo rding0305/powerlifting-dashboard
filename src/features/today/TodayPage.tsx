@@ -7,6 +7,7 @@ import { useAthlete } from '../../app/athleteContext';
 import { useAppData } from '../../app/dataContext';
 import { Page } from '../../app/ui';
 import { formatDay, todayIn } from '../../lib/dates';
+import { backupAge, daysAgo } from '../../lib/status';
 import type { Exercise } from '../../lib/schemas';
 import {
   lastTime,
@@ -52,6 +53,7 @@ export function TodayPage() {
   return (
     <Page title="Today">
       <p className="-mt-4 text-iron-2">{formatDay(today)}</p>
+      <AppHealth />
       {ref ? (
         <PlannedDayCard
           refDay={ref}
@@ -85,6 +87,40 @@ export function TodayPage() {
       </div>
       <DailyLogCard athleteId={selected.id} unit={unit} />
     </Page>
+  );
+}
+
+/** A quiet line when the backup is old or the server had problems this week; nothing otherwise. */
+function AppHealth() {
+  const { status } = useAppData();
+  const age = backupAge(status.lastBackupAt, new Date());
+  const problems = status.problems.length;
+  if (!age.due && problems === 0) return null;
+  const link = 'font-semibold text-plate-blue underline underline-offset-4';
+  return (
+    <section aria-label="App health" className="flex flex-col gap-1 text-iron-2">
+      {age.due && (
+        <p>
+          {age.days === null
+            ? 'No backup downloaded yet. '
+            : `Last backup was ${daysAgo(age.days)}. `}
+          <Link to="/more" className={link}>
+            Download one in More
+          </Link>
+          .
+        </p>
+      )}
+      {problems > 0 && (
+        <p>
+          The server hit {problems === 1 ? 'a problem' : `${String(problems)} problems`} in the last
+          7 days.{' '}
+          <Link to="/more" className={link}>
+            See More
+          </Link>
+          .
+        </p>
+      )}
+    </section>
   );
 }
 

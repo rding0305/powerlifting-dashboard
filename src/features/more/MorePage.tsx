@@ -4,10 +4,13 @@
  */
 import { useId, useState } from 'react';
 import { ApiError } from '../../app/api';
+import { useAppData, useData } from '../../app/dataContext';
 import { downloadFile } from '../../app/download';
 import { useSession } from '../../app/sessionContext';
 import { readAppearance, setAppearance, type Appearance } from '../../app/theme';
 import { Button, Page, Problem } from '../../app/ui';
+import { formatDay, todayIn } from '../../lib/dates';
+import { backupAge, daysAgo, formatWhen } from '../../lib/status';
 import { AthletesSection } from './AthletesSection';
 import { ExercisesSection } from './ExercisesSection';
 import { ImportSection } from './ImportSection';
@@ -54,6 +57,10 @@ function AppearanceSection() {
 
 function DataSection() {
   const heading = useId();
+  const problemsHeading = useId();
+  const { status } = useAppData();
+  const { reload } = useData();
+  const age = backupAge(status.lastBackupAt, new Date());
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +72,8 @@ function DataSection() {
     try {
       const name = await downloadFile(`/api/download/${action}`);
       setMessage(`Saved ${name}.`);
+      // The server notes when a backup finished; reload so "Last backup" shows it.
+      if (action === 'backup') await reload();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'The download failed. Try again.');
     } finally {
@@ -81,6 +90,11 @@ function DataSection() {
         The backup is every record still encrypted; only your keys open it. The export is a readable
         copy for you, not a backup.
       </p>
+      <p>
+        {status.lastBackupAt === null || age.days === null
+          ? 'No backup downloaded yet.'
+          : `Last backup downloaded ${daysAgo(age.days)}, ${formatDay(todayIn(new Date(status.lastBackupAt)))}.`}
+      </p>
       <div className="flex flex-wrap gap-2">
         <Button disabled={busy !== null} onClick={() => void download('backup')}>
           {busy === 'backup' ? 'Downloading…' : 'Download backup'}
@@ -92,7 +106,29 @@ function DataSection() {
       <div role="status" aria-live="polite" className="empty:sr-only">
         {message && <p>{message}</p>}
       </div>
-      <div role="alert">{error && <Problem>{error}</Problem>}</div>
+      <div role="alert" className="empty:sr-only">
+        {error && <Problem>{error}</Problem>}
+      </div>
+      <h3 id={problemsHeading} className="font-semibold">
+        Server problems
+      </h3>
+      {status.problems.length === 0 ? (
+        <p className="text-iron-2">None in the last 7 days.</p>
+      ) : (
+        <>
+          <p className="text-iron-2">
+            Errors the app hit in the last 7 days. Each lists only where and what kind; no training
+            data is kept.
+          </p>
+          <ul aria-labelledby={problemsHeading} className="flex flex-col gap-1">
+            {status.problems.map((p, i) => (
+              <li key={i}>
+                {formatWhen(p.at)}: {p.route} ({p.method}), {p.error}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </section>
   );
 }

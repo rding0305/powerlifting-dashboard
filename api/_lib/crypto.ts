@@ -10,6 +10,7 @@ import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:
 
 const ALGORITHM = 'aes-256-gcm';
 const IV_BYTES = 12;
+const TAG_BYTES = 16;
 const KEY_BYTES = 32;
 const DATA_KEY_NAME = /^DATA_KEY_V([1-9]\d*)$/;
 
@@ -86,8 +87,10 @@ export function sealRecord(ring: Keyring, id: string, kind: string, payload: unk
 export function openRecord(ring: Keyring, id: string, kind: string, sealed: Sealed): unknown {
   const key = ring.dataKeys.get(sealed.k);
   if (!key) throw new DecryptError();
+  // A shorter tag would let a forger guess far fewer bits; only the full 16 bytes are accepted.
+  if (sealed.tag.length !== TAG_BYTES) throw new DecryptError();
   try {
-    const decipher = createDecipheriv(ALGORITHM, key, sealed.iv);
+    const decipher = createDecipheriv(ALGORITHM, key, sealed.iv, { authTagLength: TAG_BYTES });
     decipher.setAAD(aad(id, kind, sealed.k));
     decipher.setAuthTag(sealed.tag);
     const plain = Buffer.concat([decipher.update(sealed.ct), decipher.final()]);

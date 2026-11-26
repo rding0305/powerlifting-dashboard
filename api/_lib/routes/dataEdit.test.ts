@@ -5,6 +5,8 @@ import { dayId } from '../edits.js';
 import { MemoryBackend } from '../memoryBackend.js';
 import { createSessionToken, SESSION_COOKIE } from '../session.js';
 import { RecordStore } from '../store.js';
+import { MemoryProblems } from '../problems.js';
+import { recordBackup } from '../settings.js';
 import { makeDataHandler } from './data.js';
 import { makeEditHandler } from './edit.js';
 
@@ -99,6 +101,33 @@ describe('reads', () => {
     expect((both.body['records'] as unknown[]).length).toBe(2);
   });
 
+  it('report the last backup and recent server problems with the base records', async () => {
+    expect((await get('action=base')).body['status']).toEqual({ lastBackupAt: null, problems: [] });
+    const problems = new MemoryProblems();
+    await problems.record({ route: 'edit', method: 'POST', error: 'TypeError', at: now });
+    // Older than 7 days: not shown.
+    await problems.record({
+      route: 'data',
+      method: 'GET',
+      error: 'Error',
+      at: new Date('2026-11-10T12:00:00Z'),
+    });
+    await recordBackup(store, new Date('2026-11-20T15:00:00Z'));
+    const withProblems = makeDataHandler({
+      config: { sessionSecret: secret },
+      store,
+      now: () => now,
+      problems,
+    });
+    const res = await withProblems(
+      new Request(`${ORIGIN}/api/data?action=base`, { headers: { cookie } }),
+    );
+    expect(((await res.json()) as Record<string, unknown>)['status']).toEqual({
+      lastBackupAt: '2026-11-20T15:00:00.000Z',
+      problems: [{ route: 'edit', method: 'POST', error: 'TypeError', at: now.toISOString() }],
+    });
+  });
+
   it('refuse a bad or too-long month range', async () => {
     expect((await get('action=sessions&from=2026-12&to=2026-11')).status).toBe(422);
     expect((await get('action=sessions&from=2000-01&to=2026-11')).status).toBe(422);
@@ -117,6 +146,29 @@ describe('save and delete', () => {
       (await post('save', { kind: 'athlete', id: 'missing', data: { name: 'x', unit: 'lb' } }))
         .status,
     ).toBe(404);
+  });
+
+  it('refuses a save whose expected version is stale, so a change made elsewhere is kept', async () => {
+    const id = await athlete();
+    const loaded = { name: 'Koby', unit: 'lb', timedRep: 'last', archived: false };
+    // Someone else renames the athlete after this phone loaded it.
+    await post('save', { kind: 'athlete', id, data: { name: 'Ray', unit: 'lb' } });
+    const stale = await post('save', {
+      kind: 'athlete',
+      id,
+      expected: loaded,
+      data: { name: 'Raymond D', unit: 'lb' },
+    });
+    expect(stale.status).toBe(409);
+    expect(stale.body['error']).toMatch(/changed/);
+    // With the current version as expected (keys in any order), the save goes through.
+    const fresh = await post('save', {
+      kind: 'athlete',
+      id,
+      expected: { unit: 'lb', name: 'Ray', timedRep: 'last', archived: false },
+      data: { name: 'Raymond D', unit: 'lb' },
+    });
+    expect(fresh.status).toBe(200);
   });
 
   it('refuses a session that points at an exercise that does not exist', async () => {

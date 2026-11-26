@@ -4,6 +4,7 @@
  */
 import type { z } from 'zod';
 import { errorFields, log } from './log.js';
+import type { Problem } from './problems.js';
 import { readCookie, SESSION_COOKIE, verifySessionToken } from './session.js';
 import { readSettings } from './settings.js';
 import type { RecordStore } from './store.js';
@@ -114,13 +115,36 @@ export async function hasValidSession(req: Request, deps: SessionDeps): Promise<
   return epoch === settings.sessionEpoch;
 }
 
-/** Wrap a handler so unexpected errors become a generic 500 and a sanitized log line. */
+let problemSink: ((p: Problem) => Promise<void>) | undefined;
+
+/** Where unexpected errors are also recorded (production: the problems collection). */
+export function setProblemSink(sink: ((p: Problem) => Promise<void>) | undefined): void {
+  problemSink = sink;
+}
+
+/**
+ * Wrap a handler so unexpected errors become a generic 500, a sanitized log line and a problem
+ * record (route, method and error class only), shown on More.
+ */
 export function withErrorHandling(route: string, handler: Handler): Handler {
   return async (req) => {
     try {
       return await handler(req);
     } catch (error) {
       log.error('request.failed', { route, method: req.method, ...errorFields(error) });
+      if (problemSink) {
+        try {
+          await problemSink({
+            route,
+            method: req.method,
+            error: error instanceof Error ? error.name : 'non-error',
+            at: new Date(),
+          });
+        } catch (recordError) {
+          // Recording is best effort: the 500 still goes out.
+          log.error('problem.record_failed', errorFields(recordError));
+        }
+      }
       return errors.internal();
     }
   };

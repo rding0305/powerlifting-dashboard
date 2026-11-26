@@ -79,6 +79,14 @@ describe('sealRecord / openRecord', () => {
     expect(() => openRecord(ring, 'abc', 'session', { ...sealed, ct })).toThrow(DecryptError);
   });
 
+  it('refuses a shortened auth tag', () => {
+    // GCM would accept a prefix of the real tag unless the length is pinned to 16 bytes.
+    const ring = keyring();
+    const sealed = sealRecord(ring, 'abc', 'session', { a: 1 });
+    const tag = sealed.tag.slice(0, 4);
+    expect(() => openRecord(ring, 'abc', 'session', { ...sealed, tag })).toThrow(DecryptError);
+  });
+
   it('refuses a relabeled key version', () => {
     const ring = keyring({ DATA_KEY_V2: b64(32) });
     const sealed = sealRecord(ring, 'abc', 'session', { cents: 1 });

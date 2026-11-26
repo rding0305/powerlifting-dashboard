@@ -5,6 +5,8 @@
 import { loadKeyring, type Keyring } from './crypto.js';
 import { parseServerEnv, type ServerEnv } from './env.js';
 import { getDb, MongoBackend } from './mongoBackend.js';
+import { setProblemSink } from './http.js';
+import { MongoProblems, type ProblemLog } from './problems.js';
 import { MongoCounters, type Counters } from './rateLimit.js';
 import { RecordStore } from './store.js';
 
@@ -13,6 +15,7 @@ export interface AppContext {
   ring: Keyring;
   store: RecordStore;
   counters: Counters;
+  problems: ProblemLog;
   now: () => Date;
 }
 
@@ -23,11 +26,14 @@ async function build(): Promise<AppContext> {
   const ring = loadKeyring(process.env);
   const db = await getDb(env.mongoUri, env.mongoDb);
   const now = () => new Date();
+  const problems = new MongoProblems(db);
+  setProblemSink((p) => problems.record(p));
   return {
     env,
     ring,
     store: new RecordStore(new MongoBackend(db), ring, now),
     counters: new MongoCounters(db),
+    problems,
     now,
   };
 }

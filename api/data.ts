@@ -16,6 +16,7 @@ async function handle(req: Request): Promise<Response> {
         config: { sessionSecret: ctx.env.sessionSecret },
         store: ctx.store,
         now: ctx.now,
+        problems: ctx.problems,
       });
     }
   } catch (error) {

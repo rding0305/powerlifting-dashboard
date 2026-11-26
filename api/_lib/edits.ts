@@ -13,6 +13,7 @@ import {
   weightSchema,
 } from '../../src/lib/commonSchemas.js';
 import { todayIn } from '../../src/lib/dates.js';
+import { canonical } from '../../src/lib/reportChanges.js';
 import {
   athleteSchema,
   DAY_FIELDS,
@@ -25,7 +26,7 @@ import type { Kind, RecordStore } from './store.js';
 
 export class EditError extends Error {
   constructor(
-    readonly status: 404 | 422,
+    readonly status: 404 | 409 | 422,
     message: string,
   ) {
     super(message);
@@ -49,6 +50,12 @@ export const saveBodySchema = z.strictObject({
   kind: z.enum(SAVABLE),
   id: recordIdSchema.optional(),
   data: z.record(z.string(), z.unknown()),
+  /**
+   * The record as this phone loaded it. When it no longer matches what is stored, someone saved
+   * a change since (another phone, or Apply on Review), and the save is refused rather than
+   * silently overwriting it.
+   */
+  expected: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const deleteBodySchema = z.strictObject({
@@ -108,6 +115,12 @@ export async function saveRecord(
   const schema: z.ZodType = KIND_SCHEMAS[kind];
   const existing = body.id ? await store.get(kind, body.id, schema) : null;
   if (body.id && !existing) throw new EditError(404, 'That record no longer exists.');
+  if (existing && body.expected && canonical(existing) !== canonical(body.expected)) {
+    throw new EditError(
+      409,
+      'This was changed somewhere else since you opened it, so your change wasn’t saved.',
+    );
+  }
   let data: Record<string, unknown> = { ...body.data };
   if (kind === 'session') {
     const previous = existing as { createdAt?: string } | null;

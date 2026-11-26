@@ -1,6 +1,7 @@
 /** Everything the signed-in app reads, and the writes, shared by every tab. */
 import { createContext, use } from 'react';
 import type { Athlete, Block, DayLog, Exercise, Meet, Note, Session, Target } from '../lib/schemas';
+import type { AppStatus } from '../lib/status';
 
 export interface Rec<T> {
   id: string;
@@ -16,6 +17,8 @@ export interface AppData {
   targets: Rec<Target>[];
   sessions: Rec<Session>[];
   days: Rec<DayLog>[];
+  /** Last backup and recent server problems. */
+  status: AppStatus;
 }
 
 export type SavableKind = 'athlete' | 'exercise' | 'block' | 'meet' | 'note' | 'target' | 'session';

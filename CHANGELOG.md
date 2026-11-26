@@ -7,6 +7,10 @@ All notable changes to this project are recorded here, in
 
 ### Added
 
+- More shows when the last backup was downloaded and any server problems in the last 7 days
+  (where and what kind only, no training data; kept 30 days). Today shows a quiet line when the
+  backup is 7 or more days old, or there were server problems.
+
 - Weekly report facts: the daily log against each person's own targets (days hit, missed and
   blank per habit, the targets in force, average intake and steps against the 4 weeks before)
   and average sleep in each of the 4 weeks before.
@@ -38,6 +42,13 @@ All notable changes to this project are recorded here, in
   (✓ hit, ✗ missed, blank) or all habits (hit / judged).
 - Board: Logging and Healthy-habits standings for the week, month, year or all time, ties sharing
   a rank, each row opening to show where the points came from.
+
+### Fixed
+
+- Saving a block (or any record) that was changed elsewhere since it was loaded, on another phone
+  or by Apply on Review, is refused instead of silently overwriting the other change; the block
+  editor then restarts from the latest version.
+- Decryption accepts only a full 16-byte authentication tag.
 
 ### Changed
 

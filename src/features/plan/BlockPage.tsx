@@ -69,6 +69,13 @@ function BlockEditor({ block, unit }: { block: Rec<Block>; unit: 'lb' | 'kg' }) 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  // After a refused save (changed elsewhere), the block as it was when the save was tried. Once
+  // the reloaded block arrives, the draft restarts from it so the other change isn't overwritten.
+  const [staleFrom, setStaleFrom] = useState<Block | null>(null);
+  if (staleFrom && block.data !== staleFrom) {
+    setStaleFrom(null);
+    setDraft(block.data);
+  }
   const exercises = useMemo(
     () => [...data.exercises].sort((a, b) => a.data.name.localeCompare(b.data.name)),
     [data.exercises],
@@ -103,7 +110,12 @@ function BlockEditor({ block, unit }: { block: Rec<Block>; unit: 'lb' | 'kg' }) 
       setDraft(parsed.data);
       setSaved(true);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Saving failed. Try again.');
+      if (e instanceof ApiError && e.status === 409) {
+        setStaleFrom(block.data);
+        setError(`${e.message} The plan now shows the latest version; make your change again.`);
+      } else {
+        setError(e instanceof ApiError ? e.message : 'Saving failed. Try again.');
+      }
     } finally {
       setBusy(false);
     }

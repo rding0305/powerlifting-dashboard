@@ -3,7 +3,7 @@
  * last two years) and reloads after every write. Three people's training is small enough that a
  * full reload keeps every tab consistent without a client-side cache to keep in sync.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { addMonths, monthOf, todayIn } from '../lib/dates';
 import {
@@ -16,7 +16,8 @@ import {
   sessionSchema,
   targetSchema,
 } from '../lib/schemas';
-import { api } from './api';
+import { appStatusSchema, EMPTY_STATUS } from '../lib/status';
+import { api, ApiError } from './api';
 import {
   DataContext,
   type AppData,
@@ -24,6 +25,17 @@ import {
   type DeletableKind,
   type SavableKind,
 } from './dataContext';
+
+/** Where each savable kind lives in the loaded data. */
+const COLLECTION: Record<SavableKind, Exclude<keyof AppData, 'status' | 'days'>> = {
+  athlete: 'athletes',
+  exercise: 'exercises',
+  block: 'blocks',
+  meet: 'meets',
+  note: 'notes',
+  target: 'targets',
+  session: 'sessions',
+};
 
 /** Months of sessions and daily logs loaded (the server allows up to 60). */
 export const HISTORY_MONTHS = 60;
@@ -37,6 +49,7 @@ const baseSchema = z.object({
   meets: rec(meetSchema),
   notes: rec(noteSchema),
   targets: rec(targetSchema),
+  status: appStatusSchema.optional(),
 });
 
 async function loadAll(): Promise<AppData> {
@@ -51,17 +64,27 @@ async function loadAll(): Promise<AppData> {
       schema: z.object({ records: rec(dayLogSchema) }),
     }),
   ]);
-  return { ...base, sessions: sessions.records, days: days.records };
+  return {
+    ...base,
+    status: base.status ?? EMPTY_STATUS,
+    sessions: sessions.records,
+    days: days.records,
+  };
 }
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<AppData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // The latest loaded data, for the version a save expects. Set where the data is set, so a save
+  // made right after another sees the reloaded version before React re-renders.
+  const latest = useRef<AppData | null>(null);
 
   const reload = useCallback(async () => {
     try {
-      setData(await loadAll());
+      const loaded = await loadAll();
+      latest.current = loaded;
+      setData(loaded);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load your data.');
@@ -76,6 +99,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     loadAll().then(
       (loaded) => {
         if (!current) return;
+        latest.current = loaded;
         setData(loaded);
         setLoading(false);
       },
@@ -92,12 +116,26 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const save = useCallback(
     async (kind: SavableKind, id: string | undefined, record: object) => {
-      const reply = await api('/api/edit/save', {
-        body: { kind, ...(id ? { id } : {}), data: record },
-        schema: z.object({ id: z.string() }),
-      });
-      await reload();
-      return reply.id;
+      const loaded = id
+        ? latest.current?.[COLLECTION[kind]].find((r) => r.id === id)?.data
+        : undefined;
+      try {
+        const reply = await api('/api/edit/save', {
+          body: {
+            kind,
+            ...(id ? { id } : {}),
+            data: record,
+            ...(loaded ? { expected: loaded } : {}),
+          },
+          schema: z.object({ id: z.string() }),
+        });
+        await reload();
+        return reply.id;
+      } catch (e) {
+        // Changed elsewhere since it was loaded: load the latest so the next try works from it.
+        if (e instanceof ApiError && e.status === 409) await reload();
+        throw e;
+      }
     },
     [reload],
   );

@@ -1,6 +1,6 @@
 # Powerlifting dashboard
 
-Last updated: 2026-11-26 2:00 PM EST
+Last updated: 2026-11-26 1:49 PM EST
 
 [![check](https://github.com/rding0305/powerlifting-dashboard/actions/workflows/check.yml/badge.svg)](https://github.com/rding0305/powerlifting-dashboard/actions/workflows/check.yml)
 
@@ -63,7 +63,8 @@ the reports README.
 
 ## Backup and restore
 
-More → Backup downloads every record still encrypted (`powerlifting-backup-<day>.jsonl`, with a
+More → Your data shows when the last backup was downloaded (Today reminds you after 7 days)
+and any server errors of the last 7 days. More → Backup downloads every record still encrypted (`powerlifting-backup-<day>.jsonl`, with a
 SHA-256 manifest). `npm.cmd run restore:check -- <file>` verifies a backup with your keys without
 writing; `npm.cmd run restore -- <file>` loads it into an empty database only. The JSON export is
 readable data for you, not a backup.

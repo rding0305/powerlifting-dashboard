@@ -1,6 +1,7 @@
 /**
  * GET /api/data/:action (session required). Reads, decrypted and validated:
- *  - base: athletes, exercises, blocks, meets, notes and targets (small; the app loads them once);
+ *  - base: athletes, exercises, blocks, meets, notes and targets (small; the app loads them once),
+ *    plus `status`: when the last backup was downloaded and server problems in the last 7 days;
  *  - sessions?from=YYYY-MM&to=YYYY-MM and days?from&to: logged sessions and daily logs by month
  *    (the plaintext `month` field lets the database filter without decrypting);
  *  - reports?athleteId: one athlete's Review reports, newest first.
@@ -11,6 +12,8 @@ import { monthSchema, recordIdSchema } from '../../../src/lib/commonSchemas.js';
 import { errors, hasValidSession, json, withErrorHandling, type Handler } from '../http.js';
 import { KIND_SCHEMAS } from '../kinds.js';
 import { listReports } from '../reportOps.js';
+import type { ProblemLog } from '../problems.js';
+import { readLastBackupAt } from '../settings.js';
 import type { Kind, RecordStore } from '../store.js';
 
 /** At most this many months per request (a few years of history). */
@@ -20,7 +23,12 @@ export interface DataDeps {
   config: { sessionSecret: Uint8Array };
   store: RecordStore;
   now: () => Date;
+  /** Recent server problems for More (absent in tests that don't need them). */
+  problems?: ProblemLog;
 }
+
+/** Problems shown: the last 7 days, at most 10. */
+const PROBLEM_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 const rangeSchema = z
   .object({ from: monthSchema, to: monthSchema })
@@ -54,7 +62,15 @@ export function makeDataHandler(deps: DataDeps): Handler {
           all(deps.store, k),
         ),
       );
-      return json(200, { athletes, exercises, blocks, meets, notes, targets });
+      const [lastBackupAt, problems] = await Promise.all([
+        readLastBackupAt(deps.store),
+        deps.problems?.since(new Date(deps.now().getTime() - PROBLEM_WINDOW_MS), 10) ?? [],
+      ]);
+      const status = {
+        lastBackupAt,
+        problems: problems.map((p) => ({ ...p, at: p.at.toISOString() })),
+      };
+      return json(200, { athletes, exercises, blocks, meets, notes, targets, status });
     }
 
     if (action === 'reports') {
