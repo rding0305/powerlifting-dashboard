@@ -26,7 +26,7 @@ import {
 } from './dataContext';
 
 /** Months of sessions and daily logs loaded (the server allows up to 60). */
-export const HISTORY_MONTHS = 24;
+export const HISTORY_MONTHS = 60;
 
 const rec = <T extends z.ZodType>(schema: T) => z.array(z.object({ id: z.string(), data: schema }));
 

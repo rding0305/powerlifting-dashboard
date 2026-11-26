@@ -1,0 +1,184 @@
+/**
+ * Progress (Lifts, Weight, Habits) and the Board against a stubbed API: what each view shows from
+ * a few sessions and daily logs dated around today.
+ */
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../app/App';
+import { formatDay } from '../lib/dates';
+import { addDays } from '../lib/days';
+import { expectNoAxeViolations } from '../test/axe';
+import { stubApi } from '../test/stubApi';
+
+const today = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/New_York',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+}).format(new Date());
+const yesterday = addDays(today, -1);
+const noonUtc = (date: string) => `${date}T17:00:00.000Z`;
+
+const athlete = (name: string, order: number) => ({
+  name,
+  unit: 'lb',
+  timedRep: 'last',
+  archived: false,
+  order,
+});
+
+const base = {
+  athletes: [
+    { id: 'a1', data: athlete('Raymond', 0) },
+    { id: 'a2', data: athlete('Koby', 1) },
+  ],
+  exercises: [
+    {
+      id: 'sq',
+      data: {
+        name: 'Squat',
+        aliases: [],
+        role: 'competition',
+        lift: 'squat',
+        primary: ['quads'],
+        secondary: ['glutes'],
+        loadType: 'barbell',
+        defaultUnit: 'lb',
+      },
+    },
+  ],
+  blocks: [],
+  meets: [],
+  notes: [],
+  targets: [
+    { id: 't1', data: { athleteId: 'a1', effectiveFrom: '2026-01-01', steps: { min: 10000 } } },
+  ],
+};
+
+const sessions = [
+  {
+    id: 's1',
+    data: {
+      athleteId: 'a1',
+      date: yesterday,
+      type: 'normal',
+      createdAt: noonUtc(yesterday),
+      entries: [
+        {
+          exerciseId: 'sq',
+          sets: [
+            { load: { value: 405, unit: 'lb' }, reps: 1, rpe: 10, tag: 'top', made: true },
+            { load: { value: 315, unit: 'lb' }, reps: 5, rpe: 8, tag: 'back-off', made: true },
+          ],
+        },
+      ],
+    },
+  },
+];
+
+const day = (athleteId: string, date: string, over: Record<string, unknown>) => ({
+  id: `${athleteId}-${date}`,
+  data: {
+    athleteId,
+    date,
+    firstEntered: Object.fromEntries(Object.keys(over).map((k) => [k, noonUtc(date)])),
+    ...over,
+  },
+});
+
+const days = [
+  day('a1', yesterday, { bodyweight: { value: 200, unit: 'lb' }, steps: 12000 }),
+  day('a1', today, { bodyweight: { value: 202, unit: 'lb' }, steps: 8000 }),
+  day('a2', yesterday, { bodyweight: { value: 180, unit: 'lb' } }),
+];
+
+beforeEach(() => {
+  window.localStorage.clear();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('Progress → Lifts', () => {
+  it('charts the week’s best e1RM with the tested single, and sets per muscle', async () => {
+    stubApi(base, sessions, days);
+    window.history.pushState({}, '', '/progress');
+    const { container } = render(<App />);
+    const chart = await screen.findByRole('figure', { name: 'Estimated max per week (lb)' });
+    const user = userEvent.setup();
+    await user.click(within(chart).getByRole('button', { name: 'Show as a table' }));
+    const table = within(chart).getByRole('table');
+    expect(within(table).getByText('405 (tested single 405)')).toBeVisible();
+    const muscles = screen.getByRole('table', { name: /per muscle/ });
+    expect(within(muscles).getByRole('row', { name: /Quads/ })).toHaveTextContent('2');
+    expect(within(muscles).getByRole('row', { name: /Glutes/ })).toHaveTextContent('1');
+    await expectNoAxeViolations(container);
+  });
+});
+
+describe('Progress → Weight', () => {
+  it('shows everyone, keeps colours when someone is hidden, and switches to % change', async () => {
+    stubApi(base, [], days);
+    window.history.pushState({}, '', '/progress?view=weight');
+    const { container } = render(<App />);
+    const chart = await screen.findByRole('figure', { name: 'Bodyweight (lb)' });
+    expect(within(chart).getAllByText('Koby').length).toBeGreaterThan(0);
+    await expectNoAxeViolations(container);
+    const user = userEvent.setup();
+    await user.click(
+      within(screen.getByRole('group', { name: 'People shown' })).getByRole('button', {
+        name: 'Koby',
+      }),
+    );
+    expect(
+      within(screen.getByRole('group', { name: 'People shown' })).getByRole('button', {
+        name: 'Koby',
+      }),
+    ).toHaveAttribute('aria-pressed', 'false');
+    expect(within(chart).queryByText('Koby')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Each day' }));
+    await user.click(screen.getByRole('radio', { name: '% change' }));
+    const pct = screen.getByRole('figure', { name: /% change/ });
+    await user.click(within(pct).getByRole('button', { name: 'Show as a table' }));
+    expect(within(pct).getByRole('row', { name: /\+1\.0%/ })).toBeVisible();
+  });
+});
+
+describe('Progress → Habits', () => {
+  it('marks a hit and a miss for one habit, and counts hits for all', async () => {
+    stubApi(base, sessions, days);
+    window.history.pushState({}, '', '/progress?view=habits');
+    const { container } = render(<App />);
+    const week = await screen.findByRole('table', { name: /Habits for everyone/ });
+    // Steps is the only target: 8,000 today misses it.
+    expect(within(week).getByRole('row', { name: /Raymond/ })).toHaveTextContent('0/1');
+    expect(screen.getByText(`${formatDay(today)}: 0 of 1 hit`)).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Habit'), 'steps');
+    expect(screen.getByText(`${formatDay(today)}: missed`)).toBeInTheDocument();
+    if (yesterday.slice(0, 7) === today.slice(0, 7)) {
+      expect(screen.getByText(`${formatDay(yesterday)}: hit`)).toBeInTheDocument();
+    }
+    await expectNoAxeViolations(container);
+  });
+});
+
+describe('Board', () => {
+  it('ranks logging points with a breakdown, and switches to healthy habits', async () => {
+    stubApi(base, sessions, days);
+    window.history.pushState({}, '', '/board?period=all');
+    const { container } = render(<App />);
+    const list = await screen.findByRole('list', { name: 'Logging standings' });
+    const items = within(list).getAllByRole('listitem');
+    // Raymond: bodyweight and steps both days (4) + session (2) + RPE on every set (1) = 7.
+    expect(items[0]).toHaveTextContent(/Raymond.*7\s*pts/);
+    expect(items[1]).toHaveTextContent(/Koby.*1\s*pts/);
+    expect(within(list).getAllByText('Sessions')).toHaveLength(1);
+    await expectNoAxeViolations(container);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('radio', { name: 'Healthy habits' }));
+    const healthy = screen.getByRole('list', { name: 'Healthy habits standings' });
+    expect(within(healthy).getAllByRole('listitem')[0]).toHaveTextContent(/Raymond.*1\s*pts/);
+  });
+});

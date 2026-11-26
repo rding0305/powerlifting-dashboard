@@ -3,9 +3,11 @@
  */
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { SignIn } from '../features/auth/SignIn';
+import { BoardPage } from '../features/board/BoardPage';
 import { LogPage } from '../features/log/LogPage';
 import { BlockPage } from '../features/plan/BlockPage';
 import { PlanPage } from '../features/plan/PlanPage';
+import { ProgressPage } from '../features/progress/ProgressPage';
 import { TodayPage } from '../features/today/TodayPage';
 import { MorePage } from '../features/more/MorePage';
 import { Later } from '../features/placeholder/Later';
@@ -45,26 +47,8 @@ function Loaded() {
           <Route path="log" element={<LogPage />} />
           <Route path="plan" element={<PlanPage />} />
           <Route path="plan/:blockId" element={<BlockPage />} />
-          <Route
-            path="progress"
-            element={
-              <Later
-                title="Progress"
-                what="e1RM per lift, weekly sets, RPE and rep-time drift, and the weight chart."
-                when="phase 5"
-              />
-            }
-          />
-          <Route
-            path="board"
-            element={
-              <Later
-                title="Board"
-                what="The Logging and Healthy-habits leaderboards."
-                when="phase 5"
-              />
-            }
-          />
+          <Route path="progress" element={<ProgressPage />} />
+          <Route path="board" element={<BoardPage />} />
           <Route
             path="review"
             element={

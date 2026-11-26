@@ -1,5 +1,5 @@
 /**
- * A stubbed fetch for screen tests: a signed-in session, the given base data (and sessions), and a
+ * A stubbed fetch for screen tests: a signed-in session, the given base data (and sessions and daily logs), and a
  * log of calls. Saves land in the stub's own copy of the base, so the reload after a save sees
  * them, as it would against the real API.
  */
@@ -15,7 +15,7 @@ interface Rec {
   data: unknown;
 }
 
-export function stubApi(initial: Record<string, unknown>, sessions: Rec[] = []) {
+export function stubApi(initial: Record<string, unknown>, sessions: Rec[] = [], days: Rec[] = []) {
   const calls: Call[] = [];
   const base = structuredClone(initial);
   const remember = (body: unknown) => {
@@ -43,7 +43,7 @@ export function stubApi(initial: Record<string, unknown>, sessions: Rec[] = []) 
             : p === '/api/data/sessions'
               ? { records: sessions }
               : p === '/api/data/days'
-                ? { records: [] }
+                ? { records: days }
                 : p === '/api/edit/save'
                   ? { id: 'new-id' }
                   : p === '/api/edit/day' || p === '/api/edit/delete'

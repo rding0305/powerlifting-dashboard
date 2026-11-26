@@ -7,6 +7,20 @@ All notable changes to this project are recorded here, in
 
 ### Added
 
+- Progress → Lifts: estimated max per week for squat, bench and deadlift (competition lifts,
+  tested singles ringed), working sets per week, sets per muscle this week against the four
+  before, how the most repeated load felt over 8 weeks (RPE and rep time), and block against
+  block. Every chart has a table view and keyboard reading.
+- Progress → Weight: everyone's bodyweight on one chart; choose people, range, each day or a
+  7-day average, lb or kg, weight or % change. Each person keeps one colour.
+- Progress → Habits: a month calendar for one person and a week table for everyone, per habit
+  (✓ hit, ✗ missed, blank) or all habits (hit / judged).
+- Board: Logging and Healthy-habits standings for the week, month, year or all time, ties sharing
+  a rank, each row opening to show where the points came from.
+
+### Changed
+
+- The app loads five years of sessions and daily logs (was two), so "All" means all.
 - Plan: each athlete's blocks, newest first, and a new block either blank or started from the
   latest (same days and exercises, dates moved on, as a draft). The block editor changes name,
   type, status and goal, switches weeks, edits each day's date and exercises (sets, reps as a

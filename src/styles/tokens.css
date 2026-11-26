@@ -22,6 +22,11 @@
   --on-iron: #fafaf8;
   /* Separators inside a grouped list: decorative, so below text contrast on purpose. */
   --hairline: #d9dbd6;
+  /* Chart series (people, lifts): the data-viz reference slots 1-3, validated all-pairs on these
+     surfaces. Light slot 3 is under 3:1, so every chart carries direct labels and a table. */
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
   color-scheme: light;
 }
 
@@ -37,6 +42,9 @@
     --plate-yellow: #e9c04a;
     --on-iron: #1c1e20;
     --hairline: #363a3e;
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --series-3: #199e70;
     color-scheme: dark;
   }
 }
@@ -52,6 +60,9 @@
   --plate-yellow: #e9c04a;
   --on-iron: #1c1e20;
   --hairline: #363a3e;
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
   color-scheme: dark;
 }
 
@@ -66,6 +77,9 @@
   --color-plate-yellow: var(--plate-yellow);
   --color-on-iron: var(--on-iron);
   --color-hairline: var(--hairline);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
 
   --font-sans: 'Archivo Variable', system-ui, sans-serif;
 
