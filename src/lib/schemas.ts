@@ -226,6 +226,8 @@ export const sessionSchema = z.strictObject({
   pain: z.strictObject({ where: textSchema(80), what: textSchema(500) }).optional(),
   cardioMinutes: z.number().int().min(0).max(600).optional(),
   entries: z.array(sessionEntrySchema).max(30),
+  /** When the session was first saved: points count only if within 3 days of `date`. */
+  createdAt: z.iso.datetime(),
 });
 export type Session = z.infer<typeof sessionSchema>;
 
@@ -239,6 +241,66 @@ export const meetSchema = z.strictObject({
   bodyweight: weightSchema.optional(),
 });
 export type Meet = z.infer<typeof meetSchema>;
+
+// ---------------------------------------------------------------- daily log and targets
+
+/** Daily-log fields that can earn points; each remembers when it was first entered. */
+export const DAY_FIELDS = [
+  'bodyweight',
+  'calories',
+  'protein',
+  'carbs',
+  'fat',
+  'steps',
+  'inclineWalk',
+  'sleepHours',
+] as const;
+export type DayField = (typeof DAY_FIELDS)[number];
+
+const grams = z.number().min(0).max(2000);
+
+/** One person's optional daily log for one date (spec part 6). Every field is optional. */
+export const dayLogSchema = z.strictObject({
+  athleteId: recordIdSchema,
+  date: isoDateSchema,
+  bodyweight: weightSchema.optional(),
+  calories: z.number().int().min(0).max(20000).optional(),
+  protein: grams.optional(),
+  carbs: grams.optional(),
+  fat: grams.optional(),
+  steps: z.number().int().min(0).max(200_000).optional(),
+  inclineWalk: z
+    .strictObject({ done: z.boolean(), minutes: z.number().int().min(0).max(600).optional() })
+    .optional(),
+  sleepHours: z.number().min(0).max(24).optional(),
+  note: textSchema(500).optional(),
+  /** When each field first got a value. Editing a value later keeps its first time. */
+  firstEntered: z.partialRecord(z.enum(DAY_FIELDS), z.iso.datetime()).default({}),
+});
+export type DayLog = z.infer<typeof dayLogSchema>;
+
+const range = (max: number) =>
+  z
+    .strictObject({ min: z.number().min(0).max(max), max: z.number().min(0).max(max) })
+    .refine((r) => r.min <= r.max, 'min at most max');
+
+/**
+ * One person's targets from `effectiveFrom` on. A newer record replaces it from its own date, so
+ * changing a target never rescores past days. An absent target can't score.
+ */
+export const targetSchema = z.strictObject({
+  athleteId: recordIdSchema,
+  effectiveFrom: isoDateSchema,
+  calories: range(20000).optional(),
+  protein: range(2000).optional(),
+  carbs: range(2000).optional(),
+  fat: range(2000).optional(),
+  steps: z.strictObject({ min: z.number().int().min(0).max(200_000) }).optional(),
+  /** On: a done incline walk scores that day. */
+  inclineWalk: z.boolean().optional(),
+  sleepHours: range(24).optional(),
+});
+export type Target = z.infer<typeof targetSchema>;
 
 /** A standing fact every report reads first ("pulls sumo"). */
 export const noteSchema = z.strictObject({

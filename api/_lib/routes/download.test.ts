@@ -39,6 +39,7 @@ beforeEach(async () => {
         date: '2026-11-20',
         type: 'normal',
         notes: `session ${String(i)}`,
+        createdAt: NOW.toISOString(),
         entries: [
           {
             exerciseId: 'exSquat',

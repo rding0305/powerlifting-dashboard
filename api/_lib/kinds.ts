@@ -6,10 +6,12 @@ import { z } from 'zod';
 import {
   athleteSchema,
   blockSchema,
+  dayLogSchema,
   exerciseSchema,
   meetSchema,
   noteSchema,
   sessionSchema,
+  targetSchema,
 } from '../../src/lib/schemas.js';
 import { backupStatusRecordSchema, settingsRecordSchema } from './settings.js';
 import type { Kind } from './store.js';
@@ -22,5 +24,7 @@ export const KIND_SCHEMAS = {
   block: blockSchema,
   meet: meetSchema,
   note: noteSchema,
+  target: targetSchema,
   session: sessionSchema,
+  day: dayLogSchema,
 } satisfies Record<Kind, z.ZodType>;

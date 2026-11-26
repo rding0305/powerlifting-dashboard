@@ -3,6 +3,15 @@
 All notable changes to this project are recorded here, in
 [Keep a Changelog](https://keepachangelog.com) format with date-based sections.
 
+## 2026-11-26
+
+### Added
+
+- Spec part 6 (approved): name tabs, optional daily log with backfill, weight comparison chart,
+  habits calendar, and a Logging / Healthy-habits leaderboard.
+- Record kinds `day` (daily log, with when each field was first entered) and `target` (per-person
+  targets with an effective-from date). Sessions record when they were first saved.
+
 ## 2026-11-25
 
 ### Added

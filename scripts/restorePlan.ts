@@ -32,7 +32,9 @@ const NAMES: Record<keyof Counts, [string, string]> = {
   block: ['block', 'blocks'],
   meet: ['meet', 'meets'],
   note: ['athlete note', 'athlete notes'],
+  target: ['set of targets', 'sets of targets'],
   session: ['session', 'sessions'],
+  day: ['daily log', 'daily logs'],
 };
 
 /** "3 athletes, 40 exercises, 212 sessions, …", skipping kinds with none. */

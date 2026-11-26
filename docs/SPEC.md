@@ -1,6 +1,6 @@
 # Powerlifting dashboard: spec
 
-Approved in five parts on 2026-11-25, in a Claude Code session. This file is the record; change it
+Approved in five parts on 2026-11-25 and part 6 on 2026-11-26, in a Claude Code session. This file is the record; change it
 only with the coach's sign-off, and say what changed in `CHANGELOG.md`.
 
 The app follows the household finance app (`rding0305/household-finance`): data collection, a
@@ -61,7 +61,8 @@ then uploaded, number-checked and reviewed on a Review tab.
   normal width, loads and reps condensed bold with tabular figures (confirm the font has them).
   The one bold element: a big load readout with a plate strip (plates per side). Everything else
   quiet. WCAG 2.2 AA in both themes; System / Light / Dark per device; tap targets ≥ 44 px.
-- Tabs: Today · Plan · Progress · Review · More, with an athlete switcher at the top.
+- Tabs: Today · Plan · Progress · Review · More, with an athlete switcher at the top (changed by
+  part 6: name tabs, Board tab, More in the header).
 - **Today:** the planned day; each exercise shows last week's numbers beside it.
 - **Log:** prefilled sets, load steppers, reps, RPE chips, rep time, set done; screen stays awake;
   the draft is kept on the phone until Save succeeds.
@@ -112,3 +113,36 @@ then uploaded, number-checked and reviewed on a Review tab.
   writes `private/import-review.html` listing parsed, guessed and unplaced rows, and an import
   file the coach uploads in More → Import (validated with zod, saved encrypted). Encryption keys
   never leave Vercel. Real sheets never enter the repo.
+
+## Part 6: people, daily log, weight comparison, habits, leaderboard (approved 2026-11-26)
+
+- **People:** name tabs Raymond · Koby · Ethan at the top of every per-person screen (athlete
+  records, editable). Replaces the initials switcher.
+- **Daily log** (`day` kind, one per person per date, every field optional, backfill allowed):
+  bodyweight (lb or kg), calories, protein / carbs / fat (g), steps, incline walk (done, optional
+  minutes), sleep hours, note. Each field records when it was first entered. A Daily log card on
+  Today with a date picker.
+- **Targets** (`target` kind, per person, with an effective-from date so changes never rescore
+  the past): calorie range, a range per macro, steps target, incline walk on or off, sleep range.
+  An unset target can't score.
+- **Progress** subtabs Lifts · Weight · Habits. Weight: all three people on one chart, toggle
+  people, range 4 weeks / 12 weeks / 6 months / 1 year / all, daily points or 7-day average, lb or
+  kg, absolute or % change since the start of the range. Habits: a month calendar per person and
+  a week table of all three; ✓ hit, ✗ missed, blank not logged.
+- **Board** (leaderboard) with subtabs Logging and Healthy habits, periods Week · Month · Year ·
+  All time; weeks Monday–Sunday, `America/New_York`.
+  - Logging points per day: +1 bodyweight, +1 calories and all three macros, +1 steps, +1 incline
+    walk entry, +1 sleep, +2 session logged, +1 when every working set in a session has RPE or a
+    rep time; at most 8 a day.
+  - Healthy-habits points per day: +1 per target met (calories, protein, carbs, fat, steps,
+    incline walk done, sleep) and +2 for a planned session done on its day (±1 day).
+  - A field or session earns points only if first entered within 3 days after the day it is for.
+    No points for future days. A day not logged scores 0. Never points for weight change.
+  - Ranked list with a breakdown; ties share a rank.
+- **Navigation:** bottom tabs Today · Plan · Progress · Board · Review; More (athletes, targets,
+  exercises, import, backup, appearance) behind a header icon.
+- **Reports:** weekly facts add daily-log adherence against the person's own targets and the
+  weight trend. Reports never set or suggest calorie, macro or weight numbers; a worrying pattern
+  (very low intake, fast weight loss, weeks of poor sleep) becomes a "worth talking to a doctor or
+  dietitian" question.
+- Everyone signed in sees everyone's weight and nutrition (the coach's choice).

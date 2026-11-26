@@ -1,5 +1,6 @@
 /**
- * The JSON export: every athlete, exercise, block, meet, note and logged session, decrypted and
+ * The JSON export: every athlete, exercise, block, meet, note, target, logged session and daily
+ * log, decrypted and
  * readable, streamed as one JSON document (sessions one at a time, so it keeps working as history
  * grows). App settings (the session epoch) are left out: they mean nothing outside the app.
  */

@@ -2,7 +2,7 @@
  * Encrypted record store. Callers read and write plain, schema-validated objects; this layer seals
  * them before they reach the backend and opens and validates them on the way back.
  *
- * Only `_id`, `kind`, `k` (key version), `month` (sessions) and `updatedAt` are stored in the
+ * Only `_id`, `kind`, `k` (key version), `month` (sessions and daily logs) and `updatedAt` are stored in the
  * clear, so the database can be queried without decrypting everything.
  */
 import type { z } from 'zod';
@@ -15,7 +15,9 @@ export const KINDS = [
   'block',
   'meet',
   'note',
+  'target',
   'session',
+  'day',
 ] as const;
 export type Kind = (typeof KINDS)[number];
 

@@ -38,9 +38,13 @@ describe('describeCounts', () => {
         block: 1,
         meet: 0,
         note: 2,
+        target: 0,
         session: 212,
+        day: 30,
       }),
-    ).toBe('1 settings record, 3 athletes, 40 exercises, 1 block, 2 athlete notes, 212 sessions');
+    ).toBe(
+      '1 settings record, 3 athletes, 40 exercises, 1 block, 2 athlete notes, 212 sessions, 30 daily logs',
+    );
     expect(
       describeCounts({
         settings: 0,
@@ -49,7 +53,9 @@ describe('describeCounts', () => {
         block: 0,
         meet: 0,
         note: 0,
+        target: 0,
         session: 0,
+        day: 0,
       }),
     ).toBe('no records');
   });

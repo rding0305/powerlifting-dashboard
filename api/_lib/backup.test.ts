@@ -81,6 +81,7 @@ async function seed(store: RecordStore) {
     date,
     type: 'normal',
     notes: 'felt quick',
+    createdAt: NOW.toISOString(),
     entries: [
       {
         exerciseId: 'exSquat',
@@ -138,7 +139,9 @@ function restoreContract(name: string, emptyBackend: () => Promise<RecordBackend
         block: 1,
         meet: 1,
         note: 1,
+        target: 0,
         session: 2,
+        day: 0,
       });
 
       for (const original of source.records.values()) {
