@@ -208,6 +208,39 @@ describe('Today and Log', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Mark at least one set done');
   });
 
+  it('starts from the gear worn last time and saves a change to it', async () => {
+    const earlier = {
+      id: 's0',
+      data: {
+        athleteId: 'a1',
+        date: '2026-09-01',
+        type: 'normal',
+        gear: { sleeves: 'stiff', belt: true },
+        entries: [
+          {
+            exerciseId: 'sq',
+            sets: [{ load: lb(300), reps: 1, tag: 'top', made: true }],
+          },
+        ],
+        createdAt: '2026-09-01T12:00:00.000Z',
+      },
+    };
+    const calls = stubApi(withPlan, [earlier]);
+    window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+    const { container } = render(<App />);
+    const sleeves = await screen.findByLabelText('Knee sleeves');
+    expect(sleeves).toHaveValue('stiff');
+    expect(screen.getByLabelText('Belt')).toHaveValue('yes');
+    await expectNoAxeViolations(container);
+    const user = userEvent.setup();
+    await user.selectOptions(sleeves, 'none');
+    await user.click(screen.getByRole('button', { name: 'Set 1 done' }));
+    await user.click(screen.getByRole('button', { name: 'Save session' }));
+    expect(calls.find((c) => c.path === '/api/edit/save')?.body).toMatchObject({
+      data: { gear: { sleeves: 'none', belt: true } },
+    });
+  });
+
   it('saves the daily log with only the fields typed', async () => {
     const calls = stubApi(withPlan);
     render(<App />);

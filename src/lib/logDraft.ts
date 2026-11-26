@@ -4,7 +4,7 @@
  * marked done are logged.
  */
 import type { Unit } from './commonSchemas.js';
-import type { Exercise, LoggedSet, Prescription, Session, SetTag } from './schemas.js';
+import type { Exercise, Gear, LoggedSet, Prescription, Session, SetTag } from './schemas.js';
 import type { PlannedRef } from './today.js';
 
 export interface DraftSet {
@@ -40,6 +40,8 @@ export interface Draft {
   bodyweight: number | null;
   pain: { where: string; what: string } | null;
   cardioMinutes: number | null;
+  /** Absent on drafts saved by older versions of the app. */
+  gear?: Gear;
 }
 
 let counter = 0;
@@ -65,12 +67,16 @@ function setsFor(p: Prescription, athleteUnit: Unit): DraftSet[] {
   }));
 }
 
-/** A fresh draft for a planned day (or an empty unplanned one when `ref` is null). */
+/**
+ * A fresh draft for a planned day (or an empty unplanned one when `ref` is null). `gear` is
+ * usually what the athlete wore last time.
+ */
 export function draftFromPlan(
   athleteId: string,
   date: string,
   ref: PlannedRef | null,
   unit: Unit,
+  gear?: Gear,
 ): Draft {
   return {
     athleteId,
@@ -89,6 +95,7 @@ export function draftFromPlan(
     bodyweight: null,
     pain: null,
     cardioMinutes: null,
+    ...(gear && hasGear(gear) ? { gear } : {}),
   };
 }
 
@@ -120,8 +127,11 @@ export function draftFromSession(id: string, s: Session, unit: Unit): Draft {
     bodyweight: s.bodyweight?.value ?? null,
     pain: s.pain ?? null,
     cardioMinutes: s.cardioMinutes ?? null,
+    ...(s.gear ? { gear: s.gear } : {}),
   };
 }
+
+const hasGear = (g: Gear) => g.sleeves !== undefined || g.belt !== undefined;
 
 /** A new set copying the one above it (the usual next set), not yet done. */
 export function nextSet(entry: DraftEntry, unit: Unit): DraftSet {
@@ -213,6 +223,7 @@ export function toSession(
         ? { pain: { where: d.pain.where.trim(), what: d.pain.what.trim() } }
         : {}),
       ...(d.cardioMinutes === null ? {} : { cardioMinutes: d.cardioMinutes }),
+      ...(d.gear && hasGear(d.gear) ? { gear: d.gear } : {}),
     },
   };
 }

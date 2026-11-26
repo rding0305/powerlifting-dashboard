@@ -220,6 +220,14 @@ export const sessionEntrySchema = z.strictObject({
 });
 export type SessionEntry = z.infer<typeof sessionEntrySchema>;
 
+/** Knee sleeves on squat: stiff ones change what a squat max means, so it's kept per session. */
+export const SLEEVES = ['stiff', 'regular', 'none'] as const;
+export const gearSchema = z.strictObject({
+  sleeves: z.enum(SLEEVES).optional(),
+  belt: z.boolean().optional(),
+});
+export type Gear = z.infer<typeof gearSchema>;
+
 export const sessionSchema = z.strictObject({
   athleteId: recordIdSchema,
   date: isoDateSchema,
@@ -236,6 +244,8 @@ export const sessionSchema = z.strictObject({
   notes: textSchema(1000).optional(),
   pain: z.strictObject({ where: textSchema(80), what: textSchema(500) }).optional(),
   cardioMinutes: z.number().int().min(0).max(600).optional(),
+  /** What was worn (absent: not noted). */
+  gear: gearSchema.optional(),
   entries: z.array(sessionEntrySchema).max(30),
   /** When the session was first saved: points count only if within 3 days of `date`. */
   createdAt: z.iso.datetime(),

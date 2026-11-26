@@ -41,7 +41,8 @@ then uploaded, number-checked and reviewed on a Review tab.
   ordered **prescriptions**: exercise, sets × reps (number, range or AMRAP), load (lb/kg, % of
   e1RM, or blank), target RPE or range, note.
 - **Logged sessions:** date, planned day or unplanned, type (normal, max test, meet), bodyweight,
-  notes, pain flag with where and what, optional cardio minutes. **Sets:** load and unit, reps,
+  notes, pain flag with where and what, optional cardio minutes, optional gear (knee sleeves:
+  stiff, regular or none; belt), prefilled from the last session (coach, 2026-11-26). **Sets:** load and unit, reps,
   RPE (6–10 in halves, optional), concentric rep time in seconds (optional, frame-stepped by hand),
   tag (warm-up, last warm-up, working, top, back-off, attempt), made or missed, optional video URL.
   Logging a planned day starts prefilled from the prescription.

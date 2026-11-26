@@ -195,6 +195,7 @@ describe('weeklyFacts', () => {
     expect(f.sleep).toMatchObject({ avgHours: 7, daysLogged: 2 });
     expect(f.bodyweight).toMatchObject({ avgThisWeek: 200, daysLogged: 1 });
     expect(f.sessions[0]?.pain).toEqual({ where: 'left knee', what: 'ache on the way down' });
+    expect(f.sessions[0]?.gear).toBeNull();
     expect(f.dayNotes).toEqual([{ date: '2026-11-18', note: 'Long shift.' }]);
   });
 

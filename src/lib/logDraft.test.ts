@@ -137,6 +137,28 @@ describe('toSession', () => {
   });
 });
 
+describe('gear', () => {
+  it('starts from the gear it is given, saves it, and reads it back when editing', () => {
+    const d = draftFromPlan('a', '2026-11-26', ref, 'lb', { sleeves: 'stiff', belt: true });
+    expect(d.gear).toEqual({ sleeves: 'stiff', belt: true });
+    must(must(d.entries[0]).sets[0]).done = true;
+    const r = toSession(d, 'lb', () => false);
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.session.gear).toEqual({ sleeves: 'stiff', belt: true });
+    const again = draftFromSession('s1', { ...r.session, createdAt: '2026-11-26T12:00:00Z' }, 'lb');
+    expect(again.gear).toEqual({ sleeves: 'stiff', belt: true });
+  });
+
+  it('leaves gear off a session when none was noted (an older draft has none)', () => {
+    const d = draftFromPlan('a', '2026-11-26', ref, 'lb');
+    expect('gear' in d).toBe(false);
+    must(must(d.entries[0]).sets[0]).done = true;
+    const r = toSession(d, 'lb', () => false);
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.session.gear).toBeUndefined();
+  });
+});
+
 describe('editing and keys', () => {
   it('round-trips a saved session with every set done', () => {
     const d = draftFromPlan('a', '2026-11-26', ref, 'lb');

@@ -26,7 +26,7 @@ import {
   type DraftSet,
 } from '../../lib/logDraft';
 import { platesPerSide, type Plate } from '../../lib/plates';
-import { sessionSchema, type Exercise } from '../../lib/schemas';
+import { sessionSchema, type Exercise, type Gear } from '../../lib/schemas';
 import { lastTime, prescriptionText, setsText, type PlannedRef } from '../../lib/today';
 
 const field =
@@ -127,9 +127,13 @@ export function LogPage() {
     );
   }
   const unit = athlete.data.unit;
+  // A new session starts with what this athlete wore last time.
+  const lastGear = data.sessions
+    .filter((s) => s.data.athleteId === athlete.id && s.data.gear && s.data.date <= date)
+    .sort((a, b) => b.data.date.localeCompare(a.data.date))[0]?.data.gear;
   const initial = editing
     ? draftFromSession(editing.id, editing.data, unit)
-    : draftFromPlan(athlete.id, date, ref, unit);
+    : draftFromPlan(athlete.id, date, ref, unit, lastGear);
   const key = draftStorageKey(initial);
   return (
     <LogEditor
@@ -175,6 +179,16 @@ function LogEditor({
     painWhere: useId(),
     painWhat: useId(),
     cardio: useId(),
+    sleeves: useId(),
+    belt: useId(),
+  };
+  const gear = draft.gear ?? {};
+  const setGear = (next: Gear) => {
+    const { sleeves, belt } = next;
+    update({
+      ...draft,
+      gear: { ...(sleeves ? { sleeves } : {}), ...(belt === undefined ? {} : { belt }) },
+    });
   };
   const exercises = useMemo(
     () => new Map(data.exercises.map((e) => [e.id, e.data] as [string, Exercise])),
@@ -327,6 +341,52 @@ function LogEditor({
             />
           </div>
         </div>
+        <fieldset className="grid grid-cols-2 gap-3">
+          <legend className="mb-1 font-semibold">Gear</legend>
+          <div>
+            <label htmlFor={ids.sleeves} className="text-small text-iron-2">
+              Knee sleeves
+            </label>
+            <select
+              id={ids.sleeves}
+              className={field}
+              value={gear.sleeves ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setGear({
+                  ...(v === 'stiff' || v === 'regular' || v === 'none' ? { sleeves: v } : {}),
+                  ...(gear.belt === undefined ? {} : { belt: gear.belt }),
+                });
+              }}
+            >
+              <option value="">Not noted</option>
+              <option value="stiff">Stiff</option>
+              <option value="regular">Regular</option>
+              <option value="none">None</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor={ids.belt} className="text-small text-iron-2">
+              Belt
+            </label>
+            <select
+              id={ids.belt}
+              className={field}
+              value={gear.belt === undefined ? '' : gear.belt ? 'yes' : 'no'}
+              onChange={(e) => {
+                const v = e.target.value;
+                setGear({
+                  ...(gear.sleeves ? { sleeves: gear.sleeves } : {}),
+                  ...(v === '' ? {} : { belt: v === 'yes' }),
+                });
+              }}
+            >
+              <option value="">Not noted</option>
+              <option value="yes">Yes</option>
+              <option value="no">No</option>
+            </select>
+          </div>
+        </fieldset>
         <div>
           <label htmlFor={ids.notes} className="font-semibold">
             Notes

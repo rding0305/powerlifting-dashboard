@@ -7,6 +7,9 @@ All notable changes to this project are recorded here, in
 
 ### Added
 
+- Log: a Gear section (knee sleeves: stiff, regular or none; belt), starting from what was worn
+  last time. Weekly report facts carry it, so squat work is compared within the same sleeves.
+
 - Plan: each day has "Log day N", or "Edit day N's sets" once it's logged, which opens it in
   Log, where each set takes its rep time. Hidden while the plan has unsaved changes.
 
