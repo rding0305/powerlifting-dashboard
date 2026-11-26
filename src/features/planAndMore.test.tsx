@@ -263,6 +263,60 @@ describe('Block editor safeguards', () => {
       id: 'b2',
     });
   });
+
+  it('opens a logged day’s sets, or logs an unlogged day, from the plan', async () => {
+    const twoWeeks = {
+      ...block('Mesocycle 4', '2026-11-02', 'active'),
+      days: [
+        { week: 1, day: 1, date: '2026-11-02', items: [rx] },
+        { week: 2, day: 1, date: '2026-11-09', items: [{ ...rx, id: 'rx2' }] },
+      ],
+    };
+    stubApi({ ...base, blocks: [{ id: 'b2', data: twoWeeks }] }, [
+      {
+        id: 's1',
+        data: {
+          athleteId: 'a1',
+          date: '2026-11-02',
+          planned: { blockId: 'b2', week: 1, day: 1 },
+          type: 'normal',
+          entries: [
+            {
+              exerciseId: 'sq',
+              prescriptionId: 'rx1',
+              sets: [{ load: { value: 270, unit: 'lb' }, reps: 4, tag: 'working', made: true }],
+            },
+          ],
+          createdAt: '2026-11-02T20:00:00.000Z',
+        },
+      },
+    ]);
+    window.history.pushState({}, '', '/plan/b2');
+    const { container } = render(<App />);
+    const user = userEvent.setup();
+    const edit = await screen.findByRole('link', { name: 'Edit day 1’s sets' });
+    expect(edit).toHaveAttribute('href', '/log?session=s1');
+    expect(screen.queryByRole('link', { name: 'Log day 1' })).not.toBeInTheDocument();
+    await expectNoAxeViolations(container);
+
+    await user.click(screen.getByRole('button', { name: 'Week 2' }));
+    expect(screen.getByRole('link', { name: 'Log day 1' })).toHaveAttribute(
+      'href',
+      '/log?date=2026-11-09&block=b2&week=2&day=1',
+    );
+
+    // With unsaved plan changes, leaving would lose them: no link until the plan is saved.
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(screen.queryByRole('link', { name: 'Log day 1' })).not.toBeInTheDocument();
+    expect(screen.getByText('Save the plan to log this day.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Undo changes' }));
+
+    await user.click(screen.getByRole('button', { name: 'Week 1' }));
+    await user.click(screen.getByRole('link', { name: 'Edit day 1’s sets' }));
+    // Log opens the session; a finished set reopens to take its rep time.
+    await user.click(await screen.findByRole('button', { name: 'Edit set 1' }));
+    expect(screen.getByLabelText('Rep time (s)')).toBeVisible();
+  });
 });
 
 describe('More → Targets', () => {

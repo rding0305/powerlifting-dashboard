@@ -9,7 +9,7 @@ import { ApiError } from '../../app/api';
 import { useAppData, useData, type Rec } from '../../app/dataContext';
 import { NumberInput } from '../../app/NumberInput';
 import { Button, Page, Problem } from '../../app/ui';
-import { formatDay } from '../../lib/dates';
+import { formatDay, todayIn } from '../../lib/dates';
 import { addDay, copyWeek, removeDay, setDay } from '../../lib/planEdit';
 import {
   blockSchema,
@@ -88,8 +88,9 @@ function BlockEditor({ block, unit }: { block: Rec<Block>; unit: 'lb' | 'kg' }) 
   const [editing, setEditing] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const logged = data.sessions.filter((s) => s.data.planned?.blockId === block.id);
+  /** The session logged against a planned day, if any. */
   const loggedOn = (week: number, day: number) =>
-    logged.some((s) => s.data.planned?.week === week && s.data.planned.day === day);
+    logged.find((s) => s.data.planned?.week === week && s.data.planned.day === day)?.id ?? null;
   const ids = { name: useId(), type: useId(), status: useId(), start: useId(), goal: useId() };
 
   const change = (next: Block) => {
@@ -237,7 +238,9 @@ function BlockEditor({ block, unit }: { block: Rec<Block>; unit: 'lb' | 'kg' }) 
           }}
           editing={editing}
           setEditing={setEditing}
-          logged={loggedOn(d.week, d.day)}
+          blockId={block.id}
+          loggedId={loggedOn(d.week, d.day)}
+          dirty={dirty}
           onRemove={() => {
             change(removeDay(draft, d.week, d.day));
           }}
@@ -357,7 +360,9 @@ function DayCard({
   onRemove,
   editing: openForm,
   setEditing: setOpenForm,
-  logged,
+  blockId,
+  loggedId,
+  dirty,
 }: {
   day: PlannedDay;
   unit: 'lb' | 'kg';
@@ -368,9 +373,13 @@ function DayCard({
   /** The one open exercise form in the whole block (`week-day:id`), or null. */
   editing: string | null;
   setEditing: (key: string | null) => void;
-  /** A session was logged against this day, so it stays (sessions point at its number). */
-  logged: boolean;
+  blockId: string;
+  /** The session logged against this day: the day stays (sessions point at its number). */
+  loggedId: string | null;
+  /** The plan has unsaved changes, which leaving for Log would lose. */
+  dirty: boolean;
 }) {
+  const logged = loggedId !== null;
   const headingId = useId();
   const dateId = useId();
   const prefix = `${String(day.week)}-${String(day.day)}:`;
@@ -418,6 +427,22 @@ function DayCard({
           )}
         </div>
       </div>
+      {dirty ? (
+        <p className="text-small text-iron-2">Save the plan to log this day.</p>
+      ) : (
+        <p>
+          <Link
+            className="-mx-2 inline-flex min-h-11 items-center px-2 font-semibold text-plate-blue"
+            to={
+              loggedId
+                ? `/log?session=${loggedId}`
+                : `/log?date=${day.date ?? todayIn(new Date())}&block=${blockId}&week=${String(day.week)}&day=${String(day.day)}`
+            }
+          >
+            {loggedId ? `Edit day ${String(day.day)}’s sets` : `Log day ${String(day.day)}`}
+          </Link>
+        </p>
+      )}
       <ol className="flex flex-col divide-y divide-hairline">
         {day.items.map((p, i) => (
           <li key={p.id} className="py-2">

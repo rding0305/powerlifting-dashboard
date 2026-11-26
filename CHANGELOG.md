@@ -7,6 +7,9 @@ All notable changes to this project are recorded here, in
 
 ### Added
 
+- Plan: each day has "Log day N", or "Edit day N's sets" once it's logged, which opens it in
+  Log, where each set takes its rep time. Hidden while the plan has unsaved changes.
+
 - More shows when the last backup was downloaded and any server problems in the last 7 days
   (where and what kind only, no training data; kept 30 days). Today shows a quiet line when the
   backup is 7 or more days old, or there were server problems.
