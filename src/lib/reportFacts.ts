@@ -29,6 +29,7 @@ import {
   REP_TIME_NOISE_S,
   sessionClimbs,
   volume,
+  daysCompliance,
   weekCompliance,
   type Exercises,
 } from './training.js';
@@ -384,6 +385,16 @@ function blockOn(blocks: readonly Rec<Block>[], date: string): Rec<Block> | null
 const blockWeekOf = (block: Block, date: string) =>
   Math.min(block.weeks, Math.max(1, Math.floor(daysBetween(block.startDate, date) / 7) + 1));
 
+/**
+ * The block a Monday–Sunday week belongs to: the one with planned days dated in it (active
+ * first), else the one whose dates cover its Sunday. A lifter's plan weeks needn't line up with
+ * calendar weeks.
+ */
+function blockForWeek(blocks: readonly Rec<Block>[], from: string, to: string) {
+  const dated = blocks.filter((b) => b.data.days.some((d) => d.date && inRange(d.date, from, to)));
+  return dated.find((b) => b.data.status === 'active') ?? dated[0] ?? blockOn(blocks, to);
+}
+
 /** Where next week's planned days are: a block (not done) and week with days dated next week. */
 function nextWeekOf(blocks: readonly Rec<Block>[], monday: string) {
   const sunday = addDays(monday, 6);
@@ -406,8 +417,18 @@ export function weeklyFacts(input: FactsInput) {
   const from = weekStart(input.week ?? input.today);
   const to = addDays(from, 6);
   const inWeek = c.sessions.filter((s) => inRange(s.data.date, from, to));
-  const block = blockOn(input.blocks, to);
-  const blockWeek = block ? blockWeekOf(block.data, to) : null;
+  const block = blockForWeek(input.blocks, from, to);
+  // The planned days dated in this week (an undated plan falls back to the block week by date).
+  const weekDays = block
+    ? block.data.days.some((d) => d.date)
+      ? block.data.days
+          .filter((d) => d.date && inRange(d.date, from, to))
+          .sort((x, y) => (x.date ?? '').localeCompare(y.date ?? ''))
+      : block.data.days.filter((d) => d.week === blockWeekOf(block.data, to))
+    : [];
+  // A day dated after today isn't missed yet.
+  const dueDays = weekDays.filter((d) => !d.date || d.date <= input.today);
+  const blockWeek = block ? (weekDays.at(-1)?.week ?? blockWeekOf(block.data, to)) : null;
   const list = c.sessions.map((s) => s.data);
 
   const reference = perLift((lift) => c.bestIn(lift, addDays(to, -55), to));
@@ -433,26 +454,28 @@ export function weeklyFacts(input: FactsInput) {
         }
       : null,
     lastReport: input.lastReport ? pastReport(input.lastReport) : null,
-    compliance:
-      block && blockWeek !== null
-        ? (() => {
-            // Every session linked to this block week, even one dated a day into the next week.
-            const wc = weekCompliance(block.id, block.data, blockWeek, list);
-            return {
-              plannedDays: wc.plannedDays,
-              loggedDays: wc.loggedDays,
-              missedDays: wc.missedDays,
-              unplannedSessions: inWeek.filter((s) => !s.data.planned).length,
-              prescriptions: wc.prescriptions.map((p) => ({
-                prescriptionId: p.prescriptionId,
-                exercise: c.exName(p.exerciseId),
-                plannedSets: p.plannedSets,
-                loggedSets: p.loggedSets,
-                loadDiff: p.loadDiffKg === null ? null : c.w(p.loadDiffKg),
-              })),
-            };
-          })()
-        : null,
+    compliance: block
+      ? (() => {
+          // Every session linked to these days, even one dated a day into the next week.
+          const wc = daysCompliance(block.id, dueDays, list);
+          return {
+            plannedDays: wc.plannedDays,
+            loggedDays: wc.loggedDays,
+            missedDays: wc.missedDays,
+            upcomingDays: weekDays.length - dueDays.length,
+            unplannedSessions: inWeek.filter((s) => !s.data.planned).length,
+            prescriptions: wc.prescriptions.map((p) => ({
+              week: p.week,
+              day: p.day,
+              prescriptionId: p.prescriptionId,
+              exercise: c.exName(p.exerciseId),
+              plannedSets: p.plannedSets,
+              loggedSets: p.loggedSets,
+              loadDiff: p.loadDiffKg === null ? null : c.w(p.loadDiffKg),
+            })),
+          };
+        })()
+      : null,
     e1rm: perLift((lift) => {
       const thisWeek = c.bestIn(lift, from, to);
       return {
@@ -693,15 +716,20 @@ export function blockFacts(input: FactsInput) {
 
   const reference = perLift((lift) => c.bestIn(lift, addDays(from, -56), to));
   const intensity = c.intensityRows(mine, reference);
-  const currentWeek = blockWeekOf(b.data, to);
-  const compliance = Array.from({ length: currentWeek }, (_, i) =>
-    weekCompliance(
-      b.id,
-      b.data,
-      i + 1,
-      mine.map((s) => s.data),
-    ),
-  ).filter((wc) => wc.plannedDays > 0);
+  // Planned days up to the period's end: a day dated after it isn't missed yet.
+  const dueDays = b.data.days.filter((d) =>
+    d.date ? d.date <= to : d.week <= blockWeekOf(b.data, to),
+  );
+  const compliance = [...new Set(dueDays.map((d) => d.week))]
+    .sort((x, y) => x - y)
+    .map((week) =>
+      weekCompliance(
+        b.id,
+        { ...b.data, days: dueDays },
+        week,
+        mine.map((s) => s.data),
+      ),
+    );
   const nextBlock =
     input.blocks
       .filter((x) => x.id !== b.id && x.data.status === 'draft' && x.data.startDate >= from)

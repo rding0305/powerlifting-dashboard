@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { blockFacts, weeklyFacts, type FactsInput } from './reportFacts.js';
 import type { ReportRecord } from './reports.js';
-import { athlete, blocks, exercises, sessions } from './reportFixture.test-data.js';
+import { athlete, block, blocks, exercises, sessions } from './reportFixture.test-data.js';
 
 const input = (over: Partial<FactsInput> = {}): FactsInput => ({
   kind: 'weekly',
@@ -88,13 +88,43 @@ describe('weeklyFacts', () => {
   });
 
   it('says how the planned week was followed', () => {
-    expect(f.compliance).toMatchObject({ plannedDays: 2, loggedDays: 1, missedDays: [2] });
+    expect(f.compliance).toMatchObject({
+      plannedDays: 2,
+      loggedDays: 1,
+      missedDays: [{ week: 3, day: 2, date: '2026-11-18' }],
+      upcomingDays: 0,
+    });
     expect(f.compliance?.prescriptions[0]).toMatchObject({
       prescriptionId: 'p31',
       plannedSets: 3,
       loggedSets: 4,
       loadDiff: 12.5,
     });
+  });
+
+  it('judges the planned days dated in the week, not the block week by start date', () => {
+    // Plan weeks off the calendar: week 2 day 2 is dated in this week, week 3 day 2 is tomorrow.
+    const shifted = {
+      ...block,
+      days: block.days.map((d) =>
+        d.week === 2 && d.day === 2
+          ? { ...d, date: '2026-11-17' }
+          : d.week === 3 && d.day === 2
+            ? { ...d, date: '2026-11-20' }
+            : d,
+      ),
+    };
+    const g = weeklyFacts(
+      input({ today: '2026-11-19', blocks: [{ id: 'b1', data: shifted }, ...blocks.slice(1)] }),
+    );
+    expect(g.compliance).toMatchObject({
+      plannedDays: 2,
+      loggedDays: 1,
+      missedDays: [{ week: 2, day: 2, date: '2026-11-17' }],
+      upcomingDays: 1,
+    });
+    expect(g.compliance?.prescriptions.map((p) => p.prescriptionId)).toEqual(['p31']);
+    expect(g.block).toMatchObject({ week: 3 });
   });
 
   it('counts a planned day done a day late, dated in the next week', () => {
@@ -182,6 +212,12 @@ describe('blockFacts', () => {
     expect(f.compliance.byWeek.map((w) => w.week)).toEqual([1, 2, 3, 4]);
     expect(f.nextBlock).toMatchObject({ id: 'b2', name: 'Mesocycle 4' });
     expect(f.previousBlock).toBeNull();
+  });
+
+  it('doesn’t count a planned day dated after the period as missed', () => {
+    const g = blockFacts(input({ kind: 'block', blockId: 'b1', today: '2026-11-24' }));
+    expect(g.compliance).toMatchObject({ plannedDays: 7 });
+    expect(g.compliance.byWeek.at(-1)).toMatchObject({ week: 4, plannedDays: 1, missedDays: [1] });
   });
 
   it('gives each lift’s best e1RM, intensity against the guide and heavy exposures', () => {

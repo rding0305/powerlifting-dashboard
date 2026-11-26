@@ -224,19 +224,33 @@ export interface WeekCompliance {
   prescriptions: PrescriptionCompliance[];
 }
 
-/** How one week of a block was followed, from sessions linked to its planned days. */
-export function weekCompliance(
+export interface DaysCompliance {
+  plannedDays: number;
+  loggedDays: number;
+  /** Planned days with no session linked to them. */
+  missedDays: { week: number; day: number; date: string | null }[];
+  prescriptions: (PrescriptionCompliance & { week: number; day: number })[];
+}
+
+/**
+ * How a set of a block's planned days was followed, from the sessions linked to them (whatever
+ * date the session has: a day done late still counts).
+ */
+export function daysCompliance(
   blockId: string,
-  block: Block,
-  week: number,
+  days: Block['days'],
   sessions: readonly Session[],
-): WeekCompliance {
-  const days = block.days.filter((d) => d.week === week);
-  const linked = sessions.filter((s) => s.planned?.blockId === blockId && s.planned.week === week);
-  const loggedDayNumbers = new Set(linked.map((s) => s.planned?.day));
-  const prescriptions: PrescriptionCompliance[] = [];
+): DaysCompliance {
+  const linkedTo = (d: Block['days'][number]) =>
+    sessions.filter(
+      (s) => s.planned?.blockId === blockId && s.planned.week === d.week && s.planned.day === d.day,
+    );
+  const prescriptions: DaysCompliance['prescriptions'] = [];
+  const missed: DaysCompliance['missedDays'] = [];
   for (const day of days) {
-    const daySessions = linked.filter((s) => s.planned?.day === day.day);
+    const daySessions = linkedTo(day);
+    if (daySessions.length === 0)
+      missed.push({ week: day.week, day: day.day, date: day.date ?? null });
     for (const p of day.items) {
       const sets = daySessions
         .flatMap((s) => s.entries)
@@ -246,6 +260,8 @@ export function weekCompliance(
       const loads = sets.flatMap((s) => (s.load ? [toKg(s.load)] : []));
       const avg = mean(loads);
       prescriptions.push({
+        week: day.week,
+        day: day.day,
         prescriptionId: p.id,
         exerciseId: p.exerciseId,
         plannedSets: p.sets,
@@ -258,10 +274,24 @@ export function weekCompliance(
     }
   }
   return {
-    week,
     plannedDays: days.length,
-    loggedDays: days.filter((d) => loggedDayNumbers.has(d.day)).length,
-    missedDays: days.filter((d) => !loggedDayNumbers.has(d.day)).map((d) => d.day),
+    loggedDays: days.length - missed.length,
+    missedDays: missed,
     prescriptions,
   };
+}
+
+/** How one week of a block was followed, from sessions linked to its planned days. */
+export function weekCompliance(
+  blockId: string,
+  block: Block,
+  week: number,
+  sessions: readonly Session[],
+): WeekCompliance {
+  const c = daysCompliance(
+    blockId,
+    block.days.filter((d) => d.week === week),
+    sessions,
+  );
+  return { ...c, week, missedDays: c.missedDays.map((d) => d.day) };
 }

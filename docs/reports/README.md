@@ -6,6 +6,10 @@ API cost) from a facts bundle the app computes. The app checks the report when i
 
 ## The flow
 
+**Shortcut:** ask in the coding chat, for example "write Raymond's weekly report". Claude gets the
+facts and uploads the report through the built-in browser where the app is signed in, then you
+review it on **Review**. The manual steps below do the same by hand.
+
 1. On **Review**, pick the athlete's name tab, then **Weekly** or **Block**. Pick the week (or the
    block) and tap **Download the facts**. The file is
    `report-data-<kind>-<name>-<first day>.json`.
