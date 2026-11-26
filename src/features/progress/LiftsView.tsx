@@ -43,13 +43,14 @@ const GEARS = [
   ['none', 'No stiff sleeves'],
   ['stiff', 'Stiff sleeves'],
 ] as const;
-const GEAR_LABEL = { none: 'No stiff sleeves', stiff: 'Stiff sleeves' } as const;
+// Short enough for the chart's end labels on a phone.
+const GEAR_LABEL = { none: 'No stiff', stiff: 'Stiff' } as const;
 
 const short = (date: string) =>
   new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: 'numeric',
-    year: '2-digit',
+    year: 'numeric',
     timeZone: 'UTC',
   }).format(new Date(`${date}T00:00:00Z`));
 const weekOf = (week: string) => `Week of ${short(week)}`;
@@ -237,7 +238,7 @@ export function LiftsView() {
                 <span>
                   <span className="font-semibold">{formatDay(c.date)}</span>
                   <span className="block text-small text-iron-2">
-                    Estimate {num(c.estimate)} ({weekOf(c.estimateWeek).toLowerCase()}), tested{' '}
+                    Estimate {num(c.estimate)} (week of {short(c.estimateWeek)}), tested{' '}
                     {num(c.tested)}
                   </span>
                 </span>
