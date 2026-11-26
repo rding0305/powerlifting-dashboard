@@ -11,6 +11,11 @@ All notable changes to this project are recorded here, in
   habits calendar, and a Logging / Healthy-habits leaderboard.
 - Record kinds `day` (daily log, with when each field was first entered) and `target` (per-person
   targets with an effective-from date). Sessions record when they were first saved.
+- Training maths (`src/lib`): units, day arithmetic and the 3-day points window, e1RM (RPE
+  chart, tested singles, Epley only for AMRAP or RPE 10 sets), volume per lift and per muscle
+  (secondary muscles count half), the 80% − 2%/rep intensity guide, within-session RPE and
+  rep-time climb, week-to-week drift at the same load, plan compliance, Logging and
+  Healthy-habits points, habit statuses, rankings, and the bodyweight series.
 
 ## 2026-11-25
 

@@ -1,0 +1,267 @@
+/**
+ * Training maths for Progress and the report facts: volume, the intensity guide, RPE and rep-time
+ * drift, and compliance with the plan. Pure functions over stored records; weights in kg.
+ */
+import { weekStart } from './days.js';
+import type { Block, Exercise, Lift, LoggedSet, Muscle, Session } from './schemas.js';
+import { toKg } from './units.js';
+
+/** Rep-time differences below this are frame-stepping noise (one frame at 30 fps ≈ 0.033 s). */
+export const REP_TIME_NOISE_S = 0.05;
+/** Loads within this share count as "the same load" when comparing weeks. */
+export const SAME_LOAD_SHARE = 0.025;
+
+export type Exercises = ReadonlyMap<string, Exercise>;
+
+export function isWorkingSet(set: LoggedSet): boolean {
+  return set.tag !== 'warm-up' && set.tag !== 'last-warm-up';
+}
+
+/** The competition lift an exercise counts toward, or null for accessories. */
+export function liftOf(exercise: Exercise | undefined): Lift | null {
+  return exercise?.lift ?? null;
+}
+
+/** The philosophy's starting guide: 80% minus 2% per rep (a double ≈ 76%). */
+export function intensityGuidePercent(reps: number): number {
+  return 80 - 2 * reps;
+}
+
+/** A set's load as a % of the lift's e1RM, or null without a load or e1RM. */
+export function setPercentOfE1rm(set: LoggedSet, e1rmKg: number | null): number | null {
+  if (set.load === null || e1rmKg === null || e1rmKg <= 0) return null;
+  return (toKg(set.load) / e1rmKg) * 100;
+}
+
+export interface Volume {
+  /** Working sets and tonnage (kg × reps, made sets) per competition lift, variations included. */
+  lifts: Record<Lift, { sets: number; tonnageKg: number }>;
+  /** Working sets per muscle: primary muscles count 1, secondary 0.5. */
+  muscles: Partial<Record<Muscle, number>>;
+  /** Working sets on accessories (no competition lift). */
+  accessorySets: number;
+}
+
+/** Volume over sessions dated within [from, to]. */
+export function volume(
+  sessions: readonly Session[],
+  exercises: Exercises,
+  from: string,
+  to: string,
+): Volume {
+  const out: Volume = {
+    lifts: {
+      squat: { sets: 0, tonnageKg: 0 },
+      bench: { sets: 0, tonnageKg: 0 },
+      deadlift: { sets: 0, tonnageKg: 0 },
+    },
+    muscles: {},
+    accessorySets: 0,
+  };
+  for (const s of sessions) {
+    if (s.date < from || s.date > to) continue;
+    for (const entry of s.entries) {
+      const exercise = exercises.get(entry.exerciseId);
+      const lift = liftOf(exercise);
+      for (const set of entry.sets) {
+        if (!isWorkingSet(set)) continue;
+        if (lift) {
+          out.lifts[lift].sets += 1;
+          if (set.made && set.load) out.lifts[lift].tonnageKg += toKg(set.load) * set.reps;
+        } else {
+          out.accessorySets += 1;
+        }
+        for (const m of exercise?.primary ?? []) out.muscles[m] = (out.muscles[m] ?? 0) + 1;
+        for (const m of exercise?.secondary ?? []) out.muscles[m] = (out.muscles[m] ?? 0) + 0.5;
+      }
+    }
+  }
+  return out;
+}
+
+export interface SessionClimb {
+  exerciseId: string;
+  loadKg: number;
+  reps: number;
+  sets: number;
+  /** Last set's RPE minus the first's, when both have RPE. */
+  rpeClimb: number | null;
+  /** Last set's rep time minus the first's (seconds), when both are timed. */
+  repTimeClimb: number | null;
+  /** RPE up by 1 or more, or rep time up by more than the noise floor: the philosophy's cue. */
+  fatigued: boolean;
+}
+
+const sameLoadKey = (kg: number) => Math.round(kg * 4) / 4;
+
+/**
+ * Within one session, for each exercise and each weight × reps done for 2+ sets: how much RPE and
+ * rep time climbed from the first set to the last.
+ */
+export function sessionClimbs(session: Session): SessionClimb[] {
+  const out: SessionClimb[] = [];
+  for (const entry of session.entries) {
+    const groups = new Map<string, LoggedSet[]>();
+    for (const set of entry.sets) {
+      if (!isWorkingSet(set) || set.load === null) continue;
+      const key = `${String(sameLoadKey(toKg(set.load)))}x${String(set.reps)}`;
+      groups.set(key, [...(groups.get(key) ?? []), set]);
+    }
+    for (const sets of groups.values()) {
+      const first = sets[0];
+      const last = sets[sets.length - 1];
+      if (!first?.load || !last || sets.length < 2) continue;
+      const rpeClimb =
+        first.rpe !== undefined && last.rpe !== undefined ? last.rpe - first.rpe : null;
+      const repTimeClimb =
+        first.repTime !== undefined && last.repTime !== undefined
+          ? Math.round((last.repTime - first.repTime) * 1000) / 1000
+          : null;
+      out.push({
+        exerciseId: entry.exerciseId,
+        loadKg: toKg(first.load),
+        reps: first.reps,
+        sets: sets.length,
+        rpeClimb,
+        repTimeClimb,
+        fatigued: (rpeClimb ?? 0) >= 1 || (repTimeClimb ?? 0) > REP_TIME_NOISE_S,
+      });
+    }
+  }
+  return out;
+}
+
+export interface DriftPoint {
+  week: string;
+  /** Average RPE and rep time of working sets at the reference load that week. */
+  rpe: number | null;
+  repTime: number | null;
+}
+
+export interface Drift {
+  loadKg: number;
+  reps: number;
+  points: DriftPoint[];
+  /** Last week minus first week, only when both weeks have the measure. */
+  rpeChange: number | null;
+  repTimeChange: number | null;
+}
+
+const mean = (xs: readonly number[]) =>
+  xs.length === 0 ? null : xs.reduce((a, b) => a + b, 0) / xs.length;
+
+/**
+ * Week-by-week RPE and rep time for one exercise at each load done in 2+ weeks (same reps, load
+ * within 2.5%). Weeks start Monday. Only references seen in at least two weeks are returned.
+ */
+export function drift(sessions: readonly Session[], exerciseId: string): Drift[] {
+  interface Bucket {
+    loadKg: number;
+    reps: number;
+    weeks: Map<string, { rpe: number[]; repTime: number[] }>;
+  }
+  const buckets: Bucket[] = [];
+  const ordered = [...sessions].sort((a, b) => a.date.localeCompare(b.date));
+  for (const s of ordered) {
+    const week = weekStart(s.date);
+    for (const entry of s.entries) {
+      if (entry.exerciseId !== exerciseId) continue;
+      for (const set of entry.sets) {
+        if (!isWorkingSet(set) || set.load === null || !set.made) continue;
+        const kg = toKg(set.load);
+        let bucket = buckets.find(
+          (b) => b.reps === set.reps && Math.abs(b.loadKg - kg) <= b.loadKg * SAME_LOAD_SHARE,
+        );
+        if (!bucket) {
+          bucket = { loadKg: kg, reps: set.reps, weeks: new Map() };
+          buckets.push(bucket);
+        }
+        const w = bucket.weeks.get(week) ?? { rpe: [], repTime: [] };
+        if (set.rpe !== undefined) w.rpe.push(set.rpe);
+        if (set.repTime !== undefined) w.repTime.push(set.repTime);
+        bucket.weeks.set(week, w);
+      }
+    }
+  }
+  return buckets
+    .filter((b) => b.weeks.size >= 2)
+    .map((b) => {
+      const points = [...b.weeks.entries()]
+        .sort(([a], [c]) => a.localeCompare(c))
+        .map(([week, w]) => ({ week, rpe: mean(w.rpe), repTime: mean(w.repTime) }));
+      const first = points[0];
+      const last = points[points.length - 1];
+      const change = (pick: (p: DriftPoint) => number | null) => {
+        const a = first ? pick(first) : null;
+        const z = last ? pick(last) : null;
+        return a === null || z === null ? null : Math.round((z - a) * 1000) / 1000;
+      };
+      return {
+        loadKg: b.loadKg,
+        reps: b.reps,
+        points,
+        rpeChange: change((p) => p.rpe),
+        repTimeChange: change((p) => p.repTime),
+      };
+    });
+}
+
+export interface PrescriptionCompliance {
+  prescriptionId: string;
+  exerciseId: string;
+  plannedSets: number;
+  loggedSets: number;
+  /** Mean logged load minus the planned weight (kg), when the plan named a weight. */
+  loadDiffKg: number | null;
+}
+
+export interface WeekCompliance {
+  week: number;
+  plannedDays: number;
+  loggedDays: number;
+  /** Planned days (by day number) with no session linked to them. */
+  missedDays: number[];
+  prescriptions: PrescriptionCompliance[];
+}
+
+/** How one week of a block was followed, from sessions linked to its planned days. */
+export function weekCompliance(
+  blockId: string,
+  block: Block,
+  week: number,
+  sessions: readonly Session[],
+): WeekCompliance {
+  const days = block.days.filter((d) => d.week === week);
+  const linked = sessions.filter((s) => s.planned?.blockId === blockId && s.planned.week === week);
+  const loggedDayNumbers = new Set(linked.map((s) => s.planned?.day));
+  const prescriptions: PrescriptionCompliance[] = [];
+  for (const day of days) {
+    const daySessions = linked.filter((s) => s.planned?.day === day.day);
+    for (const p of day.items) {
+      const sets = daySessions
+        .flatMap((s) => s.entries)
+        .filter((e) => e.prescriptionId === p.id)
+        .flatMap((e) => e.sets)
+        .filter(isWorkingSet);
+      const loads = sets.flatMap((s) => (s.load ? [toKg(s.load)] : []));
+      const avg = mean(loads);
+      prescriptions.push({
+        prescriptionId: p.id,
+        exerciseId: p.exerciseId,
+        plannedSets: p.sets,
+        loggedSets: sets.length,
+        loadDiffKg:
+          p.load.kind === 'weight' && avg !== null
+            ? Math.round((avg - toKg(p.load.weight)) * 100) / 100
+            : null,
+      });
+    }
+  }
+  return {
+    week,
+    plannedDays: days.length,
+    loggedDays: days.filter((d) => loggedDayNumbers.has(d.day)).length,
+    missedDays: days.filter((d) => !loggedDayNumbers.has(d.day)).map((d) => d.day),
+    prescriptions,
+  };
+}
