@@ -2,6 +2,8 @@
  * The signed-in frame: athlete name tabs and More at the top, five tabs at the bottom (within
  * thumb reach), the current screen in between, in one 640 px column.
  */
+import { Suspense } from 'react';
+import { ScreenErrorBoundary } from './ScreenErrorBoundary';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useAthlete } from './athleteContext';
 import { BoardIcon, MoreIcon, PlanIcon, ProgressIcon, ReviewIcon, TodayIcon } from './icons';
@@ -78,7 +80,17 @@ export function AppShell() {
       </header>
 
       <main className="flex-1 pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
-        <Outlet />
+        <ScreenErrorBoundary resetKey={pathname}>
+          <Suspense
+            fallback={
+              <p role="status" className="text-iron-2">
+                Loading…
+              </p>
+            }
+          >
+            <Outlet />
+          </Suspense>
+        </ScreenErrorBoundary>
       </main>
 
       <nav

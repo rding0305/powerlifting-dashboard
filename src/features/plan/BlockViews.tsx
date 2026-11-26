@@ -154,15 +154,14 @@ function LiftTable({ title, rows, weeks }: { title: string; rows: LiftRow[]; wee
                         >
                           {c.load ?? '–'}
                         </span>
-                        <span className="block text-iron-2">
-                          {c.change && (
-                            <span
-                              className={c.change.startsWith('+') ? 'text-plate-green' : undefined}
-                            >
-                              {c.change}
-                            </span>
-                          )}
-                          {c.change && c.detail ? ' · ' : ''}
+                        {c.change && (
+                          <span
+                            className={`block ${c.change.startsWith('+') ? 'text-plate-green' : 'text-iron-2'}`}
+                          >
+                            {c.change}
+                          </span>
+                        )}
+                        <span className="block whitespace-nowrap text-iron-2">
                           {c.detail}
                           {c.planned && <span className="sr-only"> (planned)</span>}
                         </span>

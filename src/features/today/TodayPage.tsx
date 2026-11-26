@@ -65,13 +65,15 @@ export function TodayPage() {
 
   return (
     <Page title="Today">
-      <DateBar day={day} today={today} go={go} />
-      <WeekStrip
-        days={weekStrip(data.blocks, data.sessions, selected.id, day, today)}
-        day={day}
-        today={today}
-        go={go}
-      />
+      <div className="-mt-4 flex flex-col gap-2">
+        <DateBar day={day} today={today} go={go} />
+        <WeekStrip
+          days={weekStrip(data.blocks, data.sessions, selected.id, day, today)}
+          day={day}
+          today={today}
+          go={go}
+        />
+      </div>
       {isToday && <AppHealth />}
       {ref ? (
         <PlannedDayCard
@@ -125,7 +127,7 @@ const arrow =
 
 function DateBar({ day, today, go }: { day: string; today: string; go: (d: string) => void }) {
   return (
-    <div className="-mx-2 -mt-4 grid grid-cols-[2.75rem_1fr_2.75rem] items-center">
+    <div className="-mx-2 grid grid-cols-[2.75rem_1fr_2.75rem] items-center">
       <button
         type="button"
         className={arrow}

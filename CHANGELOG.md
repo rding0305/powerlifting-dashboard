@@ -7,6 +7,14 @@ All notable changes to this project are recorded here, in
 
 ### Added
 
+- Progress → Lifts, one lift at a time: tested maxes as rings with weekly estimates behind them
+  (squat split by stiff knee sleeves), estimates against the next test, load against rep time for
+  singles, rep time at one load over time, slowdown across back-offs, and weekly sets.
+- Progress → Training: sets per muscle by week (a heat map), what got logged each week (RPE, rep
+  times), and one card per block (best per lift and change, sets a week, days logged).
+- Progress → Weight: the selected person's 7-day average and weekly rate, and each tested single
+  against bodyweight that day.
+
 - Today: arrows (and a Mon–Sun strip showing logged, missed and planned days) move between days.
   The planned session, what was logged on it, and the daily log all follow the chosen day.
 - Plan: a block opens on Days (weeks across, days down, each day's main work and whether it was
@@ -64,6 +72,7 @@ All notable changes to this project are recorded here, in
 
 ### Changed
 
+- Progress, Board, Review and More load on first visit, so the app opens faster.
 - Estimated maxes ignore sets logged below RPE 6 (the coach doesn't trust RPE that far from
   failure). The RPE stays on the set.
 

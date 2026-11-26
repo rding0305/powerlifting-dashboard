@@ -1,21 +1,33 @@
 /**
- * Progress → Lifts for the selected athlete: e1RM per competition lift with tested singles,
- * working sets per week, sets per muscle this week against the four before, RPE and rep-time
- * drift at a repeated load, and block against block.
+ * Progress → Lifts: one lift at a time. Tested maxes anchor the chart with weekly estimates
+ * behind them (squat split by stiff knee sleeves), how well estimates matched the next test,
+ * speed against load and at one load over time, slowdown across back-offs, and weekly sets.
  */
 import { useMemo, useState } from 'react';
 import { useAthlete } from '../../app/athleteContext';
-import { LineChart } from '../../app/charts/LineChart';
+import { BarChart } from '../../app/charts/BarChart';
+import { LineChart, type Series } from '../../app/charts/LineChart';
+import { ScatterChart, type ScatterGroup } from '../../app/charts/ScatterChart';
 import { useAppData } from '../../app/dataContext';
 import { Segmented } from '../../app/Segmented';
-import { addDays, weekStart } from '../../lib/days';
 import { formatDay, todayIn } from '../../lib/dates';
-import { amrapIds, blockBests, liftDrift, liftWeeks, muscleWeek } from '../../lib/progress';
-import { LIFTS, type Exercise, type Lift, type Muscle } from '../../lib/schemas';
+import { addDays, weekStart } from '../../lib/days';
+import {
+  estimateCheck,
+  liftHistory,
+  referenceLoads,
+  slowdowns,
+  speedPoints,
+} from '../../lib/insights';
+import { amrapIds, liftWeeks, weeksBetween } from '../../lib/progress';
+import type { Exercise, Lift } from '../../lib/schemas';
 import { REP_TIME_NOISE_S } from '../../lib/training';
-import { fromKg } from '../../lib/units';
 
-const LIFT_LABEL: Record<Lift, string> = { squat: 'Squat', bench: 'Bench', deadlift: 'Deadlift' };
+const LIFTS = [
+  ['squat', 'Squat'],
+  ['bench', 'Bench'],
+  ['deadlift', 'Deadlift'],
+] as const;
 const LIFT_SLOT: Record<Lift, 1 | 2 | 3> = { squat: 1, bench: 2, deadlift: 3 };
 type Range = '12w' | '6m' | '1y' | 'all';
 const RANGES = [
@@ -25,17 +37,33 @@ const RANGES = [
   ['all', 'All'],
 ] as const;
 const RANGE_DAYS: Record<Exclude<Range, 'all'>, number> = { '12w': 83, '6m': 182, '1y': 364 };
+type Gear = 'all' | 'none' | 'stiff';
+const GEARS = [
+  ['all', 'All'],
+  ['none', 'No stiff sleeves'],
+  ['stiff', 'Stiff sleeves'],
+] as const;
+const GEAR_LABEL = { none: 'No stiff sleeves', stiff: 'Stiff sleeves' } as const;
 
-const muscleLabel = (m: Muscle) => m.replace('-', ' ').replace(/^./, (c) => c.toUpperCase());
-const weekOf = (week: string) =>
-  `Week of ${new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${week}T00:00:00Z`))}`;
+const short = (date: string) =>
+  new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: '2-digit',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T00:00:00Z`));
+const weekOf = (week: string) => `Week of ${short(week)}`;
+const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 const signed = (n: number, digits: number) =>
   `${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n).toFixed(digits)}`;
 
 export function LiftsView() {
   const { selected } = useAthlete();
   const data = useAppData();
-  const [range, setRange] = useState<Range>('12w');
+  const [lift, setLift] = useState<Lift>('squat');
+  const [range, setRange] = useState<Range>('1y');
+  const [gear, setGear] = useState<Gear>('all');
+  const [refLoad, setRefLoad] = useState<number | null>(null);
   const today = todayIn(new Date());
   const unit = selected?.data.unit ?? 'lb';
   const exercises = useMemo(
@@ -46,233 +74,272 @@ export function LiftsView() {
     () => data.sessions.filter((s) => s.data.athleteId === selected?.id).map((s) => s.data),
     [data.sessions, selected?.id],
   );
+  const amrap = useMemo(() => amrapIds(data.blocks), [data.blocks]);
   const first = sessions.reduce<string | null>(
     (a, s) => (a === null || s.date < a ? s.date : a),
     null,
   );
   const from = range === 'all' ? (first ?? today) : addDays(today, -RANGE_DAYS[range]);
-  const amrap = useMemo(() => amrapIds(data.blocks), [data.blocks]);
-  const weeks = useMemo(
+  const history = useMemo(
+    () => liftHistory(sessions, exercises, lift, unit, amrap),
+    [sessions, exercises, lift, unit, amrap],
+  );
+  const speed = useMemo(
+    () => speedPoints(sessions, exercises, lift, unit),
+    [sessions, exercises, lift, unit],
+  );
+  const slow = useMemo(
+    () => slowdowns(sessions, exercises, lift, unit),
+    [sessions, exercises, lift, unit],
+  );
+  const sets = useMemo(
     () => liftWeeks(sessions, exercises, from, today, unit, amrap),
     [sessions, exercises, from, today, unit, amrap],
   );
-  const thisWeek = weekStart(today);
-  const muscles = useMemo(
-    () => muscleWeek(sessions, exercises, thisWeek),
-    [sessions, exercises, thisWeek],
-  );
-  const drift = useMemo(() => liftDrift(sessions, exercises, today), [sessions, exercises, today]);
-  const blocks = useMemo(
-    () =>
-      blockBests(
-        data.blocks.filter((b) => b.data.athleteId === selected?.id),
-        sessions,
-        exercises,
-        unit,
-        amrap,
-      ).slice(0, 6),
-    [data.blocks, selected?.id, sessions, exercises, unit, amrap],
-  );
 
   if (!selected) return <p className="text-iron-2">Add an athlete in More to see progress.</p>;
-  const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
-  const maxMuscle = Math.max(1, ...muscles.map((m) => Math.max(m.thisWeek, m.average ?? 0)));
+
+  const split = lift === 'squat';
+  const groups: ('all' | 'none' | 'stiff')[] = !split
+    ? ['all']
+    : gear === 'all'
+      ? ['none', 'stiff']
+      : [gear];
+  const inGroup = (g: 'all' | 'none' | 'stiff', stiff: boolean) =>
+    g === 'all' || (g === 'stiff') === stiff;
+  const slotOf = (g: 'all' | 'none' | 'stiff') => (g === 'stiff' ? 2 : LIFT_SLOT[lift]);
+  const labelOf = (g: 'all' | 'none' | 'stiff') =>
+    g === 'all' ? (LIFTS.find(([k]) => k === lift)?.[1] ?? lift) : GEAR_LABEL[g];
+
+  // Tested maxes and estimates, by week.
+  const weeks = weeksBetween(from, today);
+  const series: Series[] = groups.map((g) => ({
+    id: g,
+    label: labelOf(g),
+    slot: slotOf(g),
+    // Best of the week: a week can hold sessions in and out of stiff sleeves.
+    values: weeks.map((w) => {
+      const e = history.estimates.filter((x) => x.week === w && inGroup(g, x.stiff));
+      return e.length ? Math.max(...e.map((x) => x.value)) : null;
+    }),
+    markers: weeks.map((w) => {
+      const t = history.tests.filter((x) => weekStart(x.date) === w && inGroup(g, x.stiff));
+      return t.length ? Math.max(...t.map((x) => x.value)) : null;
+    }),
+  }));
+  const best = (stiff?: boolean) =>
+    history.tests
+      .filter((t) => stiff === undefined || t.stiff === stiff)
+      .reduce<(typeof history.tests)[number] | null>(
+        (a, t) => (!a || t.value > a.value ? t : a),
+        null,
+      );
+  const bestLines = split
+    ? ([false, true] as const).flatMap((s) => {
+        const b = best(s);
+        return b ? [{ b, label: s ? 'in stiff sleeves' : 'without stiff sleeves' }] : [];
+      })
+    : (() => {
+        const b = best();
+        return b ? [{ b, label: '' }] : [];
+      })();
+  const checks = estimateCheck(history, split).reverse();
+
+  // Speed.
+  const inRange = speed.filter((p) => p.date >= from);
+  const scatter: ScatterGroup[] = groups.map((g) => ({
+    id: g,
+    label: labelOf(g),
+    slot: slotOf(g),
+    shape: g === 'stiff' ? 'square' : 'circle',
+    points: inRange
+      .filter((p) => inGroup(g, p.stiff))
+      .map((p) => ({ x: p.load, y: p.repTime, label: short(p.date) })),
+  }));
+  const loads = referenceLoads(speed);
+  const load = refLoad !== null && loads.includes(refLoad) ? refLoad : (loads[0] ?? null);
+  const atLoad = load === null ? [] : speed.filter((p) => p.load === load);
+  const atDates = [...new Set(atLoad.map((p) => p.date))].sort();
+  const atSeries: Series[] = groups
+    .map((g) => ({
+      id: g,
+      label: labelOf(g),
+      slot: slotOf(g),
+      values: atDates.map((d) => {
+        const p = atLoad.filter((x) => x.date === d && inGroup(g, x.stiff));
+        return p.length ? Math.min(...p.map((x) => x.repTime)) : null;
+      }),
+    }))
+    .filter((s) => s.values.some((v) => v !== null));
 
   return (
     <div className="flex flex-col gap-10">
-      <Segmented label="Range" options={RANGES} value={range} onChange={setRange} />
+      <div className="flex flex-col gap-3">
+        <Segmented label="Lift" options={LIFTS} value={lift} onChange={setLift} />
+        <Segmented label="Range" options={RANGES} value={range} onChange={setRange} />
+        {split && (
+          <Segmented label="Knee sleeves" options={GEARS} value={gear} onChange={setGear} />
+        )}
+      </div>
 
-      <LineChart
-        title={`Estimated max per week (${unit})`}
-        dates={weeks.weeks}
-        dateLabel={weekOf}
-        format={(v) => num(v)}
-        markerLabel="Tested single"
-        series={LIFTS.map((lift) => ({
-          id: lift,
-          label: LIFT_LABEL[lift],
-          slot: LIFT_SLOT[lift],
-          values: weeks.e1rm[lift],
-          markers: weeks.tested[lift],
-        }))}
-        empty="No sets with an RPE or a tested single in this range."
-      />
-      <p className="-mt-8 text-small text-iron-2">
-        From the competition lifts only: a tested single, or a set with an RPE read on the chart.
-        Sets without an RPE don’t make an estimate.
-      </p>
-
-      <LineChart
-        title="Working sets per week (variations count toward their lift)"
-        dates={weeks.weeks}
-        dateLabel={weekOf}
-        format={(v) => num(v)}
-        series={LIFTS.map((lift) => ({
-          id: lift,
-          label: LIFT_LABEL[lift],
-          slot: LIFT_SLOT[lift],
-          values: weeks.sets[lift],
-        }))}
-      />
-
-      <section aria-labelledby="muscles-h" className="flex flex-col gap-3">
-        <h2 id="muscles-h" className="font-semibold">
-          Sets per muscle this week
-        </h2>
-        <p className="text-small text-iron-2">
-          Main muscles count a full set, helpers half. The tick is the average of the four weeks
-          before.
-        </p>
-        {muscles.length === 0 ? (
-          <p className="text-iron-2">No working sets logged this week yet.</p>
+      <section aria-label="Best tested" className="flex flex-col gap-1">
+        {bestLines.length === 0 ? (
+          <p className="text-iron-2">
+            No tested single yet: a meet attempt, or a single at RPE 9.5 or more.
+          </p>
         ) : (
-          <table className="w-full text-small tabular-nums">
-            <caption className="sr-only">
-              Working sets per muscle this week and the 4-week average
-            </caption>
-            <thead className="sr-only">
-              <tr>
-                <th scope="col">Muscle</th>
-                <th scope="col">Sets this week</th>
-                <th scope="col">4-week average</th>
-              </tr>
-            </thead>
-            <tbody>
-              {muscles.map((m) => (
-                <tr key={m.muscle}>
-                  <th scope="row" className="w-28 py-1 pr-2 text-left font-normal">
-                    {muscleLabel(m.muscle)}
-                  </th>
-                  <td className="py-1">
-                    <div className="relative h-4">
-                      <div
-                        className="h-4 rounded-r bg-series-1"
-                        style={{ width: `${String((m.thisWeek / maxMuscle) * 100)}%` }}
-                      />
-                      {m.average !== null && (
-                        <div
-                          aria-hidden="true"
-                          className="absolute -top-0.5 h-5 w-0.5 bg-iron"
-                          style={{ left: `${String((m.average / maxMuscle) * 100)}%` }}
-                        />
-                      )}
-                    </div>
-                  </td>
-                  <td className="w-24 py-1 pl-2 text-right">
-                    <span className="font-semibold">{num(m.thisWeek)}</span>
-                    <span className="text-iron-2">
-                      {' '}
-                      / {m.average === null ? '–' : num(m.average)}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          bestLines.map(({ b, label }) => (
+            <p key={label}>
+              <span className="scoreboard text-title font-semibold">
+                {num(b.value)} {unit}
+              </span>{' '}
+              <span className="text-iron-2">
+                best tested{label ? ` ${label}` : ''},{' '}
+                {b.kind === 'meet' ? 'at the meet' : 'in the gym'} on {formatDay(b.date)}
+              </span>
+            </p>
+          ))
         )}
       </section>
 
-      <section aria-labelledby="drift-h" className="flex flex-col gap-3">
-        <h2 id="drift-h" className="font-semibold">
-          Same weight, last 8 weeks
+      <div className="flex flex-col gap-2">
+        <LineChart
+          title={`Tested maxes and estimates (${unit})`}
+          dates={weeks}
+          dateLabel={weekOf}
+          format={num}
+          markerLabel="Tested single"
+          series={series}
+          empty="No tested single or set with an RPE in this range."
+        />
+        <p className="text-small text-iron-2">
+          Rings are tested singles. Lines are the week’s best estimate from a set with an RPE of 6
+          or more, read on the RPE chart.
+          {split && ' Squat in stiff sleeves is kept apart: it’s a different number.'}
+        </p>
+      </div>
+
+      <section aria-labelledby="check-h" className="flex flex-col gap-2">
+        <h2 id="check-h" className="font-semibold">
+          Estimates against tests
         </h2>
         <p className="text-small text-iron-2">
-          How hard the most repeated load felt, first week against latest. Rep-time changes under
-          {` ${String(REP_TIME_NOISE_S)}`} s are noise.
+          The last estimate in the 16 weeks before each test, against what you lifted
+          {split ? ', in the same sleeves' : ''}. It shows how well your RPE calls have been
+          reading.
         </p>
-        <ul className="divide-y divide-hairline rounded-lg bg-surface">
-          {LIFTS.map((lift) => {
-            const d = drift[lift];
-            return (
-              <li key={lift} className="px-4 py-3">
-                <p className="font-semibold">{LIFT_LABEL[lift]}</p>
-                {d ? (
-                  <p className="tabular-nums">
-                    {num(Math.round(fromKg(d.loadKg, unit) * 4) / 4)} {unit} × {d.reps},{' '}
-                    {d.points.length} weeks:{' '}
-                    {d.rpeChange === null
-                      ? 'RPE not logged both weeks'
-                      : `RPE ${signed(d.rpeChange, 1)}`}
-                    {', '}
-                    {d.repTimeChange === null
-                      ? 'rep time not logged both weeks'
-                      : Math.abs(d.repTimeChange) < REP_TIME_NOISE_S
-                        ? 'rep time about the same'
-                        : `rep time ${signed(d.repTimeChange, 2)} s`}
-                  </p>
-                ) : (
-                  <p className="text-iron-2">No load repeated in two weeks yet.</p>
-                )}
+        {checks.length === 0 ? (
+          <p className="text-iron-2">No test with an estimate before it yet.</p>
+        ) : (
+          <ul className="divide-y divide-hairline rounded-lg bg-surface">
+            {checks.map((c) => (
+              <li key={c.date} className="flex items-baseline justify-between gap-3 px-4 py-3">
+                <span>
+                  <span className="font-semibold">{formatDay(c.date)}</span>
+                  <span className="block text-small text-iron-2">
+                    Estimate {num(c.estimate)} ({weekOf(c.estimateWeek).toLowerCase()}), tested{' '}
+                    {num(c.tested)}
+                  </span>
+                </span>
+                <span className="scoreboard text-lead">{signed(c.diffPct, 1)}%</span>
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+        )}
       </section>
 
-      <section aria-labelledby="blocks-h" className="flex flex-col gap-3">
-        <h2 id="blocks-h" className="font-semibold">
-          Block against block ({unit})
+      <section aria-labelledby="speed-h" className="flex flex-col gap-3">
+        <h2 id="speed-h" className="sr-only">
+          Speed
         </h2>
-        {blocks.length === 0 ? (
-          <p className="text-iron-2">No sessions logged against a block yet.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-small tabular-nums">
-              <caption className="sr-only">
-                Best estimated max per lift in each block, newest first
-              </caption>
-              <thead>
-                <tr className="text-iron-2">
-                  <th scope="col" className="py-2 pr-2 text-left font-normal">
-                    Block
-                  </th>
-                  {LIFTS.map((l) => (
-                    <th key={l} scope="col" className="px-2 py-2 text-right font-normal">
-                      {LIFT_LABEL[l]}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {blocks.map((b, i) => {
-                  const prev = blocks[i + 1];
-                  return (
-                    <tr key={b.blockId} className="border-t border-hairline">
-                      <th scope="row" className="py-2 pr-2 text-left font-normal">
-                        <span className="block font-semibold">{b.name}</span>
-                        <span className="text-iron-2">{formatDay(b.startDate)}</span>
-                      </th>
-                      {LIFTS.map((l) => {
-                        const v = b.best[l];
-                        const p = prev?.best[l];
-                        return (
-                          <td key={l} className="px-2 py-2 text-right align-top">
-                            {v ? (
-                              <>
-                                <span className="font-semibold">{num(v.value)}</span>
-                                {v.source === 'tested' && (
-                                  <span className="text-iron-2"> tested</span>
-                                )}
-                                {p && (
-                                  <span className="block text-iron-2">
-                                    {signed(Math.round((v.value - p.value) * 10) / 10, 1)}
-                                  </span>
-                                )}
-                              </>
-                            ) : (
-                              <span className="text-iron-2">–</span>
-                            )}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        <ScatterChart
+          title="Singles: load against rep time"
+          groups={scatter}
+          xLabel={`Load (${unit})`}
+          yLabel="Rep time (s)"
+          formatX={(v) => num(v)}
+          formatY={(v) => `${v.toFixed(2)} s`}
+          empty="No timed singles in this range. Rep times go in Log, on each set."
+        />
+        <p className="text-small text-iron-2">
+          Lower is faster. Speed is only compared with your own earlier reps on this lift; it never
+          predicts a max.
+        </p>
+        {loads.length > 0 && load !== null && (
+          <div className="flex flex-col gap-2">
+            <label className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold">Speed at</span>
+              <select
+                className="min-h-11 rounded-md border border-iron-2 bg-surface px-3"
+                value={load}
+                onChange={(e) => {
+                  setRefLoad(Number(e.target.value));
+                }}
+              >
+                {loads.map((l) => (
+                  <option key={l} value={l}>
+                    {num(l)} {unit}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <LineChart
+              title={`Rep time at ${num(load)} ${unit}, every day it was timed (s)`}
+              dates={atDates}
+              format={(v) => v.toFixed(2)}
+              series={atSeries}
+            />
           </div>
         )}
       </section>
+
+      <section aria-labelledby="slow-h" className="flex flex-col gap-2">
+        <h2 id="slow-h" className="font-semibold">
+          Slowdown across back-offs
+        </h2>
+        <p className="text-small text-iron-2">
+          First timed set against the last at the same load and reps. Under {REP_TIME_NOISE_S} s is
+          noise; above it, the sets after the slowdown were practising tired reps.
+        </p>
+        {slow.length === 0 ? (
+          <p className="text-iron-2">No session with two timed back-offs at one load yet.</p>
+        ) : (
+          <ul className="divide-y divide-hairline rounded-lg bg-surface">
+            {slow.slice(0, 8).map((d) => {
+              const slower = d.diff >= REP_TIME_NOISE_S;
+              return (
+                <li
+                  key={`${d.date}${String(d.load)}`}
+                  className="flex items-baseline justify-between gap-3 px-4 py-3"
+                >
+                  <span>
+                    <span className="font-semibold">
+                      {formatDay(d.date)}, {num(d.load)} × {d.reps}
+                    </span>
+                    <span className="block text-small text-iron-2">
+                      {d.first} s to {d.last} s
+                    </span>
+                  </span>
+                  <span className={slower ? 'font-semibold text-plate-red' : 'text-iron-2'}>
+                    {Math.abs(d.diff) < REP_TIME_NOISE_S
+                      ? 'about the same'
+                      : `${signed(d.diff, 2)} s${slower ? ' slower' : ' faster'}`}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <BarChart
+        title="Working sets per week (variations included)"
+        dates={sets.weeks}
+        values={sets.sets[lift]}
+        slot={LIFT_SLOT[lift]}
+        dateLabel={weekOf}
+        unit="sets"
+      />
     </div>
   );
 }

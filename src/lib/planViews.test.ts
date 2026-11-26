@@ -49,25 +49,25 @@ const block: Block = {
       date: '2026-11-02',
       items: [
         rx('a', 'sq', 4, 1, null),
-        rx('b', 'sq', 4, 3, 265, 'back-off'),
+        rx('b', 'sq', 4, 3, 180, 'back-off'),
         rx('c', 'row', 2, 8, 110),
       ],
     },
-    { week: 1, day: 2, date: '2026-11-04', items: [rx('d', 'psq', 4, 3, 240)] },
+    { week: 1, day: 2, date: '2026-11-04', items: [rx('d', 'psq', 4, 3, 160)] },
     {
       week: 2,
       day: 1,
       date: '2026-11-09',
-      items: [rx('e', 'sq', 1, 1, 300, 'top'), rx('f', 'sq', 4, 3, 267.5, 'back-off')],
+      items: [rx('e', 'sq', 1, 1, 190, 'top'), rx('f', 'sq', 4, 3, 182.5, 'back-off')],
     },
-    { week: 2, day: 2, date: '2026-11-11', items: [rx('g', 'psq', 4, 3, 242.5)] },
+    { week: 2, day: 2, date: '2026-11-11', items: [rx('g', 'psq', 4, 3, 162.5)] },
     {
       week: 3,
       day: 1,
       date: '2026-11-16',
-      items: [rx('h', 'sq', 1, 1, 305, 'top'), rx('i', 'sq', 6, 2, 270, 'back-off')],
+      items: [rx('h', 'sq', 1, 1, 195, 'top'), rx('i', 'sq', 6, 2, 185, 'back-off')],
     },
-    { week: 3, day: 2, date: '2026-11-18', items: [rx('j', 'psq', 6, 2, 245)] },
+    { week: 3, day: 2, date: '2026-11-18', items: [rx('j', 'psq', 6, 2, 165)] },
   ],
 };
 
@@ -100,33 +100,33 @@ const sessions = [
       exerciseId: 'sq',
       prescriptionId: 'a',
       sets: [
-        set(295, 1, 'working'),
-        set(320, 1, 'working'),
-        set(345, 1, 'working'),
-        set(370, 1, 'top'),
+        set(200, 1, 'working'),
+        set(210, 1, 'working'),
+        set(220, 1, 'working'),
+        set(230, 1, 'top'),
       ],
     },
     {
       exerciseId: 'sq',
       prescriptionId: 'b',
-      sets: [set(265, 3, 'back-off'), set(265, 3, 'back-off')],
+      sets: [set(180, 3, 'back-off'), set(180, 3, 'back-off')],
     },
   ]),
   session('s2', '2026-11-09', 2, 1, [
-    { exerciseId: 'sq', prescriptionId: 'e', sets: [set(300, 1, 'top')] },
+    { exerciseId: 'sq', prescriptionId: 'e', sets: [set(190, 1, 'top')] },
     {
       exerciseId: 'sq',
       prescriptionId: 'f',
       sets: [
-        set(267.5, 3, 'back-off'),
-        set(267.5, 3, 'back-off'),
-        set(267.5, 3, 'back-off'),
-        set(267.5, 3, 'back-off'),
+        set(182.5, 3, 'back-off'),
+        set(182.5, 3, 'back-off'),
+        set(182.5, 3, 'back-off'),
+        set(182.5, 3, 'back-off'),
       ],
     },
   ]),
   session('s3', '2026-11-11', 2, 2, [
-    { exerciseId: 'psq', prescriptionId: 'g', sets: [set(242.5, 3, 'working')] },
+    { exerciseId: 'psq', prescriptionId: 'g', sets: [set(162.5, 3, 'working')] },
   ]),
 ];
 
@@ -141,12 +141,12 @@ describe('dayGrid', () => {
       status: 'done',
       sessionId: 's1',
       exercise: 'Squat',
-      lines: ['4 singles, work up', '4 × 3 @ 265'],
+      lines: ['4 singles, work up', '4 × 3 @ 180'],
       more: 1,
     });
     expect(g.cells.get('1-2')).toMatchObject({ status: 'missed', exercise: 'Paused Squat' });
     // The first unlogged day from today on is next; the ones after are planned.
-    expect(g.cells.get('3-1')).toMatchObject({ status: 'next', lines: ['1 @ 305', '6 × 2 @ 270'] });
+    expect(g.cells.get('3-1')).toMatchObject({ status: 'next', lines: ['1 @ 195', '6 × 2 @ 185'] });
     expect(g.cells.get('3-2')?.status).toBe('planned');
   });
 });
@@ -157,20 +157,20 @@ describe('liftRows', () => {
     const top = rows.find((r) => r.key === 'sq:top');
     expect(top).toMatchObject({ label: 'Squat', group: 'top' });
     expect(top?.cells).toEqual([
-      { week: 1, load: 370, detail: 'ladder', planned: false, change: null },
-      { week: 2, load: 300, detail: '', planned: false, change: null },
-      { week: 3, load: 305, detail: '', planned: true, change: '+5' },
+      { week: 1, load: 230, detail: 'ladder', planned: false, change: null },
+      { week: 2, load: 190, detail: '', planned: false, change: null },
+      { week: 3, load: 195, detail: '', planned: true, change: '+5' },
     ]);
     const back = rows.find((r) => r.key === 'sq:work');
     expect(back?.label).toBe('Squat back-off');
     expect(back?.cells.map((c) => [c.load, c.detail, c.planned, c.change])).toEqual([
-      [265, '2 × 3', false, null],
-      [267.5, '4 × 3', false, '+2.5'],
-      [270, '6 × 2', true, '+2.5'],
+      [180, '2 × 3', false, null],
+      [182.5, '4 × 3', false, '+2.5'],
+      [185, '6 × 2', true, '+2.5'],
     ]);
     // Accessories stay out; a variation gets its own row.
     expect(rows.map((r) => r.key)).toEqual(['sq:top', 'sq:work', 'psq:work']);
     // Logged but partly: the paused squat in week 1 was missed (no session), so it's the plan.
-    expect(rows[2]?.cells[0]).toMatchObject({ load: 240, planned: true });
+    expect(rows[2]?.cells[0]).toMatchObject({ load: 160, planned: true });
   });
 });

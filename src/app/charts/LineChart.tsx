@@ -4,7 +4,8 @@
  * (pointer or arrow keys), direct end labels, a legend for two or more series, and a table view
  * with every value. Drawn at the container's real width so text never scales.
  */
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useId, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { ticks, useWidth } from './useWidth';
 
 export interface Series {
   id: string;
@@ -22,40 +23,10 @@ const HEIGHT = 220;
 
 const dayNumber = (date: string) => Date.parse(`${date}T00:00:00Z`) / 86_400_000;
 
-/** About four round tick values covering [lo, hi]. */
-function ticks(lo: number, hi: number): number[] {
-  const span = hi - lo || Math.abs(hi) || 1;
-  const raw = span / 4;
-  const mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? raw;
-  const out: number[] = [];
-  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) {
-    out.push(Math.round(v * 1e6) / 1e6);
-  }
-  return out;
-}
-
 const shortDate = (date: string) =>
   new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(
     new Date(`${date}T00:00:00Z`),
   );
-
-function useWidth() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(340);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) setWidth(Math.max(240, Math.round(entry.contentRect.width)));
-    });
-    observer.observe(el);
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
-  return [ref, width] as const;
-}
 
 export function LineChart({
   title,
@@ -383,7 +354,9 @@ export function LineChart({
                 <tbody>
                   {dates
                     .map((d, i) => ({ d, i }))
-                    .filter(({ i }) => series.some((s) => s.values[i] !== null))
+                    .filter(({ i }) =>
+                      series.some((s) => s.values[i] !== null || (s.markers?.[i] ?? null) !== null),
+                    )
                     .reverse()
                     .map(({ d, i }) => (
                       <tr key={d} className="border-t border-hairline">

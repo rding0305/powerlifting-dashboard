@@ -101,18 +101,34 @@ afterEach(() => {
 });
 
 describe('Progress → Lifts', () => {
-  it('charts the week’s best e1RM with the tested single, and sets per muscle', async () => {
+  it('anchors the chart on the tested single, with the week’s estimate behind it', async () => {
     stubApi(base, sessions, days);
     window.history.pushState({}, '', '/progress');
     const { container } = render(<App />);
-    const chart = await screen.findByRole('figure', { name: 'Estimated max per week (lb)' });
+    const chart = await screen.findByRole('figure', { name: 'Tested maxes and estimates (lb)' });
+    expect(screen.getByText(/best tested without stiff sleeves, in the gym/)).toBeVisible();
     const user = userEvent.setup();
     await user.click(within(chart).getByRole('button', { name: 'Show as a table' }));
-    const table = within(chart).getByRole('table');
-    expect(within(table).getByText('405 (tested single 405)')).toBeVisible();
-    const muscles = screen.getByRole('table', { name: /per muscle/ });
-    expect(within(muscles).getByRole('row', { name: /Quads/ })).toHaveTextContent('2');
-    expect(within(muscles).getByRole('row', { name: /Glutes/ })).toHaveTextContent('1');
+    // 315 × 5 @ 8 is 81.1% on the chart: 388.4. The 405 single at RPE 10 is the tested one.
+    expect(
+      within(within(chart).getByRole('table')).getByText(/388\.4 \(tested single 405\)/),
+    ).toBeVisible();
+    await expectNoAxeViolations(container);
+
+    await user.click(screen.getByRole('radio', { name: 'Bench' }));
+    expect(screen.getByText(/No tested single yet/)).toBeVisible();
+  });
+});
+
+describe('Progress → Training', () => {
+  it('maps sets per muscle by week and what got logged', async () => {
+    stubApi(base, sessions, days);
+    window.history.pushState({}, '', '/progress?view=training');
+    const { container } = render(<App />);
+    const heat = await screen.findByRole('table', { name: /per muscle/ });
+    expect(within(heat).getByRole('row', { name: /Quads/ })).toHaveTextContent('2');
+    expect(within(heat).getByRole('row', { name: /Glutes/ })).toHaveTextContent('1');
+    expect(screen.getByRole('table', { name: /RPE and rep time/ })).toBeVisible();
     await expectNoAxeViolations(container);
   });
 });
