@@ -59,6 +59,13 @@ export function LineChart({
     .flatMap((s) => [...s.values, ...(s.markers ?? [])])
     .filter((v): v is number => v !== null);
   const hasData = all.length > 0 && dates.length > 0;
+  // New dates or series (another lift, range or person): drop a readout into the old ones.
+  const signature = `${dates.join(',')}|${series.map((s) => `${s.id}:${s.values.join(',')}`).join(';')}`;
+  const [seen, setSeen] = useState(signature);
+  if (seen !== signature) {
+    setSeen(signature);
+    setActive(null);
+  }
 
   const plotW = width - M.left - M.right;
   const plotH = HEIGHT - M.top - M.bottom;
@@ -181,7 +188,8 @@ export function LineChart({
               if (e.pointerType === 'mouse') setActive(null);
             }}
             onFocus={() => {
-              setActive(dates.length - 1);
+              // A tap focuses the chart after the pointer picked a point: keep that point.
+              setActive((a) => a ?? dates.length - 1);
             }}
             onBlur={() => {
               setActive(null);

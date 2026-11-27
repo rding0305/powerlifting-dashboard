@@ -159,11 +159,14 @@ export interface RepeatSet {
   reps: number;
   /** Different days this load × reps was timed. */
   days: number;
+  /** The latest of those days. */
+  last: string;
 }
 
 /**
- * Load × reps timed on at least two different days, the most days first (then the heaviest):
- * the ones worth following over time. Several sets on one day count once.
+ * Load × reps timed on at least two different days, the most recently timed first (then the most
+ * days, then the heaviest): the ones worth following over time. Several sets on one day count
+ * once.
  */
 export function repeatSets(points: readonly SpeedPoint[]): RepeatSet[] {
   const days = new Map<string, Set<string>>();
@@ -175,9 +178,17 @@ export function repeatSets(points: readonly SpeedPoint[]): RepeatSet[] {
     .filter(([, d]) => d.size >= 2)
     .map(([k, d]) => {
       const [load = '0', reps = '0'] = k.split('x');
-      return { load: Number(load), reps: Number(reps), days: d.size };
+      return {
+        load: Number(load),
+        reps: Number(reps),
+        days: d.size,
+        last: [...d].sort().at(-1) ?? '',
+      };
     })
-    .sort((a, b) => b.days - a.days || b.load - a.load || a.reps - b.reps);
+    .sort(
+      (a, b) =>
+        b.last.localeCompare(a.last) || b.days - a.days || b.load - a.load || a.reps - b.reps,
+    );
 }
 
 export interface SpeedFit {
@@ -463,6 +474,8 @@ export interface BlockCard {
   /** Planned days dated up to today, and how many of them were logged. */
   plannedDays: number;
   loggedDays: number;
+  /** Planned days skipped on purpose (and not logged after all). */
+  skippedDays: number;
 }
 
 /** One card per block with sessions, newest first. */
@@ -519,6 +532,7 @@ export function blockCards(
       ),
       plannedDays: due.length,
       loggedDays: logged.length,
+      skippedDays: due.filter((d) => d.skipped && !logged.includes(d)).length,
     };
   });
 }

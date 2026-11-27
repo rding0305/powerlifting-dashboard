@@ -177,3 +177,15 @@ describe('lastTime', () => {
     expect(lastTime([s('2026-11-25', 270)], 'a', 'sq', '2026-11-25')).toBeNull();
   });
 });
+
+describe('next planned day', () => {
+  it('never names a skipped day as next', () => {
+    const b = block('active', ['2026-11-30', '2026-12-02', '2026-12-04']);
+    const days = b.days.map((d) =>
+      d.day === 1 ? { ...d, skipped: { reason: 'travel' as const } } : d,
+    );
+    expect(nextPlanned([{ id: 'n', data: { ...b, days } }], 'a', '2026-11-28')?.day.date).toBe(
+      '2026-12-02',
+    );
+  });
+});

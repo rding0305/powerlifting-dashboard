@@ -100,7 +100,9 @@ export function LogPage() {
   const data = useAppData();
   const sessionId = params.get('session');
   const editing = sessionId ? data.sessions.find((s) => s.id === sessionId) : undefined;
-  const athleteId = editing?.data.athleteId ?? selected?.id;
+  // A planned day belongs to its block's athlete, whichever name tab is showing.
+  const plannedFor = data.blocks.find((b) => b.id === params.get('block'))?.data.athleteId;
+  const athleteId = editing?.data.athleteId ?? plannedFor ?? selected?.id;
   const athlete = data.athletes.find((a) => a.id === athleteId);
   const dateParam = params.get('date');
   const date =

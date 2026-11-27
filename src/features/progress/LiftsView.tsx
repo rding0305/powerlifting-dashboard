@@ -174,7 +174,12 @@ export function LiftsView() {
         }
       : {};
   const asPoints = (list: typeof singles) =>
-    list.map((p) => ({ x: p.load, y: p.repTime, label: short(p.date) }));
+    list.map((p) => ({
+      x: p.load,
+      y: p.repTime,
+      label: short(p.date),
+      ...(p.max ? { hollow: true, note: 'Near max: left out of the comparison' } : {}),
+    }));
   const scatter: ScatterGroup[] = [
     {
       id: 'recent',
@@ -331,9 +336,10 @@ export function LiftsView() {
         />
         <p className="text-small text-iron-2">
           Compared at a weight you lifted in both periods: the middle rep time there in each. Lines
-          run through each period’s singles. Near-max grinds (RPE 9.5 or more, or meet attempts) are
-          shown but left out of both, since rep time shoots up close to a max. Lower is faster.
-          Speed is only compared with your own earlier reps on this lift; it never predicts a max.
+          run through each period’s singles. Hollow marks are near-max grinds (RPE 9.5 or more, or
+          meet attempts): shown, but left out of both, since rep time shoots up close to a max.
+          Lower is faster. Speed is only compared with your own earlier reps on this lift; it never
+          predicts a max.
         </p>
         {chosen ? (
           <div className="flex flex-col gap-2">
@@ -356,7 +362,7 @@ export function LiftsView() {
             <LineChart
               title={`Rep time at ${num(chosen.load)} ${unit} × ${String(chosen.reps)}, every day it was timed (s)`}
               dates={atDates}
-              format={(v) => v.toFixed(2)}
+              format={(v) => String(Number(v.toFixed(3)))}
               series={atSeries}
             />
             <p className="text-small text-iron-2">

@@ -12,6 +12,10 @@ export interface ScatterPoint {
   y: number;
   /** Shown in the readout and table ("Nov 18, 2026"). */
   label: string;
+  /** Drawn as a ring, not a filled mark (e.g. a point left out of the trend). */
+  hollow?: boolean;
+  /** An extra line in the readout and table ("Near max: left out"). */
+  note?: string;
 }
 export interface ScatterGroup {
   id: string;
@@ -62,6 +66,13 @@ export function ScatterChart({
     .flatMap((g) => g.points.map((p) => ({ g, p })))
     .sort((a, b) => a.p.x - b.p.x || a.p.y - b.p.y);
   const all = flat.map((f) => f.p);
+  // New points (another lift or range): drop a readout that pointed into the old ones.
+  const signature = flat.map((f) => `${f.g.id}:${String(f.p.x)}:${String(f.p.y)}`).join('|');
+  const [seen, setSeen] = useState(signature);
+  if (seen !== signature) {
+    setSeen(signature);
+    setActive(null);
+  }
   const shown = groups.filter((g) => g.points.length > 0);
   const plotW = width - M.left - M.right;
   const plotH = HEIGHT - M.top - M.bottom;
@@ -85,7 +96,7 @@ export function ScatterChart({
   const describe = (i: number) => {
     const f = flat[i];
     if (!f) return '';
-    return `${f.p.label}${groups.length > 1 ? `, ${f.g.label}` : ''}: ${xText(f.p.x)}, ${formatY(f.p.y)}`;
+    return `${f.p.label}${groups.length > 1 ? `, ${f.g.label}` : ''}: ${xText(f.p.x)}, ${formatY(f.p.y)}${f.p.note ? `. ${f.p.note}` : ''}`;
   };
 
   const onPointer = (e: PointerEvent<SVGSVGElement>) => {
@@ -218,8 +229,11 @@ export function ScatterChart({
                 />
               ) : null,
             )}
-            {flat.map(({ g, p }, i) =>
-              g.shape === 'square' ? (
+            {flat.map(({ g, p }, i) => {
+              const fill = p.hollow ? 'var(--surface)' : colorOf(g.slot);
+              const stroke = p.hollow ? colorOf(g.slot) : 'var(--surface)';
+              const width = p.hollow ? '2' : '1.5';
+              return g.shape === 'square' ? (
                 <rect
                   key={`${g.id}${String(i)}`}
                   x={x(p.x) - 4}
@@ -227,9 +241,9 @@ export function ScatterChart({
                   width="8"
                   height="8"
                   rx="1"
-                  fill={colorOf(g.slot)}
-                  stroke="var(--surface)"
-                  strokeWidth="1.5"
+                  fill={fill}
+                  stroke={stroke}
+                  strokeWidth={width}
                 />
               ) : (
                 <circle
@@ -237,12 +251,12 @@ export function ScatterChart({
                   cx={x(p.x)}
                   cy={y(p.y)}
                   r="4.5"
-                  fill={colorOf(g.slot)}
-                  stroke="var(--surface)"
-                  strokeWidth="1.5"
+                  fill={fill}
+                  stroke={stroke}
+                  strokeWidth={width}
                 />
-              ),
-            )}
+              );
+            })}
             {current && (
               <circle
                 cx={x(current.p.x)}
@@ -266,6 +280,7 @@ export function ScatterChart({
               {xText(current.p.x)} · {formatY(current.p.y)}
             </p>
             {groups.length > 1 && <p className="text-iron-2">{current.g.label}</p>}
+            {current.p.note && <p className="text-iron-2">{current.p.note}</p>}
           </div>
         )}
       </div>
@@ -314,7 +329,10 @@ export function ScatterChart({
                           {p.label}
                         </th>
                         <td className="px-3 py-1.5 text-right">{formatX(p.x)}</td>
-                        <td className="px-3 py-1.5 text-right">{formatY(p.y)}</td>
+                        <td className="px-3 py-1.5 text-right">
+                          {formatY(p.y)}
+                          {p.note && <span className="block text-iron-2">{p.note}</span>}
+                        </td>
                         {groups.length > 1 && <td className="px-3 py-1.5">{g.label}</td>}
                       </tr>
                     )),

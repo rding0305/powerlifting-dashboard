@@ -28,6 +28,17 @@ All notable changes to this project are recorded here, in
 - Charts on a phone: a tap shows the point's values and keeps them up until the next tap (it
   needed a long press before). Bars and the scatter chart now have the same readout as the line
   charts, and arrow keys read them too.
+- Line charts: the first tap read the last date instead of the tapped one (focus overwrote it).
+  A readout is also dropped when the chart's data changes, so it never points at another lift's
+  point.
+- A plan or log link for another athlete's block now switches the name tabs to that athlete, and a
+  planned day is always logged for the block's own athlete (it could land on whoever's tab was
+  showing).
+- Habits and the Board no longer mark a planned session missed while it can still be done (its
+  day and the day after).
+- Today's "Next:" skips days marked skipped; Training's block cards count skipped days apart.
+- "Speed at" opens on the most recently timed repeat; near-max grinds show as hollow marks on the
+  singles chart; rep-time ticks keep their third decimal (1.775, not 1.77).
 
 ## 2026-11-26
 

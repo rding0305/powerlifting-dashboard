@@ -228,6 +228,7 @@ export function TrainingView() {
               {c.plannedDays > 0
                 ? `, ${String(c.loggedDays)} of ${String(c.plannedDays)} planned days logged`
                 : ''}
+              {c.skippedDays > 0 ? `, ${String(c.skippedDays)} skipped` : ''}
             </p>
           </article>
         ))}

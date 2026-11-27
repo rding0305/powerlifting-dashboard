@@ -71,6 +71,35 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('Plan for another athlete', () => {
+  it('shows the block’s own athlete, and logs its day for them, whichever tab was showing', async () => {
+    const koby = {
+      ...base,
+      athletes: [
+        ...base.athletes,
+        { id: 'a2', data: { name: 'Koby', unit: 'lb', timedRep: 'last', archived: false } },
+      ],
+      blocks: [{ id: 'k1', data: { ...block('Mesocycle 1', today, 'active'), athleteId: 'a2' } }],
+    };
+    stubApi(koby);
+    window.localStorage.setItem('athlete', 'a1');
+    window.history.pushState({}, '', '/plan/k1');
+    const { unmount } = render(<App />);
+    const tabs = await screen.findByRole('group', { name: 'Athlete' });
+    expect(await within(tabs).findByRole('button', { name: 'Koby' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    unmount();
+
+    // A log link for Koby's day, opened while Raymond's tab is showing, is Koby's session.
+    window.localStorage.setItem('athlete', 'a1');
+    window.history.pushState({}, '', `/log?date=${today}&block=k1&week=1&day=1`);
+    render(<App />);
+    expect(await screen.findByText(/^Koby ·/)).toBeVisible();
+  });
+});
+
 describe('Plan', () => {
   it('lists blocks newest first and starts the next block from the latest as a draft', async () => {
     const calls = stubApi(base);

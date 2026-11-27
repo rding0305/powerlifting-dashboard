@@ -30,11 +30,14 @@ export function DaysGrid({
   dayNumbers,
   cells,
   blockId,
+  onOpen,
 }: {
   weeks: number[];
   dayNumbers: number[];
   cells: Map<string, DayCell>;
   blockId: string;
+  /** Called when a day is opened, before the link is followed. */
+  onOpen?: () => void;
 }) {
   return (
     <section aria-label="Days" className="flex flex-col gap-3">
@@ -71,6 +74,7 @@ export function DaysGrid({
                     <td key={w} className="h-full align-top">
                       <Link
                         to={to}
+                        onClick={onOpen}
                         aria-label={`Week ${String(w)} day ${String(n)}${c.date ? `, ${formatDay(c.date)}` : ''}, ${STATUS_TEXT[c.status]}${c.exercise ? `: ${c.exercise} ${c.lines.join(', ')}` : ''}`}
                         className={`flex h-full min-h-24 flex-col gap-1 rounded-md bg-surface p-2 ${c.status === 'next' ? 'outline-2 -outline-offset-2 outline-iron' : ''}`}
                       >

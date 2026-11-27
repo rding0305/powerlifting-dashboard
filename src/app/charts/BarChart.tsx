@@ -41,6 +41,13 @@ export function BarChart({
   const labelIdx =
     dates.length <= 1 ? [0] : [0, Math.floor((dates.length - 1) / 2), dates.length - 1];
   const has = values.some((v) => v > 0);
+  // New weeks or values: drop a readout that pointed into the old ones.
+  const signature = `${dates.join(',')}|${values.join(',')}`;
+  const [seen, setSeen] = useState(signature);
+  if (seen !== signature) {
+    setSeen(signature);
+    setActive(null);
+  }
   const text = (i: number) => `${dateLabel(dates[i] ?? '')}: ${String(values[i] ?? 0)} ${unit}`;
   const onPointer = (e: PointerEvent<SVGSVGElement>) => {
     const px = e.clientX - e.currentTarget.getBoundingClientRect().left;

@@ -3,10 +3,11 @@
  * copy a week with progression, and one Save for all of it. Edits are held here until Save, so
  * a block is written once rather than on every change.
  */
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ApiError } from '../../app/api';
+import { useAthlete } from '../../app/athleteContext';
 import { useAppData, useData, type Rec } from '../../app/dataContext';
 import { NumberInput } from '../../app/NumberInput';
 import { Segmented } from '../../app/Segmented';
@@ -59,6 +60,14 @@ export function BlockPage() {
   const [params, setParams] = useSearchParams();
   const view: View = VIEWS.find(([v]) => v === params.get('view'))?.[0] ?? 'days';
   const found = data.blocks.find((b) => b.id === blockId);
+  const { athletes, select } = useAthlete();
+  const owner = found?.data.athleteId;
+  // Opening a block shows its athlete in the name tabs (an archived one has no tab to show).
+  // Keyed on the owner only, so a data reload never undoes a tab the user tapped since.
+  const ownerShown = owner !== undefined && athletes.some((a) => a.id === owner);
+  useEffect(() => {
+    if (owner && ownerShown) select(owner);
+  }, [owner, ownerShown, select]);
   if (!found) {
     return (
       <Page title="Block">
@@ -101,6 +110,7 @@ function BlockReader({
   switcher: ReactNode;
 }) {
   const data = useAppData();
+  const { athletes, select } = useAthlete();
   const exercises = useMemo(
     () => new Map(data.exercises.map((e) => [e.id, e.data])),
     [data.exercises],
@@ -138,6 +148,10 @@ function BlockReader({
           dayNumbers={grid.dayNumbers}
           cells={grid.cells}
           blockId={block.id}
+          onOpen={() => {
+            // A day opens on Today for this block's athlete, whichever name tab is showing.
+            if (athletes.some((a) => a.id === block.data.athleteId)) select(block.data.athleteId);
+          }}
         />
       ) : (
         <LiftsGrid rows={rows} weeks={grid.weeks} />

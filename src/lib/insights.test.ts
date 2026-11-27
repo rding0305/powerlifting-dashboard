@@ -133,11 +133,12 @@ describe('speed', () => {
     const t = timedSets(sessions, exercises, 'squat', 'lb');
     expect(t.filter((p) => p.reps === 3)).toHaveLength(3);
     // 255 × 3 was timed three times, but all on Nov 18: not a repeat.
-    expect(repeatSets(t)).toEqual([{ load: 290, reps: 1, days: 2 }]);
+    expect(repeatSets(t)).toEqual([{ load: 290, reps: 1, days: 2, last: '2026-11-25' }]);
     const later = session('2026-12-02', [s(255, 3, { repTime: 1.08, tag: 'back-off' })]);
+    // The most recently timed first, so "Speed at" opens on current training.
     expect(repeatSets(timedSets([...sessions, later], exercises, 'squat', 'lb'))).toEqual([
-      { load: 290, reps: 1, days: 2 },
-      { load: 255, reps: 3, days: 2 },
+      { load: 255, reps: 3, days: 2, last: '2026-12-02' },
+      { load: 290, reps: 1, days: 2, last: '2026-11-25' },
     ]);
   });
 
@@ -287,6 +288,38 @@ describe('review fixes', () => {
     const [card] = blockCards(blocks, linked, exercises, 'lb', new Set(), '2026-11-20');
     // 4 squat sets in the first (and so far only) week, not spread over 4 planned weeks.
     expect(card?.mainSetsPerWeek).toBe(4);
+  });
+
+  it('counts skipped days apart from logged ones', () => {
+    const blocks = [
+      {
+        id: 'b1',
+        data: {
+          athleteId: 'a',
+          name: 'Meso',
+          type: 'strength' as const,
+          startDate: '2026-11-16',
+          weeks: 1,
+          daysPerWeek: 2,
+          status: 'active' as const,
+          days: [
+            { week: 1, day: 1, date: '2026-11-18', items: [] },
+            {
+              week: 1,
+              day: 2,
+              date: '2026-11-19',
+              items: [],
+              skipped: { reason: 'sick' as const },
+            },
+          ],
+        },
+      },
+    ];
+    const linked = sessions.map((x) =>
+      x.date === '2026-11-18' ? { ...x, planned: { blockId: 'b1', week: 1, day: 1 } } : x,
+    );
+    const [card] = blockCards(blocks, linked, exercises, 'lb', new Set(), '2026-11-20');
+    expect(card).toMatchObject({ plannedDays: 2, loggedDays: 1, skippedDays: 1 });
   });
 });
 

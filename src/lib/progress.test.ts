@@ -288,6 +288,26 @@ describe('board', () => {
     const healthy = standings(s, ['a', 'b'], 'healthy', '2026-11-18', '2026-11-18');
     expect(healthy.map((r) => r.rank)).toEqual([1, 1]);
   });
+  it('leaves a planned session unjudged until the day after it has passed', () => {
+    const t = scorer({
+      days: [],
+      sessions: [],
+      targets: [{ id: 't', data: target }],
+      blocks: [{ id: 'p', data: plan }],
+      today: '2026-11-17',
+    });
+    // Planned on the 16th, not done: it can still be done on the 17th, so not missed yet.
+    expect(t.day('a', '2026-11-16').statuses.plannedSession).toBe('blank');
+    const later = scorer({
+      days: [],
+      sessions: [],
+      targets: [{ id: 't', data: target }],
+      blocks: [{ id: 'p', data: plan }],
+      today: '2026-11-18',
+    });
+    expect(later.day('a', '2026-11-16').statuses.plannedSession).toBe('missed');
+  });
+
   it('doesn’t score a skipped planned day either way, unless it was done after all', () => {
     const skippedPlan: Block = {
       ...plan,

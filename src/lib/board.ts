@@ -26,6 +26,8 @@ export interface ScoreInput {
   sessions: readonly Rec<Session>[];
   targets: readonly Rec<Target>[];
   blocks: readonly Rec<Block>[];
+  /** When given, a planned session still in its window (its day or the day after) isn't judged. */
+  today?: string;
 }
 
 export interface Scorer {
@@ -97,7 +99,9 @@ export function scorer(input: ScoreInput): Scorer {
         }
       }
       // A day skipped on purpose isn't scored either way, unless it was done after all.
-      const plannedToday = planned !== undefined && (!planned.skipped || doneSession !== null);
+      const open = input.today !== undefined && addDays(date, 1) >= input.today;
+      const plannedToday =
+        planned !== undefined && (doneSession !== null || (!planned.skipped && !open));
       return {
         statuses: habitStatuses(log, target, { plannedToday, plannedDone: doneSession !== null }),
         logging: loggingPoints(log, sessionsOn.get(key(athleteId, date)) ?? []),

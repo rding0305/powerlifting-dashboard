@@ -50,7 +50,7 @@ export function HabitsView() {
   const [pick, setPick] = useState<Pick>('all');
   const [month, setMonth] = useState(today.slice(0, 7));
   const [week, setWeek] = useState(weekStart(today));
-  const s = useMemo(() => scorer(data), [data]);
+  const s = useMemo(() => scorer({ ...data, today }), [data, today]);
   const score = (athleteId: string, date: string) => (date > today ? null : s.day(athleteId, date));
 
   if (!selected) return <p className="text-iron-2">Add an athlete in More to see habits.</p>;

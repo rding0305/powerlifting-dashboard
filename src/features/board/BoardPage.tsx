@@ -46,7 +46,7 @@ export function BoardPage() {
   const { athletes } = useAthlete();
   const data = useAppData();
   const today = todayIn(new Date());
-  const s = useMemo(() => scorer(data), [data]);
+  const s = useMemo(() => scorer({ ...data, today }), [data, today]);
   const from = periodStart(period, today) ?? s.firstDate ?? today;
   const rows = useMemo(
     () =>

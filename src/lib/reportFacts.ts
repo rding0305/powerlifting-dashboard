@@ -443,6 +443,7 @@ function habitFacts(input: FactsInput, from: string, to: string) {
     sessions: input.sessions,
     targets,
     blocks: input.blocks,
+    today: input.today,
   });
   const dates = datesBetween(from, to).filter((d) => d <= input.today);
   const counts = Object.fromEntries(

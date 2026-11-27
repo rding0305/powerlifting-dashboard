@@ -55,7 +55,7 @@ export function plannedOn(
   return null;
 }
 
-/** The first planned day after `date`, or null. */
+/** The first planned day after `date` that isn't skipped, or null. */
 export function nextPlanned(
   blocks: readonly Rec<Block>[],
   athleteId: string,
@@ -64,7 +64,12 @@ export function nextPlanned(
   let best: PlannedRef | null = null;
   for (const b of openBlocks(blocks, athleteId)) {
     for (const day of b.data.days) {
-      if (day.date && day.date > date && (!best?.day.date || day.date < best.day.date)) {
+      if (
+        day.date &&
+        !day.skipped &&
+        day.date > date &&
+        (!best?.day.date || day.date < best.day.date)
+      ) {
         best = { blockId: b.id, block: b.data, day };
       }
     }
