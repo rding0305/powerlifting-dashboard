@@ -3,7 +3,7 @@
  * drift, and compliance with the plan. Pure functions over stored records; weights in kg.
  */
 import { weekStart } from './days.js';
-import type { Block, Exercise, Lift, LoggedSet, Muscle, Session } from './schemas.js';
+import type { Block, Exercise, Lift, LoggedSet, Muscle, Session, SkipReason } from './schemas.js';
 import { toKg } from './units.js';
 
 /** Rep-time differences below this are frame-stepping noise (one frame at 30 fps ≈ 0.033 s). */
@@ -219,16 +219,26 @@ export interface WeekCompliance {
   week: number;
   plannedDays: number;
   loggedDays: number;
-  /** Planned days (by day number) with no session linked to them. */
+  /** Planned days (by day number) with no session linked to them and not skipped. */
   missedDays: number[];
+  /** Planned days marked skipped (by day number, with the reason) and not logged after all. */
+  skippedDays: { day: number; reason: SkipReason; note: string | null }[];
   prescriptions: PrescriptionCompliance[];
 }
 
 export interface DaysCompliance {
   plannedDays: number;
   loggedDays: number;
-  /** Planned days with no session linked to them. */
+  /** Planned days with no session linked to them and not skipped. */
   missedDays: { week: number; day: number; date: string | null }[];
+  /** Planned days marked skipped, with no session linked to them after all. */
+  skippedDays: {
+    week: number;
+    day: number;
+    date: string | null;
+    reason: SkipReason;
+    note: string | null;
+  }[];
   prescriptions: (PrescriptionCompliance & { week: number; day: number })[];
 }
 
@@ -247,10 +257,22 @@ export function daysCompliance(
     );
   const prescriptions: DaysCompliance['prescriptions'] = [];
   const missed: DaysCompliance['missedDays'] = [];
+  const skipped: DaysCompliance['skippedDays'] = [];
+  let loggedDays = 0;
   for (const day of days) {
     const daySessions = linkedTo(day);
-    if (daySessions.length === 0)
-      missed.push({ week: day.week, day: day.day, date: day.date ?? null });
+    if (daySessions.length > 0) loggedDays += 1;
+    else if (day.skipped)
+      skipped.push({
+        week: day.week,
+        day: day.day,
+        date: day.date ?? null,
+        reason: day.skipped.reason,
+        note: day.skipped.note ?? null,
+      });
+    else missed.push({ week: day.week, day: day.day, date: day.date ?? null });
+    // A day skipped on purpose (and not done after all) has no sets that were done short.
+    if (daySessions.length === 0 && day.skipped) continue;
     for (const p of day.items) {
       const sets = daySessions
         .flatMap((s) => s.entries)
@@ -275,8 +297,9 @@ export function daysCompliance(
   }
   return {
     plannedDays: days.length,
-    loggedDays: days.length - missed.length,
+    loggedDays,
     missedDays: missed,
+    skippedDays: skipped,
     prescriptions,
   };
 }
@@ -293,5 +316,10 @@ export function weekCompliance(
     block.days.filter((d) => d.week === week),
     sessions,
   );
-  return { ...c, week, missedDays: c.missedDays.map((d) => d.day) };
+  return {
+    ...c,
+    week,
+    missedDays: c.missedDays.map((d) => d.day),
+    skippedDays: c.skippedDays.map((d) => ({ day: d.day, reason: d.reason, note: d.note })),
+  };
 }

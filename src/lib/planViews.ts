@@ -8,7 +8,7 @@ import type { Block, Exercise, LoggedSet, PlannedDay, Prescription, Session } fr
 import type { Rec } from './today.js';
 import { fromKg, toKg } from './units.js';
 
-export type CellStatus = 'done' | 'missed' | 'next' | 'planned';
+export type CellStatus = 'done' | 'skipped' | 'missed' | 'next' | 'planned';
 
 export interface DayCell {
   week: number;
@@ -70,6 +70,7 @@ export function dayGrid(
     const shown = d.items.filter((p) => p.exerciseId === mainId);
     let status: CellStatus;
     if (logged) status = 'done';
+    else if (d.skipped) status = 'skipped';
     else if (d.date && d.date < today) status = 'missed';
     else if (!nextTaken && (!d.date || d.date >= today)) {
       status = 'next';

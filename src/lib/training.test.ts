@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Block, Exercise, LoggedSet, Session } from './schemas.js';
 import {
+  daysCompliance,
   drift,
   intensityGuidePercent,
   sessionClimbs,
@@ -238,6 +239,31 @@ describe('weekCompliance', () => {
     expect(c).toMatchObject({ plannedDays: 2, loggedDays: 1, missedDays: [2] });
     expect(c.prescriptions[0]).toMatchObject({ plannedSets: 3, loggedSets: 2 });
     expect(c.prescriptions[0]?.loadDiffKg).toBeCloseTo(5 * KG_PER_LB, 2);
+  });
+
+  it('counts a skipped day as skipped, not missed, unless it was logged after all', () => {
+    const skippedBlock: Block = {
+      ...block,
+      days: block.days.map((d) =>
+        d.week === 1 ? { ...d, skipped: { reason: 'pain', note: 'Sore back' } } : d,
+      ),
+    };
+    const c = weekCompliance('b1', skippedBlock, 1, [
+      session('2026-11-23', [], { planned: { blockId: 'b1', week: 1, day: 1 } }),
+    ]);
+    expect(c).toMatchObject({
+      plannedDays: 2,
+      loggedDays: 1,
+      missedDays: [],
+      skippedDays: [{ day: 2, reason: 'pain', note: 'Sore back' }],
+    });
+    // Day 1 was done anyway, so its prescription still counts; nothing from day 2 does.
+    expect(c.prescriptions.map((p) => p.prescriptionId)).toEqual(['rx1']);
+    expect(daysCompliance('b1', skippedBlock.days, []).prescriptions).toEqual([]);
+    expect(daysCompliance('b1', skippedBlock.days, []).skippedDays).toEqual([
+      { week: 1, day: 1, date: null, reason: 'pain', note: 'Sore back' },
+      { week: 1, day: 2, date: null, reason: 'pain', note: 'Sore back' },
+    ]);
   });
 
   it('ignores sessions linked to another block', () => {

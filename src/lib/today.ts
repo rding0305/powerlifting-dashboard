@@ -3,7 +3,15 @@
  * last time on each exercise.
  */
 import type { Unit } from './commonSchemas.js';
-import type { Block, LoggedSet, PlannedDay, Prescription, Reps, Session } from './schemas.js';
+import type {
+  Block,
+  LoggedSet,
+  PlannedDay,
+  Prescription,
+  Reps,
+  Session,
+  SkipReason,
+} from './schemas.js';
 import { formatWeight } from './units.js';
 
 export interface Rec<T> {
@@ -76,11 +84,21 @@ export function loggedFor(sessions: readonly Rec<Session>[], ref: PlannedRef): R
   );
 }
 
-export type DayStatus = 'done' | 'missed' | 'planned' | 'rest';
+export type DayStatus = 'done' | 'missed' | 'skipped' | 'planned' | 'rest';
+
+/** How each skip reason reads on screen. */
+export const SKIP_LABEL: Record<SkipReason, string> = {
+  sick: 'Sick',
+  pain: 'Pain or injury',
+  travel: 'Travel',
+  schedule: 'Schedule',
+  other: 'Other',
+};
 
 /**
- * The Monday-to-Sunday week around `day`: each date logged (any session), missed (a planned day
- * before `today` with nothing logged), planned (today or later) or a rest day.
+ * The Monday-to-Sunday week around `day`: each date logged (any session), skipped (a planned day
+ * marked skipped, with nothing logged), missed (a planned day before `today` with nothing
+ * logged), planned (today or later) or a rest day.
  */
 export function weekStrip(
   blocks: readonly Rec<Block>[],
@@ -106,9 +124,11 @@ export function weekStrip(
       ? 'done'
       : !planned
         ? 'rest'
-        : date < today
-          ? 'missed'
-          : 'planned';
+        : ref.day.skipped
+          ? 'skipped'
+          : date < today
+            ? 'missed'
+            : 'planned';
     return { date, status };
   });
 }

@@ -55,13 +55,21 @@ export function scorer(input: ScoreInput): Scorer {
   for (const t of input.targets) {
     targets.set(t.data.athleteId, [...(targets.get(t.data.athleteId) ?? []), t.data]);
   }
-  const plannedDays = new Map<string, { blockId: string; week: number; day: number }>();
+  const plannedDays = new Map<
+    string,
+    { blockId: string; week: number; day: number; skipped: boolean }
+  >();
   // Active blocks win a date shared with a finished or draft one.
   const order = { active: 0, draft: 1, done: 2 } as const;
   for (const b of [...input.blocks].sort((x, y) => order[y.data.status] - order[x.data.status])) {
     for (const d of b.data.days) {
       if (d.date) {
-        plannedDays.set(key(b.data.athleteId, d.date), { blockId: b.id, week: d.week, day: d.day });
+        plannedDays.set(key(b.data.athleteId, d.date), {
+          blockId: b.id,
+          week: d.week,
+          day: d.day,
+          skipped: d.skipped !== undefined,
+        });
       }
     }
   }
@@ -88,7 +96,8 @@ export function scorer(input: ScoreInput): Scorer {
           }
         }
       }
-      const plannedToday = planned !== undefined;
+      // A day skipped on purpose isn't scored either way, unless it was done after all.
+      const plannedToday = planned !== undefined && (!planned.skipped || doneSession !== null);
       return {
         statuses: habitStatuses(log, target, { plannedToday, plannedDone: doneSession !== null }),
         logging: loggingPoints(log, sessionsOn.get(key(athleteId, date)) ?? []),

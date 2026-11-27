@@ -39,7 +39,9 @@ then uploaded, number-checked and reviewed on a Review tab.
 - **Blocks:** per athlete; name, type (hypertrophy, strength, peaking, deload, pivot, max test),
   start date, weeks, days per week, goal, optional meet. **Planned days** (week, day, date) hold
   ordered **prescriptions**: exercise, sets × reps (number, range or AMRAP), load (lb/kg, % of
-  e1RM, or blank), target RPE or range, note.
+  e1RM, or blank), target RPE or range, note. A planned day can be marked **skipped** with a
+  reason (sick, pain or injury, travel, schedule, other) and an optional note; a session logged
+  for it later still counts as done (coach, 2026-11-27).
 - **Logged sessions:** date, planned day or unplanned, type (normal, max test, meet), bodyweight,
   notes, pain flag with where and what, optional cardio minutes, optional gear (knee sleeves:
   stiff, regular or none; belt), prefilled from the last session (coach, 2026-11-26). **Sets:** load and unit, reps,
@@ -64,7 +66,9 @@ then uploaded, number-checked and reviewed on a Review tab.
   quiet. WCAG 2.2 AA in both themes; System / Light / Dark per device; tap targets ≥ 44 px.
 - Tabs: Today · Plan · Progress · Review · More, with an athlete switcher at the top (changed by
   part 6: name tabs, Board tab, More in the header).
-- **Today:** the planned day; each exercise shows last week's numbers beside it.
+- **Today:** the planned day; each exercise shows last week's numbers beside it. A day not
+  logged can be skipped with a reason, and the skip undone; skipped days show as skipped, not
+  missed, on Today and in Plan.
 - **Log:** prefilled sets, load steppers, reps, RPE chips, rep time, set done; screen stays awake;
   the draft is kept on the phone until Save succeeds.
 - **Plan:** blocks as week × day grids; copy week with progression; start next block from this
@@ -129,14 +133,16 @@ then uploaded, number-checked and reviewed on a Review tab.
 - **Progress** subtabs Lifts · Weight · Habits. Weight: all three people on one chart, toggle
   people, range 4 weeks / 12 weeks / 6 months / 1 year / all, daily points or 7-day average, lb or
   kg, absolute or % change since the start of the range. Habits: a month calendar per person and
-  a week table of all three; ✓ hit, ✗ missed, blank not logged.
+  a week table of all three; ✓ hit, ✗ missed, blank not logged (a skipped planned session is
+  blank).
 - **Board** (leaderboard) with subtabs Logging and Healthy habits, periods Week · Month · Year ·
   All time; weeks Monday–Sunday, `America/New_York`.
   - Logging points per day: +1 bodyweight, +1 calories and all three macros, +1 steps, +1 incline
     walk entry, +1 sleep, +2 session logged, +1 when every working set in a session has RPE or a
     rep time; at most 8 a day.
   - Healthy-habits points per day: +1 per target met (calories, protein, carbs, fat, steps,
-    incline walk done, sleep) and +2 for a planned session done on its day (±1 day).
+    incline walk done, sleep) and +2 for a planned session done on its day (±1 day). A skipped
+    planned day isn't scored either way.
   - A field or session earns points only if first entered within 3 days after the day it is for.
     No points for future days. A day not logged scores 0. Never points for weight change.
   - Ranked list with a breakdown; ties share a rank.
@@ -145,5 +151,7 @@ then uploaded, number-checked and reviewed on a Review tab.
 - **Reports:** weekly facts add daily-log adherence against the person's own targets and the
   weight trend. Reports never set or suggest calorie, macro or weight numbers; a worrying pattern
   (very low intake, fast weight loss, weeks of poor sleep) becomes a "worth talking to a doctor or
-  dietitian" question.
+  dietitian" question. Skipped days come with their reason and aren't treated as missed; a day
+  skipped for pain or injury becomes a "see a physio or doctor" question, and one skipped as sick a
+  "see a doctor if it lingers" question.
 - Everyone signed in sees everyone's weight and nutrition (the coach's choice).

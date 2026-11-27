@@ -234,6 +234,41 @@ describe('Today and Log', () => {
     expect(screen.getByRole('heading', { name: 'Mesocycle 5, week 1 day 1' })).toBeVisible();
   });
 
+  it('skips the day with a reason and a note, then undoes the skip', async () => {
+    const calls = stubApi(withPlan);
+    const { container } = render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Mesocycle 5, week 1 day 1' })).toBeVisible();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Skip this day' }));
+    const form = screen.getByRole('form', { name: 'Skip this day' });
+    await user.click(within(form).getByRole('radio', { name: 'Pain or injury' }));
+    expect(within(form).getByText(/worth seeing a physio or doctor/)).toBeVisible();
+    await user.type(within(form).getByLabelText('Note (optional)'), '  Tweaked my back  ');
+    await expectNoAxeViolations(container);
+    await user.click(within(form).getByRole('button', { name: 'Skip day' }));
+
+    expect(await screen.findByText('Skipped: Pain or injury. Tweaked my back')).toBeVisible();
+    const save = calls.filter((c) => c.path === '/api/edit/save').at(-1)?.body as {
+      kind: string;
+      id: string;
+      data: { days: { skipped?: unknown; items: unknown[] }[] };
+    };
+    expect(save).toMatchObject({ kind: 'block', id: 'b1' });
+    expect(save.data.days[0]?.skipped).toEqual({ reason: 'pain', note: 'Tweaked my back' });
+    expect(save.data.days[0]?.items).toHaveLength(1);
+    const week = screen.getByRole('group', { name: 'This week' });
+    expect(within(week).getByRole('button', { name: /skipped, today$/ })).toBeVisible();
+    // Logging still works on a skipped day.
+    expect(screen.getByRole('link', { name: 'Start session' })).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Undo skip' }));
+    expect(await screen.findByRole('button', { name: 'Skip this day' })).toBeVisible();
+    const undo = calls.filter((c) => c.path === '/api/edit/save').at(-1)?.body as {
+      data: { days: Record<string, unknown>[] };
+    };
+    expect(undo.data.days[0]).not.toHaveProperty('skipped');
+  });
+
   it('shows what was done on a logged day instead of last time', async () => {
     stubApi(withPlan, [
       {

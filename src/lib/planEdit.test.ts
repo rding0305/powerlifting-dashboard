@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { addDay, blockEnd, copyWeek, nextBlockFrom, progress, removeDay } from './planEdit.js';
+import {
+  addDay,
+  blockEnd,
+  copyWeek,
+  nextBlockFrom,
+  progress,
+  removeDay,
+  skipDay,
+} from './planEdit.js';
 import type { Block, Prescription } from './schemas.js';
 
 let n = 0;
@@ -115,5 +123,27 @@ describe('days', () => {
       [1, 2],
       [2, 1],
     ]);
+  });
+});
+
+describe('skipping a day', () => {
+  it('marks one day skipped with its reason and takes the skip off again', () => {
+    const b = skipDay(block, 1, 2, { reason: 'travel', note: 'Away for work' });
+    expect(b.days.find((d) => d.week === 1 && d.day === 2)?.skipped).toEqual({
+      reason: 'travel',
+      note: 'Away for work',
+    });
+    expect(b.days.filter((d) => d.skipped)).toHaveLength(1);
+    const undone = skipDay(b, 1, 2, null);
+    expect(undone.days.find((d) => d.week === 1 && d.day === 2)).not.toHaveProperty('skipped');
+    expect(undone.days[1]?.items).toBe(block.days[1]?.items);
+  });
+
+  it('never carries a skip into a copied week or the next block', () => {
+    const b = skipDay(block, 1, 1, { reason: 'sick' });
+    const copied = copyWeek(b, 1, 2, { load: null, reps: 0 }, newId);
+    expect(copied.days.filter((d) => d.week === 2).some((d) => d.skipped)).toBe(false);
+    const next = nextBlockFrom(b, 'Mesocycle 6', '2026-12-14', newId);
+    expect(next.days.some((d) => d.skipped)).toBe(false);
   });
 });

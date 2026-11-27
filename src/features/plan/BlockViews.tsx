@@ -8,12 +8,14 @@ import { formatDay } from '../../lib/dates';
 
 const STATUS_TEXT: Record<CellStatus, string> = {
   done: 'logged',
+  skipped: 'skipped',
   missed: 'missed',
   next: 'next up',
   planned: 'planned',
 };
 const DOT: Record<CellStatus, string> = {
   done: 'bg-plate-green',
+  skipped: 'bg-iron-2',
   missed: 'bg-plate-red',
   next: 'border border-iron-2',
   planned: 'border border-iron-2',
@@ -106,6 +108,10 @@ export function DaysGrid({
         <span className="inline-flex items-center gap-1.5">
           <span className="size-2 rounded-full bg-plate-red" />
           Missed
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-2 rounded-full bg-iron-2" />
+          Skipped
         </span>
       </p>
     </section>

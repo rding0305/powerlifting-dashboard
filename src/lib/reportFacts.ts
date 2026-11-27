@@ -279,6 +279,7 @@ function context(input: FactsInput) {
         week: d.week,
         day: d.day,
         date: d.date ?? null,
+        skipped: d.skipped ? { reason: d.skipped.reason, note: d.skipped.note ?? null } : null,
         logged: sessions.some(
           (s) =>
             s.data.planned?.blockId === blockId &&
@@ -495,8 +496,8 @@ export function weeklyFacts(input: FactsInput) {
           .sort((x, y) => (x.date ?? '').localeCompare(y.date ?? ''))
       : block.data.days.filter((d) => d.week === blockWeekOf(block.data, to))
     : [];
-  // A day dated after today isn't missed yet.
-  const dueDays = weekDays.filter((d) => !d.date || d.date <= input.today);
+  // A day dated after today isn't missed yet (one already skipped ahead of time counts as skipped).
+  const dueDays = weekDays.filter((d) => !d.date || d.date <= input.today || d.skipped);
   const blockWeek = block ? (weekDays.at(-1)?.week ?? blockWeekOf(block.data, to)) : null;
   const list = c.sessions.map((s) => s.data);
 
@@ -531,6 +532,7 @@ export function weeklyFacts(input: FactsInput) {
             plannedDays: wc.plannedDays,
             loggedDays: wc.loggedDays,
             missedDays: wc.missedDays,
+            skippedDays: wc.skippedDays,
             upcomingDays: weekDays.length - dueDays.length,
             unplannedSessions: inWeek.filter((s) => !s.data.planned).length,
             prescriptions: wc.prescriptions.map((p) => ({
@@ -798,9 +800,10 @@ export function blockFacts(input: FactsInput) {
 
   const reference = perLift((lift) => c.bestIn(lift, addDays(from, -56), to));
   const intensity = c.intensityRows(mine, reference);
-  // Planned days up to the period's end: a day dated after it isn't missed yet.
+  // Planned days up to the period's end: a day dated after it isn't missed yet (one already
+  // skipped ahead of time counts as skipped).
   const dueDays = b.data.days.filter((d) =>
-    d.date ? d.date <= to : d.week <= blockWeekOf(b.data, to),
+    d.date ? d.date <= to || d.skipped !== undefined : d.week <= blockWeekOf(b.data, to),
   );
   const compliance = [...new Set(dueDays.map((d) => d.week))]
     .sort((x, y) => x - y)
@@ -885,6 +888,7 @@ export function blockFacts(input: FactsInput) {
         plannedDays: wc.plannedDays,
         loggedDays: wc.loggedDays,
         missedDays: wc.missedDays,
+        skippedDays: wc.skippedDays,
       })),
       unplannedSessions: mine.filter((s) => !s.data.planned).length,
     },

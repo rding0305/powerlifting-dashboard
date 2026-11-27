@@ -127,6 +127,33 @@ describe('weeklyFacts', () => {
     expect(g.block).toMatchObject({ week: 3 });
   });
 
+  it('gives skipped days with their reason instead of counting them missed or upcoming', () => {
+    // Week 2 day 2 (past) skipped as sick; week 3 day 2 (tomorrow) skipped ahead for travel.
+    const shifted = {
+      ...block,
+      days: block.days.map((d) =>
+        d.week === 2 && d.day === 2
+          ? { ...d, date: '2026-11-17', skipped: { reason: 'sick' as const, note: 'Flu' } }
+          : d.week === 3 && d.day === 2
+            ? { ...d, date: '2026-11-20', skipped: { reason: 'travel' as const } }
+            : d,
+      ),
+    };
+    const g = weeklyFacts(
+      input({ today: '2026-11-19', blocks: [{ id: 'b1', data: shifted }, ...blocks.slice(1)] }),
+    );
+    expect(g.compliance).toMatchObject({
+      plannedDays: 3,
+      loggedDays: 1,
+      missedDays: [],
+      skippedDays: [
+        { week: 2, day: 2, date: '2026-11-17', reason: 'sick', note: 'Flu' },
+        { week: 3, day: 2, date: '2026-11-20', reason: 'travel', note: null },
+      ],
+      upcomingDays: 0,
+    });
+  });
+
   it('scores the daily log against the athlete’s own targets', () => {
     const g = weeklyFacts(
       input({

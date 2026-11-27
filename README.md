@@ -1,6 +1,6 @@
 # Powerlifting dashboard
 
-Last updated: 2026-11-26 6:39 PM EST
+Last updated: 2026-11-27 4:05 PM EST
 
 [![check](https://github.com/rding0305/powerlifting-dashboard/actions/workflows/check.yml/badge.svg)](https://github.com/rding0305/powerlifting-dashboard/actions/workflows/check.yml)
 
@@ -9,7 +9,8 @@ RPE, hand-timed concentric rep time), and two reports per athlete. The weekly re
 block-to-block report are written in a coding chat from a facts bundle the app computes, then
 uploaded, number-checked and reviewed on the Review tab, the same way as the household finance app.
 
-**Status:** every part of the spec is built and live: Today (any day, with a week strip) and the
+**Status:** every part of the spec is built and live: Today (any day, with a week strip, and
+skipping a planned day with a reason) and the
 set log (with gear: knee sleeves and belt), Plan (Days, Lifts and Edit views), Progress (Lifts per
 lift with tests, estimates, speed and slowdown; Training; Weight; Habits), Board, Review with weekly and block reports, More (people, targets,
 exercises, import, backup, appearance), installable as an app (PWA). The approved spec is [docs/SPEC.md](docs/SPEC.md); the coaching

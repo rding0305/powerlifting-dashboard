@@ -4,7 +4,7 @@
  */
 import type { Unit } from './commonSchemas.js';
 import { addDays } from './days.js';
-import type { Block, PlannedDay, Prescription } from './schemas.js';
+import type { Block, PlannedDay, Prescription, Skip } from './schemas.js';
 import { fromKg, toKg } from './units.js';
 
 export type IdMaker = () => string;
@@ -55,9 +55,10 @@ export function copyWeek(
   newId: IdMaker,
 ): Block {
   const source = block.days.filter((d) => d.week === from);
+  // A copy is a fresh day: a skip stays with the day it was made on.
   const copied: PlannedDay[] = source.map((d) => ({
-    ...d,
     week: to,
+    day: d.day,
     ...(d.date ? { date: addDays(d.date, (to - from) * 7) } : {}),
     items: d.items.map((p) => progress(p, step, newId)),
   }));
@@ -95,7 +96,8 @@ export function nextBlockFrom(block: Block, name: string, start: string, newId: 
     status: 'draft',
     ...(block.goal ? { goal: block.goal } : {}),
     days: block.days.map((d) => ({
-      ...d,
+      week: d.week,
+      day: d.day,
       ...(d.date ? { date: shift(d.date) } : {}),
       items: d.items.map((p) => ({ ...p, id: newId() })),
     })),
@@ -124,6 +126,24 @@ export function setDay(block: Block, day: PlannedDay): Block {
   return {
     ...block,
     days: block.days.map((d) => (d.week === day.week && d.day === day.day ? day : d)),
+  };
+}
+
+/** Mark one day skipped with a reason, or (`null`) take the skip off. */
+export function skipDay(block: Block, week: number, day: number, skip: Skip | null): Block {
+  return {
+    ...block,
+    days: block.days.map((d) => {
+      if (d.week !== week || d.day !== day) return d;
+      const { week: w, day: n, date, items } = d;
+      return {
+        week: w,
+        day: n,
+        ...(date ? { date } : {}),
+        items,
+        ...(skip ? { skipped: skip } : {}),
+      };
+    }),
   };
 }
 

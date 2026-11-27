@@ -149,6 +149,21 @@ describe('dayGrid', () => {
     expect(g.cells.get('3-1')).toMatchObject({ status: 'next', lines: ['1 @ 195', '6 × 2 @ 185'] });
     expect(g.cells.get('3-2')?.status).toBe('planned');
   });
+
+  it('shows skipped days as skipped, and the next day after a skipped one as next up', () => {
+    const skipped: Block = {
+      ...block,
+      days: block.days.map((d) =>
+        (d.week === 1 && d.day === 2) || (d.week === 3 && d.day === 1)
+          ? { ...d, skipped: { reason: 'schedule' } }
+          : d,
+      ),
+    };
+    const g = dayGrid('b1', skipped, sessions, exercises, 'lb', '2026-11-12');
+    expect(g.cells.get('1-2')?.status).toBe('skipped');
+    expect(g.cells.get('3-1')?.status).toBe('skipped');
+    expect(g.cells.get('3-2')?.status).toBe('next');
+  });
 });
 
 describe('liftRows', () => {

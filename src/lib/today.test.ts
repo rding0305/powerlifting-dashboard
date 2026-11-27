@@ -86,6 +86,28 @@ describe('looking back', () => {
       { date: '2026-11-29', status: 'planned' },
     ]);
   });
+
+  it('shows a skipped day as skipped, past or future, unless it was logged after all', () => {
+    const b = block('active', ['2026-11-23', '2026-11-25', '2026-11-27']);
+    const skip = { reason: 'sick' as const };
+    const days = b.days.map((d) => (d.day === 1 ? d : { ...d, skipped: skip }));
+    const week = [{ id: 'w', data: { ...b, days } }];
+    const doneAnyway = {
+      id: 's',
+      data: {
+        athleteId: 'a',
+        date: '2026-11-28',
+        planned: { blockId: 'w', week: 1, day: 3 },
+        entries: [],
+      } as unknown as Session,
+    };
+    expect(
+      weekStrip(week, [], 'a', '2026-11-25', '2026-11-26')
+        .slice(0, 5)
+        .map((d) => d.status),
+    ).toEqual(['missed', 'rest', 'skipped', 'rest', 'skipped']);
+    expect(weekStrip(week, [doneAnyway], 'a', '2026-11-25', '2026-11-26')[4]?.status).toBe('done');
+  });
 });
 
 describe('text', () => {

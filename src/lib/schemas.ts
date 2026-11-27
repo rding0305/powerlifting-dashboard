@@ -159,11 +159,22 @@ export const prescriptionSchema = z.strictObject({
 });
 export type Prescription = z.infer<typeof prescriptionSchema>;
 
+/** Why a planned day was skipped (coach, 2026-11-27). */
+export const SKIP_REASONS = ['sick', 'pain', 'travel', 'schedule', 'other'] as const;
+export const skipSchema = z.strictObject({
+  reason: z.enum(SKIP_REASONS),
+  note: textSchema(300).optional(),
+});
+export type Skip = z.infer<typeof skipSchema>;
+export type SkipReason = Skip['reason'];
+
 export const plannedDaySchema = z.strictObject({
   week: z.number().int().min(1).max(20),
   day: z.number().int().min(1).max(7),
   date: isoDateSchema.optional(),
   items: z.array(prescriptionSchema).max(30),
+  /** Marked skipped on purpose. A session logged against the day still counts as done. */
+  skipped: skipSchema.optional(),
 });
 export type PlannedDay = z.infer<typeof plannedDaySchema>;
 

@@ -3,6 +3,15 @@
 All notable changes to this project are recorded here, in
 [Keep a Changelog](https://keepachangelog.com) format with date-based sections.
 
+## 2026-11-27
+
+### Added
+
+- Skip a planned day on Today with a reason (sick, pain or injury, travel, schedule, other) and an
+  optional note, and undo it. Skipped days show as skipped, not missed, on Today and in Plan; the
+  Board doesn't score them; weekly and block reports get them with their reason, and a day
+  skipped for pain or as sick becomes a "see a professional" question.
+
 ## 2026-11-26
 
 ### Added

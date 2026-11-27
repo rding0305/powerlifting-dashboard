@@ -3,14 +3,24 @@
  * between days; the planned session (with what was logged, or last time), the log button and the
  * daily log all follow the chosen day.
  */
+import { useId, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { ApiError } from '../../app/api';
 import { useAthlete } from '../../app/athleteContext';
-import { useAppData } from '../../app/dataContext';
-import { Page } from '../../app/ui';
+import { useAppData, useData } from '../../app/dataContext';
+import { Segmented } from '../../app/Segmented';
+import { Button, Page, Problem } from '../../app/ui';
 import { formatDay, isIsoDate, todayIn } from '../../lib/dates';
 import { addDays } from '../../lib/days';
 import { backupAge, daysAgo } from '../../lib/status';
-import type { Exercise, Session } from '../../lib/schemas';
+import { skipDay } from '../../lib/planEdit';
+import {
+  SKIP_REASONS,
+  type Exercise,
+  type Session,
+  type Skip,
+  type SkipReason,
+} from '../../lib/schemas';
 import {
   lastTime,
   loggedFor,
@@ -18,6 +28,7 @@ import {
   plannedOn,
   prescriptionText,
   setsText,
+  SKIP_LABEL,
   weekStrip,
   type DayStatus,
   type PlannedRef,
@@ -174,12 +185,14 @@ function DateBar({ day, today, go }: { day: string; today: string; go: (d: strin
 
 const STATUS_LABEL: Record<DayStatus, string> = {
   done: 'logged',
+  skipped: 'skipped',
   missed: 'missed',
   planned: 'planned',
   rest: 'nothing planned',
 };
 const DOT: Record<DayStatus, string> = {
   done: 'bg-plate-green',
+  skipped: 'bg-iron-2',
   missed: 'bg-plate-red',
   planned: 'border border-current',
   rest: '',
@@ -294,6 +307,12 @@ function PlannedDayCard({
           {block.name}, week {day.week} day {day.day}
         </h2>
         {logged && <p className="text-plate-green">Logged.</p>}
+        {!logged && day.skipped && (
+          <p className="text-iron-2">
+            Skipped: {SKIP_LABEL[day.skipped.reason]}
+            {day.skipped.note ? `. ${day.skipped.note}` : '.'}
+          </p>
+        )}
       </div>
       <ol className="divide-y divide-hairline rounded-lg bg-surface">
         {day.items.map((p) => {
@@ -322,7 +341,7 @@ function PlannedDayCard({
           <li className="px-4 py-3 text-iron-2">Nothing planned on this day.</li>
         )}
       </ol>
-      <div>
+      <div className="flex flex-col items-start gap-3">
         <Link
           to={
             logged
@@ -333,7 +352,123 @@ function PlannedDayCard({
         >
           {logged ? 'Edit this session' : 'Start session'}
         </Link>
+        {/* A logged day can still lose a skip left on it from before. */}
+        {(!logged || day.skipped) && <SkipControl refDay={refDay} />}
       </div>
     </section>
+  );
+}
+
+const REASONS = SKIP_REASONS.map((r) => [r, SKIP_LABEL[r]] as const);
+
+/** Skip a planned day with a reason (or undo the skip). Saved on the block's planned day. */
+function SkipControl({ refDay }: { refDay: PlannedRef }) {
+  const { save } = useData();
+  const { blockId, block, day } = refDay;
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<SkipReason>('schedule');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const noteId = useId();
+
+  async function write(skip: Skip | null) {
+    setError(null);
+    setBusy(true);
+    try {
+      await save('block', blockId, skipDay(block, day.week, day.day, skip));
+      setOpen(false);
+      setNote('');
+    } catch (e) {
+      setError(
+        e instanceof ApiError && e.status === 409
+          ? 'The plan changed on another phone and has been reloaded. Try again.'
+          : e instanceof ApiError
+            ? e.message
+            : 'Saving failed. Try again.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const alert = <div role="alert">{error && <Problem>{error}</Problem>}</div>;
+  if (day.skipped) {
+    return (
+      <>
+        <Button kind="subtle" disabled={busy} onClick={() => void write(null)}>
+          Undo skip
+        </Button>
+        {alert}
+      </>
+    );
+  }
+  if (!open) {
+    return (
+      <>
+        <Button
+          kind="subtle"
+          onClick={() => {
+            setOpen(true);
+          }}
+        >
+          Skip this day
+        </Button>
+        {alert}
+      </>
+    );
+  }
+  const trimmed = note.trim();
+  return (
+    <form
+      aria-label="Skip this day"
+      className="flex w-full flex-col gap-3 rounded-lg bg-surface p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void write({ reason, ...(trimmed ? { note: trimmed } : {}) });
+      }}
+    >
+      <Segmented
+        label="Why are you skipping?"
+        hideLabel={false}
+        options={REASONS}
+        value={reason}
+        onChange={setReason}
+      />
+      <div className="flex flex-col gap-1">
+        <label htmlFor={noteId} className="text-small text-iron-2">
+          Note (optional)
+        </label>
+        <textarea
+          id={noteId}
+          className="block min-h-20 w-full rounded-md border border-iron-2 bg-surface px-3 py-2 text-body text-iron"
+          maxLength={300}
+          value={note}
+          onChange={(e) => {
+            setNote(e.target.value);
+          }}
+        />
+      </div>
+      {reason === 'pain' && (
+        <p className="text-small text-iron-2">
+          If it keeps hurting, it’s worth seeing a physio or doctor.
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={busy}>
+          Skip day
+        </Button>
+        <Button
+          kind="quiet"
+          onClick={() => {
+            setOpen(false);
+            setError(null);
+          }}
+        >
+          Cancel
+        </Button>
+      </div>
+      {alert}
+    </form>
   );
 }

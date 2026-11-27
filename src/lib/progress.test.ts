@@ -288,4 +288,28 @@ describe('board', () => {
     const healthy = standings(s, ['a', 'b'], 'healthy', '2026-11-18', '2026-11-18');
     expect(healthy.map((r) => r.rank)).toEqual([1, 1]);
   });
+  it('doesn’t score a skipped planned day either way, unless it was done after all', () => {
+    const skippedPlan: Block = {
+      ...plan,
+      days: [
+        { week: 1, day: 1, date: '2026-11-16', items: [], skipped: { reason: 'sick' } },
+        { week: 1, day: 2, date: '2026-11-20', items: [], skipped: { reason: 'travel' } },
+      ],
+      daysPerWeek: 2,
+    };
+    const t = scorer({
+      days: [],
+      sessions: [
+        {
+          id: 's1',
+          data: session('2026-11-16', [], { planned: { blockId: 'p', week: 1, day: 1 } }),
+        },
+      ],
+      targets: [{ id: 't', data: target }],
+      blocks: [{ id: 'p', data: skippedPlan }],
+    });
+    expect(t.day('a', '2026-11-16').statuses.plannedSession).toBe('hit');
+    expect(t.day('a', '2026-11-20').statuses.plannedSession).toBe('blank');
+    expect(t.day('a', '2026-11-20').healthy.total).toBe(0);
+  });
 });
