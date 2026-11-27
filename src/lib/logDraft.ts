@@ -171,21 +171,27 @@ export function newEntry(exercise: { id: string; data: Exercise }, unit: Unit): 
   };
 }
 
-/** The session to save, or the reason it can't be saved yet. Only done sets are logged. */
+/**
+ * The session to save, or the reason it can't be saved yet. Only done sets are logged. A reason
+ * names the exercise and set, so it can be found in a long session.
+ */
 export function toSession(
   d: Draft,
   unit: Unit,
   bodyweightLoad: (exerciseId: string) => boolean,
+  nameOf: (exerciseId: string) => string | undefined = () => undefined,
 ): { ok: true; session: Omit<Session, 'createdAt'> } | { ok: false; reason: string } {
   const entries = [];
   for (const e of d.entries) {
     const sets: LoggedSet[] = [];
-    for (const s of e.sets) {
+    const missing = (n: number, what: 'reps' | 'weight') => ({
+      ok: false as const,
+      reason: `${nameOf(e.exerciseId) ?? 'An exercise'}, set ${String(n)} has no ${what}. Tap Edit on it and type the ${what}.`,
+    });
+    for (const [i, s] of e.sets.entries()) {
       if (!s.done) continue;
-      if (s.reps === null) return { ok: false, reason: 'A done set has no reps.' };
-      if (s.load === null && !bodyweightLoad(e.exerciseId)) {
-        return { ok: false, reason: 'A done set has no weight.' };
-      }
+      if (s.reps === null) return missing(i + 1, 'reps');
+      if (s.load === null && !bodyweightLoad(e.exerciseId)) return missing(i + 1, 'weight');
       sets.push({
         load: s.load === null ? null : { value: s.load, unit: s.unit },
         reps: s.reps,

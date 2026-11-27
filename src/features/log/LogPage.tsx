@@ -212,7 +212,12 @@ function LogEditor({
 
   async function submit() {
     setError(null);
-    const result = toSession(draft, unit, (id) => exercises.get(id)?.loadType === 'bodyweight');
+    const result = toSession(
+      draft,
+      unit,
+      (id) => exercises.get(id)?.loadType === 'bodyweight',
+      (id) => exercises.get(id)?.name,
+    );
     if (!result.ok) {
       setError(result.reason);
       return;
@@ -553,8 +558,13 @@ function EntryCard({
               className="flex min-h-11 items-center justify-between gap-2 border-b border-hairline pb-2 last:border-b-0"
             >
               <span className={`tabular ${s.done ? '' : 'text-iron-2'}`}>
-                {String(i + 1)}. {s.load === null ? 'BW' : `${String(s.load)} ${s.unit}`} ×{' '}
-                {s.reps ?? '–'}
+                {String(i + 1)}.{' '}
+                {s.load !== null
+                  ? `${String(s.load)} ${s.unit}`
+                  : exercise?.loadType === 'bodyweight'
+                    ? 'BW'
+                    : 'no weight'}{' '}
+                × {s.reps ?? '–'}
                 {s.rpe !== null ? ` · RPE ${String(s.rpe)}` : ''}
                 {s.repTime !== null ? ` · ${String(s.repTime)}s` : ''}
                 {s.done ? (s.made ? ' ✓' : ' · missed') : ''}

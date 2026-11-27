@@ -208,6 +208,20 @@ describe('Today and Log', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Mark at least one set done');
   });
 
+  it('shows a weighted set done without a weight as "no weight", and names it when refusing', async () => {
+    stubApi(withPlan);
+    window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+    render(<App />);
+    const user = userEvent.setup();
+    await user.clear(await screen.findByLabelText('Load (lb)'));
+    await user.click(screen.getByRole('button', { name: 'Set 1 done' }));
+    expect(screen.getByText(/^1\. no weight × 3/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save session' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Squat, set 1 has no weight. Tap Edit on it and type the weight.',
+    );
+  });
+
   it('moves between days with the arrows and the week strip, and the daily log follows', async () => {
     stubApi(withPlan);
     const { container } = render(<App />);

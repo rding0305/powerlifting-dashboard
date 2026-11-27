@@ -111,7 +111,20 @@ describe('toSession', () => {
     expect(toSession(d, 'lb', bw).ok).toBe(true);
     const first = must(d.entries[0]);
     first.sets[0] = { ...must(first.sets[0]), load: null, done: true };
-    expect(toSession(d, 'lb', bw)).toEqual({ ok: false, reason: 'A done set has no weight.' });
+    expect(toSession(d, 'lb', bw, () => 'Squat')).toEqual({
+      ok: false,
+      reason: 'Squat, set 1 has no weight. Tap Edit on it and type the weight.',
+    });
+  });
+
+  it('names the exercise and set that has no reps', () => {
+    const d = draftFromPlan('a', '2026-11-26', ref, 'lb');
+    const sq = must(d.entries[0]);
+    sq.sets[1] = { ...must(sq.sets[1]), reps: null, done: true };
+    expect(toSession(d, 'lb', bw, (id) => (id === 'sq' ? 'Squat' : undefined))).toEqual({
+      ok: false,
+      reason: 'Squat, set 2 has no reps. Tap Edit on it and type the reps.',
+    });
   });
 
   it('refuses a session with nothing done', () => {

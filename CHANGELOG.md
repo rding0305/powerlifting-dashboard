@@ -29,6 +29,10 @@ All notable changes to this project are recorded here, in
 
 ### Fixed
 
+- Log: a save refused for a done set with no weight or reps now names the exercise and set
+  ("Tricep Extension, set 2 has no weight. Tap Edit on it…"), instead of "A done set has no
+  weight." with no way to find it. A done set with no weight reads "no weight", not "BW", unless
+  the exercise is a bodyweight one (it looked like a pull-up set).
 - Log: the load field has a visible box, so it reads as something to type in, not just a readout.
 - Charts on a phone: a tap shows the point's values and keeps them up until the next tap (it
   needed a long press before). Bars and the scatter chart now have the same readout as the line
