@@ -28,6 +28,9 @@ All notable changes to this project are recorded here, in
 - Charts on a phone: a tap shows the point's values and keeps them up until the next tap (it
   needed a long press before). Bars and the scatter chart now have the same readout as the line
   charts, and arrow keys read them too.
+- Charts on a phone: the first tap after opening a chart could slide to another point, because
+  tapping focused the chart and the phone scrolled it into view under the finger. A finger tap
+  no longer focuses a chart (Tab still does).
 - Line charts: the first tap read the last date instead of the tapped one (focus overwrote it).
   A readout is also dropped when the chart's data changes, so it never points at another lift's
   point.

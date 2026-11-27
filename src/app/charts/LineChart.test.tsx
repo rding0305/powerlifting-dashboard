@@ -37,4 +37,12 @@ describe('LineChart', () => {
     );
     expect(readout(container)).toBeNull();
   });
+
+  it('doesn’t let a finger tap focus the chart (focusing scrolled it under the finger)', () => {
+    render(<LineChart {...props} />);
+    const chart = screen.getByRole('img', { name: /^Bodyweight/ });
+    // fireEvent returns false when the handler prevented the default (no focus, no scroll).
+    expect(fireEvent.pointerDown(chart, { clientX: 50, pointerType: 'touch' })).toBe(false);
+    expect(fireEvent.pointerDown(chart, { clientX: 50, pointerType: 'mouse' })).toBe(true);
+  });
 });

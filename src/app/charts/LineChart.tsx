@@ -181,14 +181,19 @@ export function LineChart({
             aria-label={`${title}. Use the left and right arrow keys to read each date, or open the table.`}
             className="touch-pan-y rounded-md outline-offset-2"
             onPointerMove={onPointer}
-            onPointerDown={onPointer}
+            onPointerDown={(e) => {
+              // A finger tap shouldn't focus the chart: focusing lets the phone scroll it into
+              // view under the finger, which slid the readout to another point on a first tap.
+              if (e.pointerType !== 'mouse') e.preventDefault();
+              onPointer(e);
+            }}
             onPointerLeave={(e) => {
               // A finger lifting also "leaves": keep a tapped point's values up until the next
               // tap, and only clear when a mouse moves off.
               if (e.pointerType === 'mouse') setActive(null);
             }}
             onFocus={() => {
-              // A tap focuses the chart after the pointer picked a point: keep that point.
+              // A mouse click focuses the chart after the pointer picked a point: keep that point.
               setActive((a) => a ?? dates.length - 1);
             }}
             onBlur={() => {

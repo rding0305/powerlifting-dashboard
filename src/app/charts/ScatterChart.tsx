@@ -161,7 +161,12 @@ export function ScatterChart({
             tabIndex={0}
             aria-label={`${title}. ${xLabel} across, ${yLabel} up. Tap a point, or use the left and right arrow keys, to read it; or open the table.`}
             className="touch-pan-y rounded-md outline-offset-2"
-            onPointerDown={onPointer}
+            onPointerDown={(e) => {
+              // A finger tap shouldn't focus the chart: focusing lets the phone scroll it into
+              // view under the finger, which slid the readout to another point on a first tap.
+              if (e.pointerType !== 'mouse') e.preventDefault();
+              onPointer(e);
+            }}
             onPointerMove={(e) => {
               if (e.pointerType === 'mouse') onPointer(e);
             }}
