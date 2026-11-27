@@ -19,6 +19,8 @@ export interface AppData {
   days: Rec<DayLog>[];
   /** Last backup and recent server problems. */
   status: AppStatus;
+  /** The key phones sign up for workout reminders with, or null when the server isn't set up. */
+  push: { publicKey: string } | null;
 }
 
 export type SavableKind = 'athlete' | 'exercise' | 'block' | 'meet' | 'note' | 'target' | 'session';

@@ -1,6 +1,6 @@
 # Powerlifting dashboard
 
-Last updated: 2026-11-27 4:05 PM EST
+Last updated: 2026-11-27 5:40 PM EST
 
 [![check](https://github.com/rding0305/powerlifting-dashboard/actions/workflows/check.yml/badge.svg)](https://github.com/rding0305/powerlifting-dashboard/actions/workflows/check.yml)
 
@@ -10,7 +10,8 @@ block-to-block report are written in a coding chat from a facts bundle the app c
 uploaded, number-checked and reviewed on the Review tab, the same way as the household finance app.
 
 **Status:** every part of the spec is built and live: Today (any day, with a week strip, and
-skipping a planned day with a reason) and the
+skipping a planned day with a reason), morning workout reminders (More, per person, 8 AM Pacific)
+and the
 set log (with gear: knee sleeves and belt), Plan (Days, Lifts and Edit views), Progress (Lifts per
 lift with tests, estimates, speed and slowdown; Training; Weight; Habits), Board, Review with weekly and block reports, More (people, targets,
 exercises, import, backup, appearance), installable as an app (PWA). The approved spec is [docs/SPEC.md](docs/SPEC.md); the coaching
@@ -47,7 +48,9 @@ Secrets never go in the repo or in chat. They live in Vercel environment variabl
 `npm run setup-env` (`-- --group=dev` for development + preview, `-- --group=production`), which
 prompts in your own terminal and sends each value to `vercel env add` on stdin. It creates the
 encryption keys once and never overwrites them; save them in your password manager when it
-offers to show them. Names only are listed in `.env.example`.
+offers to show them. It also makes the workout-reminder keys (`VAPID_PUBLIC_KEY`,
+`VAPID_PRIVATE_KEY`, `CRON_SECRET`) without showing them; without those the app works and
+reminders are simply off. Names only are listed in `.env.example`.
 
 Atlas: projects `lifting-dev` and `lifting-prod` (M0), a database user `lifting-app` with
 readWrite on the `lifting` database only, network access `0.0.0.0/0` (Vercel Hobby has no fixed

@@ -7,6 +7,11 @@ All notable changes to this project are recorded here, in
 
 ### Added
 
+- Workout reminders: a notification around 8 AM Pacific on days with a planned session (not on
+  skipped or already-logged days), naming the day and its first exercise; tapping it opens Today.
+  Each person's switch is in More, with "Get reminders on this phone" (on an iPhone, after adding
+  the app to the Home Screen). A daily Vercel cron sends them; `npm run setup-env` makes the keys.
+
 - Skip a planned day on Today with a reason (sick, pain or injury, travel, schedule, other) and an
   optional note, and undo it. Skipped days show as skipped, not missed, on Today and in Plan; the
   Board doesn't score them; weekly and block reports get them with their reason, and a day

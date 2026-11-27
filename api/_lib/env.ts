@@ -31,6 +31,17 @@ const envSchema = z.object({
       return u.protocol === 'https:' || (u.protocol === 'http:' && isLocalHost(u.hostname));
     }, 'must be https (http only for localhost)')
     .optional(),
+  // Workout reminders (spec part 7): the push key pair and the secret Vercel's cron sends.
+  // All optional: without them the app works and reminders are simply off.
+  VAPID_PUBLIC_KEY: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{80,100}$/)
+    .optional(),
+  VAPID_PRIVATE_KEY: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{40,50}$/)
+    .optional(),
+  CRON_SECRET: z.string().min(32).max(200).optional(),
   // System variables Vercel sets on every deployment (hostnames, no scheme).
   VERCEL_ENV: z.string().optional(),
   VERCEL_URL: z.string().optional(),
@@ -48,6 +59,10 @@ export interface ServerEnv {
   publicOrigin: string;
   /** Every origin our own pages may be served from; writes must come from one of these. */
   allowedOrigins: string[];
+  /** The push key pair for reminders, or null when not set up. */
+  push: { publicKey: string; privateKey: string } | null;
+  /** What Vercel's cron sends as a bearer token, or null when not set up. */
+  cronSecret: string | null;
 }
 
 const HOSTNAME = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
@@ -80,6 +95,10 @@ export function parseServerEnv(env: Readonly<Record<string, string | undefined>>
     fail([...new Set(parsed.error.issues.map((i) => String(i.path[0])))].sort());
   }
   const e = parsed.data;
+  // Half a key pair is a mistake, not "off".
+  if ((e.VAPID_PUBLIC_KEY === undefined) !== (e.VAPID_PRIVATE_KEY === undefined)) {
+    fail(['VAPID_PRIVATE_KEY', 'VAPID_PUBLIC_KEY']);
+  }
   const deployment = vercelOrigin(e.VERCEL_URL) ?? localDevOrigin(e.VERCEL_ENV, e.VERCEL_URL);
   const branch = vercelOrigin(e.VERCEL_BRANCH_URL);
   const production = vercelOrigin(e.VERCEL_PROJECT_PRODUCTION_URL);
@@ -105,5 +124,10 @@ export function parseServerEnv(env: Readonly<Record<string, string | undefined>>
     mongoDb: e.MONGODB_DB,
     publicOrigin,
     allowedOrigins,
+    push:
+      e.VAPID_PUBLIC_KEY && e.VAPID_PRIVATE_KEY
+        ? { publicKey: e.VAPID_PUBLIC_KEY, privateKey: e.VAPID_PRIVATE_KEY }
+        : null,
+    cronSecret: e.CRON_SECRET ?? null,
   };
 }

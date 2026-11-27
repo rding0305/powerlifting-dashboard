@@ -14,6 +14,7 @@ import { backupAge, daysAgo, formatWhen } from '../../lib/status';
 import { AthletesSection } from './AthletesSection';
 import { ExercisesSection } from './ExercisesSection';
 import { ImportSection } from './ImportSection';
+import { RemindersSection } from './RemindersSection';
 import { TargetsSection } from './TargetsSection';
 
 function AppearanceSection() {
@@ -167,6 +168,7 @@ export function MorePage() {
     <Page title="More">
       <AthletesSection />
       <TargetsSection />
+      <RemindersSection />
       <ExercisesSection />
       <AppearanceSection />
       <DataSection />

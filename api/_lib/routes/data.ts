@@ -1,7 +1,8 @@
 /**
  * GET /api/data/:action (session required). Reads, decrypted and validated:
  *  - base: athletes, exercises, blocks, meets, notes and targets (small; the app loads them once),
- *    plus `status`: when the last backup was downloaded and server problems in the last 7 days;
+ *    plus `status`: when the last backup was downloaded and server problems in the last 7 days,
+ *    and `push`: the public key phones sign up for reminders with (null when not set up);
  *  - sessions?from=YYYY-MM&to=YYYY-MM and days?from&to: logged sessions and daily logs by month
  *    (the plaintext `month` field lets the database filter without decrypting);
  *  - reports?athleteId: one athlete's Review reports, newest first.
@@ -20,7 +21,7 @@ import type { Kind, RecordStore } from '../store.js';
 export const MAX_MONTHS = 60;
 
 export interface DataDeps {
-  config: { sessionSecret: Uint8Array };
+  config: { sessionSecret: Uint8Array; pushPublicKey?: string | null };
   store: RecordStore;
   now: () => Date;
   /** Recent server problems for More (absent in tests that don't need them). */
@@ -70,7 +71,8 @@ export function makeDataHandler(deps: DataDeps): Handler {
         lastBackupAt,
         problems: problems.map((p) => ({ ...p, at: p.at.toISOString() })),
       };
-      return json(200, { athletes, exercises, blocks, meets, notes, targets, status });
+      const push = deps.config.pushPublicKey ? { publicKey: deps.config.pushPublicKey } : null;
+      return json(200, { athletes, exercises, blocks, meets, notes, targets, status, push });
     }
 
     if (action === 'reports') {

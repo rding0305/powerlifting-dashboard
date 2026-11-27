@@ -27,7 +27,7 @@ import {
 } from './dataContext';
 
 /** Where each savable kind lives in the loaded data. */
-const COLLECTION: Record<SavableKind, Exclude<keyof AppData, 'status' | 'days'>> = {
+const COLLECTION: Record<SavableKind, Exclude<keyof AppData, 'status' | 'days' | 'push'>> = {
   athlete: 'athletes',
   exercise: 'exercises',
   block: 'blocks',
@@ -50,6 +50,8 @@ const baseSchema = z.object({
   notes: rec(noteSchema),
   targets: rec(targetSchema),
   status: appStatusSchema.optional(),
+  /** The key phones sign up for reminders with; null or absent when not set up. */
+  push: z.object({ publicKey: z.string() }).nullable().optional(),
 });
 
 async function loadAll(): Promise<AppData> {
@@ -67,6 +69,7 @@ async function loadAll(): Promise<AppData> {
   return {
     ...base,
     status: base.status ?? EMPTY_STATUS,
+    push: base.push ?? null,
     sessions: sessions.records,
     days: days.records,
   };

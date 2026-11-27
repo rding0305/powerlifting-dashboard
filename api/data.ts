@@ -13,7 +13,10 @@ async function handle(req: Request): Promise<Response> {
     if (!handler) {
       const ctx = await getContext();
       handler = makeDataHandler({
-        config: { sessionSecret: ctx.env.sessionSecret },
+        config: {
+          sessionSecret: ctx.env.sessionSecret,
+          pushPublicKey: ctx.env.push?.publicKey ?? null,
+        },
         store: ctx.store,
         now: ctx.now,
         problems: ctx.problems,

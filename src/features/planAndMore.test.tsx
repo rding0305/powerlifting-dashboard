@@ -466,6 +466,46 @@ describe('More → Targets', () => {
   });
 });
 
+describe('More → Workout reminders', () => {
+  it('turns a person’s reminders on and off, and says what this phone needs', async () => {
+    const calls = stubApi(base);
+    window.history.pushState({}, '', '/more');
+    const { container } = render(<App />);
+    const section = await screen.findByRole('region', { name: 'Workout reminders' });
+    const user = userEvent.setup();
+    await user.click(within(section).getByRole('radio', { name: 'On' }));
+    expect(saved(calls).at(-1)).toMatchObject({
+      kind: 'athlete',
+      id: 'a1',
+      data: { name: 'Raymond', reminders: true },
+    });
+    // No push key from the server yet; then this test browser has no push support.
+    expect(
+      await within(section).findByText('Reminders aren’t set up on the server yet.'),
+    ).toBeVisible();
+    await expectNoAxeViolations(container);
+    await user.click(within(section).getByRole('radio', { name: 'Off' }));
+    expect(saved(calls).at(-1)).toMatchObject({ data: { reminders: false } });
+  });
+
+  it('tells a browser without notifications so, once the server is set up', async () => {
+    const on = {
+      ...base,
+      athletes: [{ id: 'a1', data: { ...base.athletes[0]?.data, reminders: true } }],
+      push: { publicKey: 'B'.repeat(87) },
+    };
+    stubApi(on);
+    window.history.pushState({}, '', '/more');
+    render(<App />);
+    const section = await screen.findByRole('region', { name: 'Workout reminders' });
+    expect(within(section).getByRole('radio', { name: 'On' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(within(section).getByText('This browser can’t show notifications.')).toBeVisible();
+  });
+});
+
 describe('More → Exercises', () => {
   it('finds by alias, refuses a name already in use, and adds an exercise', async () => {
     const calls = stubApi(base);

@@ -42,6 +42,7 @@ describe('describeCounts', () => {
         session: 212,
         day: 30,
         report: 0,
+        push: 0,
       }),
     ).toBe(
       '1 settings record, 3 athletes, 40 exercises, 1 block, 2 athlete notes, 212 sessions, 30 daily logs',
@@ -58,6 +59,7 @@ describe('describeCounts', () => {
         session: 0,
         day: 0,
         report: 0,
+        push: 0,
       }),
     ).toBe('no records');
   });

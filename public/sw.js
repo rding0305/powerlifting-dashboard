@@ -3,6 +3,8 @@
 // nothing personal is ever kept in this cache.
 //  - Pages: network first, falling back to the cached app shell when offline.
 //  - /assets/*: cache first (file names carry a content hash, so a cached file never goes stale).
+// It also shows the morning workout reminder the server pushes (spec part 7), and opens Today
+// when it's tapped.
 // Bump VERSION to drop old caches.
 var VERSION = 'v1';
 var SHELL = 'shell-' + VERSION;
@@ -85,4 +87,48 @@ self.addEventListener('fetch', function (event) {
       }),
     );
   }
+});
+
+self.addEventListener('push', function (event) {
+  var message = { title: 'Workout today', body: 'Open Today to see the plan.', url: '/today' };
+  try {
+    if (event.data) message = Object.assign(message, event.data.json());
+  } catch {
+    // Not JSON: keep the plain reminder.
+  }
+  event.waitUntil(
+    self.registration.showNotification(message.title, {
+      body: message.body,
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      tag: 'workout-reminder',
+      data: { url: message.url },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', function (event) {
+  event.notification.close();
+  var path = (event.notification.data && event.notification.data.url) || '/today';
+  // Only ever our own pages.
+  var target = new URL(path, self.location.origin);
+  if (target.origin !== self.location.origin) target = new URL('/today', self.location.origin);
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+      for (var client of list) {
+        if (new URL(client.url).origin === self.location.origin && 'focus' in client) {
+          // navigate() refuses a window this worker doesn't control: then open a fresh one.
+          return client
+            .navigate(target.href)
+            .then(function (c) {
+              return (c || client).focus();
+            })
+            .catch(function () {
+              return self.clients.openWindow(target.href);
+            });
+        }
+      }
+      return self.clients.openWindow(target.href);
+    }),
+  );
 });

@@ -125,4 +125,28 @@ describe('parseServerEnv', () => {
     expect(message).not.toContain('short');
     expect(message).not.toContain(env.APP_PASSWORD_HASH);
   });
+
+  it('turns reminders on only with a whole key pair, and never half', () => {
+    expect(parseServerEnv(base())).toMatchObject({ push: null, cronSecret: null });
+    const pub = 'B'.repeat(87);
+    const priv = 'p'.repeat(43);
+    const cron = randomBytes(32).toString('base64');
+    expect(
+      parseServerEnv({
+        ...base(),
+        VAPID_PUBLIC_KEY: pub,
+        VAPID_PRIVATE_KEY: priv,
+        CRON_SECRET: cron,
+      }),
+    ).toMatchObject({ push: { publicKey: pub, privateKey: priv }, cronSecret: cron });
+    expect(() => parseServerEnv({ ...base(), VAPID_PUBLIC_KEY: pub })).toThrow(/VAPID_PRIVATE_KEY/);
+    expect(() =>
+      parseServerEnv({
+        ...base(),
+        VAPID_PUBLIC_KEY: pub,
+        VAPID_PRIVATE_KEY: priv,
+        CRON_SECRET: 'short',
+      }),
+    ).toThrow(/CRON_SECRET/);
+  });
 });

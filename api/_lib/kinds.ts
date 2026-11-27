@@ -10,6 +10,7 @@ import {
   exerciseSchema,
   meetSchema,
   noteSchema,
+  pushRecordSchema,
   sessionSchema,
   targetSchema,
 } from '../../src/lib/schemas.js';
@@ -29,4 +30,6 @@ export const KIND_SCHEMAS = {
   session: sessionSchema,
   day: dayLogSchema,
   report: reportRecordSchema,
+  // A phone that gets one person's workout reminders.
+  push: pushRecordSchema,
 } satisfies Record<Kind, z.ZodType>;

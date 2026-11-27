@@ -28,6 +28,12 @@ export interface PlanItem {
 const PERMANENT_KEYS = ['DATA_KEY_V1', 'ID_HMAC_KEY'] as const;
 /** Rotating this signs everyone out. */
 const ROTATABLE_SECRETS = ['SESSION_SECRET'] as const;
+/**
+ * Workout reminders (spec part 7). The VAPID pair is made together: replacing it means every phone
+ * has to sign up again, so an existing pair is kept. The cron secret only has to match Vercel's.
+ */
+export const VAPID_KEYS = ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY'] as const;
+const REMINDER_SECRETS = ['CRON_SECRET'] as const;
 const PROMPTED = ['APP_USERNAME', 'APP_PASSWORD_HASH', 'MONGODB_URI'] as const;
 const FIXED: Record<string, string> = { MONGODB_DB: 'lifting' };
 
@@ -54,6 +60,15 @@ export function planVariables(
     const action = !existing.has(name) ? 'add' : options.rotateSessionSecrets ? 'replace' : 'keep';
     plan.push({ name, source: 'generated', action });
   }
+  // Half a pair is no use: if either is missing, both are made fresh.
+  const pairComplete = VAPID_KEYS.every((name) => existing.has(name));
+  for (const name of VAPID_KEYS) {
+    const action = pairComplete ? 'keep' : existing.has(name) ? 'replace' : 'add';
+    plan.push({ name, source: 'generated', action });
+  }
+  for (const name of REMINDER_SECRETS) {
+    plan.push({ name, source: 'generated', action: existing.has(name) ? 'keep' : 'add' });
+  }
   const prompted: string[] = [...PROMPTED];
   // Previews get their own URL from Vercel; only production needs a fixed public URL.
   if (group === 'production') prompted.push('PUBLIC_BASE_URL');
@@ -75,10 +90,12 @@ export function checkGeneratedConsistency(
   lists: ReadonlyMap<string, ReadonlySet<string>>,
   environments: readonly Environment[],
 ): string[] {
-  return [...PERMANENT_KEYS, ...ROTATABLE_SECRETS].filter((name) => {
-    const present = environments.filter((env) => lists.get(env)?.has(name) ?? false).length;
-    return present > 0 && present < environments.length;
-  });
+  return [...PERMANENT_KEYS, ...ROTATABLE_SECRETS, ...VAPID_KEYS, ...REMINDER_SECRETS].filter(
+    (name) => {
+      const present = environments.filter((env) => lists.get(env)?.has(name) ?? false).length;
+      return present > 0 && present < environments.length;
+    },
+  );
 }
 
 /** Names set in any of the given environments. */

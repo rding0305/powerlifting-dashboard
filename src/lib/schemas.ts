@@ -28,8 +28,48 @@ export const athleteSchema = z.strictObject({
   archived: z.boolean().default(false),
   /** Position in the name tabs (lowest first); unset sorts after, by name. */
   order: z.number().int().min(0).max(100).optional(),
+  /** Morning workout reminders on planned days (spec part 7). Unset is off. */
+  reminders: z.boolean().optional(),
 });
 export type Athlete = z.infer<typeof athleteSchema>;
+
+// ---------------------------------------------------------------- push reminders
+
+/**
+ * The browsers' own push services. The server POSTs to a phone's endpoint every morning, so only
+ * these hosts are accepted: an arbitrary address would let anyone signed in aim the server at it.
+ */
+const PUSH_HOSTS = [
+  /^fcm\.googleapis\.com$/,
+  /^web\.push\.apple\.com$/,
+  /^[a-z0-9.-]+\.push\.apple\.com$/,
+  /^updates\.push\.services\.mozilla\.com$/,
+  /^[a-z0-9.-]+\.notify\.windows\.com$/,
+];
+export function isPushServiceUrl(value: string): boolean {
+  const url = new URL(value);
+  return (
+    url.protocol === 'https:' && url.port === '' && PUSH_HOSTS.some((h) => h.test(url.hostname))
+  );
+}
+
+/** A browser push subscription as `PushSubscription.toJSON()` gives it (base64url keys). */
+export const pushSubscriptionSchema = z.strictObject({
+  endpoint: z.url().max(1000).refine(isPushServiceUrl, 'Not a browser push service'),
+  keys: z.strictObject({
+    p256dh: z.string().regex(/^[A-Za-z0-9_=-]{40,200}$/),
+    auth: z.string().regex(/^[A-Za-z0-9_=-]{8,100}$/),
+  }),
+});
+export type PushSubscriptionData = z.infer<typeof pushSubscriptionSchema>;
+
+/** One phone that gets one person's reminders (stored record kind `push`). */
+export const pushRecordSchema = z.strictObject({
+  athleteId: recordIdSchema,
+  subscription: pushSubscriptionSchema,
+  createdAt: z.iso.datetime(),
+});
+export type PushRecord = z.infer<typeof pushRecordSchema>;
 
 /** Athletes in name-tab order. */
 export function sortAthletes<T extends { data: Athlete }>(list: readonly T[]): T[] {

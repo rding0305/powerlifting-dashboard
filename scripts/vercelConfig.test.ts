@@ -80,7 +80,8 @@ describe('vercel.json security headers', () => {
     });
   });
 
-  it('has no scheduled jobs', () => {
-    expect(config.crons).toBeUndefined();
+  it('has one scheduled job: the morning reminders at 16:00 UTC (8 AM Pacific standard time)', () => {
+    // Vercel Hobby runs a cron at most once a day, somewhere in the scheduled hour.
+    expect(config.crons).toEqual([{ path: '/api/remind', schedule: '0 16 * * *' }]);
   });
 });

@@ -45,6 +45,30 @@ describe('planVariables', () => {
     );
   });
 
+  it('makes the reminder keys once, keeps a full pair, and remakes half a pair as a pair', () => {
+    const fresh = planVariables(none, 'production', { rotateSessionSecrets: false });
+    expect(
+      fresh.filter((p) =>
+        ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'CRON_SECRET'].includes(p.name),
+      ),
+    ).toEqual([
+      { name: 'VAPID_PUBLIC_KEY', source: 'generated', action: 'add' },
+      { name: 'VAPID_PRIVATE_KEY', source: 'generated', action: 'add' },
+      { name: 'CRON_SECRET', source: 'generated', action: 'add' },
+    ]);
+    const all = new Set(['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'CRON_SECRET']);
+    expect(
+      planVariables(all, 'production', { rotateSessionSecrets: true })
+        .filter((p) => all.has(p.name))
+        .map((p) => p.action),
+    ).toEqual(['keep', 'keep', 'keep']);
+    const half = planVariables(new Set(['VAPID_PUBLIC_KEY']), 'production', {
+      rotateSessionSecrets: false,
+    });
+    expect(half.find((p) => p.name === 'VAPID_PUBLIC_KEY')?.action).toBe('replace');
+    expect(half.find((p) => p.name === 'VAPID_PRIVATE_KEY')?.action).toBe('add');
+  });
+
   it('never replaces existing encryption keys, which would make stored data unreadable', () => {
     const existing = new Set(['DATA_KEY_V1', 'ID_HMAC_KEY']);
     const plan = planVariables(existing, 'production', { rotateSessionSecrets: true });

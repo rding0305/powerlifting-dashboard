@@ -6,7 +6,9 @@
  *  - delete { kind, id }: a block, meet, note, target, session or daily log;
  *  - day { athleteId, date, values }: merge into one person's daily log;
  *  - report { athleteId, upload }: a report written from a facts bundle (checked, then saved);
- *  - review { op, reportId, … }: a decision, an answer, or applying or undoing a change.
+ *  - review { op, reportId, … }: a decision, an answer, or applying or undoing a change;
+ *  - push-on { athleteId, subscription } / push-off { endpoint }: a phone starts or stops getting
+ *    one person's workout reminders.
  */
 import { importBundleSchema } from '../../../src/lib/importBundle.js';
 import {
@@ -37,6 +39,7 @@ import {
   uploadReport,
 } from '../reportOps.js';
 import { log } from '../log.js';
+import { pushOffBodySchema, pushOnBodySchema, subscribePush, unsubscribePush } from '../push.js';
 import type { RecordStore } from '../store.js';
 
 /** Vercel accepts request bodies up to 4.5 MB; an import of a year of training is ~0.5 MB. */
@@ -101,6 +104,20 @@ export function makeEditHandler(deps: EditDeps): Handler {
         if (failed(body)) return body.response;
         await reviewReport(deps.store, body.data, deps.now());
         log.info('report.reviewed', { op: body.data.op });
+        return json(200, { ok: true });
+      }
+      if (action === 'push-on') {
+        const body = await parseJsonBody(req, pushOnBodySchema);
+        if (failed(body)) return body.response;
+        await subscribePush(deps.store, body.data, deps.now());
+        log.info('push.on', {});
+        return json(200, { ok: true });
+      }
+      if (action === 'push-off') {
+        const body = await parseJsonBody(req, pushOffBodySchema);
+        if (failed(body)) return body.response;
+        await unsubscribePush(deps.store, body.data);
+        log.info('push.off', {});
         return json(200, { ok: true });
       }
       if (action === 'day') {

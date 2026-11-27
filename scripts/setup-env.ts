@@ -9,6 +9,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import bcrypt from 'bcryptjs';
+import webpush from 'web-push';
 import {
   assertSafeArgs,
   checkGeneratedConsistency,
@@ -134,12 +135,20 @@ async function main(): Promise<void> {
   const plan = planVariables(existing, group, { rotateSessionSecrets });
 
   const values = new Map<string, string>();
+  // The reminder key pair, made once when either half is needed. Never shown.
+  let vapid: { publicKey: string; privateKey: string } | undefined;
   for (const item of plan) {
     if (item.action === 'keep') continue;
     if (item.action === 'ask' && !(await confirm(`${item.name} is already set. Replace it?`))) {
       continue;
     }
-    if (item.source === 'generated') values.set(item.name, generateKey());
+    if (item.source === 'generated' && item.name === 'VAPID_PUBLIC_KEY') {
+      vapid ??= webpush.generateVAPIDKeys();
+      values.set(item.name, vapid.publicKey);
+    } else if (item.source === 'generated' && item.name === 'VAPID_PRIVATE_KEY') {
+      vapid ??= webpush.generateVAPIDKeys();
+      values.set(item.name, vapid.privateKey);
+    } else if (item.source === 'generated') values.set(item.name, generateKey());
     else if (item.source === 'fixed' && item.value !== undefined) values.set(item.name, item.value);
     else {
       const value = await promptValue(item, group);

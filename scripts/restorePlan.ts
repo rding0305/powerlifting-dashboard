@@ -36,6 +36,7 @@ const NAMES: Record<keyof Counts, [string, string]> = {
   session: ['session', 'sessions'],
   day: ['daily log', 'daily logs'],
   report: ['report', 'reports'],
+  push: ['phone signed up for reminders', 'phones signed up for reminders'],
 };
 
 /** "3 athletes, 40 exercises, 212 sessions, …", skipping kinds with none. */

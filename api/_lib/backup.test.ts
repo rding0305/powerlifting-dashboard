@@ -162,6 +162,7 @@ function restoreContract(name: string, emptyBackend: () => Promise<RecordBackend
         session: 2,
         day: 0,
         report: 1,
+        push: 0,
       });
 
       for (const original of source.records.values()) {
