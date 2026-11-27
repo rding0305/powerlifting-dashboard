@@ -612,7 +612,7 @@ function ActiveSet({
           </label>
           <NumberInput
             id={ids.load}
-            className="scoreboard block w-36 bg-transparent text-hero"
+            className="scoreboard mt-1 block w-36 rounded-md border border-iron-2 bg-chalk px-2 text-hero text-iron"
             value={set.load}
             placeholder="—"
             onValue={(v) => {

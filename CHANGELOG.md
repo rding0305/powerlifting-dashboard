@@ -12,6 +12,10 @@ All notable changes to this project are recorded here, in
   Board doesn't score them; weekly and block reports get them with their reason, and a day
   skipped for pain or as sick becomes a "see a professional" question.
 
+### Fixed
+
+- Log: the load field has a visible box, so it reads as something to type in, not just a readout.
+
 ## 2026-11-26
 
 ### Added
