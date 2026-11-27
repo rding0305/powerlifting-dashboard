@@ -12,9 +12,20 @@ All notable changes to this project are recorded here, in
   Board doesn't score them; weekly and block reports get them with their reason, and a day
   skipped for pain or as sick becomes a "see a professional" question.
 
+### Changed
+
+- Progress → Lifts, speed: "Faster at the same weight?" puts the last 8 weeks of singles against
+  earlier ones (in one kind of knee sleeves for squat), draws a straight line through each, and
+  says in one line how much faster or slower you are at a weight both periods lifted.
+- "Speed at" now follows any weight × reps timed on two or more different days (270 × 2, 260 × 3),
+  not only singles; several sets on one day count once.
+
 ### Fixed
 
 - Log: the load field has a visible box, so it reads as something to type in, not just a readout.
+- Charts on a phone: a tap shows the point's values and keeps them up until the next tap (it
+  needed a long press before). Bars and the scatter chart now have the same readout as the line
+  charts, and arrow keys read them too.
 
 ## 2026-11-26
 

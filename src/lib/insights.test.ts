@@ -5,10 +5,13 @@ import {
   coverage,
   estimateCheck,
   liftHistory,
-  referenceLoads,
+  repeatSets,
   relativeStrength,
   slowdowns,
   speedPoints,
+  speedTrend,
+  timedSets,
+  type SpeedPoint,
   weeklyMuscles,
 } from './insights.js';
 import type { DayLog, Exercise, LoggedSet, Session } from './schemas.js';
@@ -120,11 +123,22 @@ describe('speed', () => {
   it('takes every timed made single, with its sleeves', () => {
     const p = speedPoints(sessions, exercises, 'squat', 'lb');
     expect(p).toEqual([
-      { date: '2026-06-22', load: 320, repTime: 1.22, stiff: true },
-      { date: '2026-11-18', load: 290, repTime: 1.173, stiff: false },
-      { date: '2026-11-25', load: 290, repTime: 1.19, stiff: false },
+      { date: '2026-06-22', load: 320, reps: 1, repTime: 1.22, stiff: true },
+      { date: '2026-11-18', load: 290, reps: 1, repTime: 1.173, stiff: false },
+      { date: '2026-11-25', load: 290, reps: 1, repTime: 1.19, stiff: false },
     ]);
-    expect(referenceLoads(p)).toEqual([290]);
+  });
+
+  it('follows any weight × reps timed on two different days; sets on one day count once', () => {
+    const t = timedSets(sessions, exercises, 'squat', 'lb');
+    expect(t.filter((p) => p.reps === 3)).toHaveLength(3);
+    // 255 × 3 was timed three times, but all on Nov 18: not a repeat.
+    expect(repeatSets(t)).toEqual([{ load: 290, reps: 1, days: 2 }]);
+    const later = session('2026-12-02', [s(255, 3, { repTime: 1.08, tag: 'back-off' })]);
+    expect(repeatSets(timedSets([...sessions, later], exercises, 'squat', 'lb'))).toEqual([
+      { load: 290, reps: 1, days: 2 },
+      { load: 255, reps: 3, days: 2 },
+    ]);
   });
 
   it('measures the slowdown from the first to the last timed back-off at one load', () => {
@@ -273,5 +287,47 @@ describe('review fixes', () => {
     const [card] = blockCards(blocks, linked, exercises, 'lb', new Set(), '2026-11-20');
     // 4 squat sets in the first (and so far only) week, not spread over 4 planned weeks.
     expect(card?.mainSetsPerWeek).toBe(4);
+  });
+});
+
+describe('speedTrend', () => {
+  const pt = (date: string, load: number, repTime: number): SpeedPoint => ({
+    date,
+    load,
+    reps: 1,
+    repTime,
+    stiff: false,
+  });
+  const earlier = [
+    pt('2026-06-01', 250, 1.0),
+    pt('2026-06-08', 270, 1.1),
+    pt('2026-06-15', 290, 1.2),
+  ];
+  const recent = [
+    pt('2026-11-02', 260, 0.95),
+    pt('2026-11-09', 280, 1.05),
+    pt('2026-11-16', 300, 1.15),
+  ];
+
+  it('reads both periods’ lines at a weight both lifted', () => {
+    const t = speedTrend([...earlier, ...recent], '2026-11-27', 'lb');
+    expect(t.recent).toHaveLength(3);
+    expect(t.earlier).toHaveLength(3);
+    // Recent loads 260–300, earlier 250–290: read at the recent middle (280).
+    expect(t).toMatchObject({ at: 280, recentAt: 1.05, earlierAt: 1.15, diff: -0.1 });
+    expect(t.recentFit?.slope).toBeCloseTo(0.005, 6);
+  });
+
+  it('says nothing like-for-like when the weights don’t meet, or a period is too thin', () => {
+    const heavier = recent.map((p) => ({ ...p, load: p.load + 100 }));
+    expect(speedTrend([...earlier, ...heavier], '2026-11-27', 'lb')).toMatchObject({
+      at: null,
+      diff: null,
+    });
+    const thin = speedTrend([...earlier, ...recent.slice(0, 2)], '2026-11-27', 'lb');
+    expect(thin.recentFit).toBeNull();
+    expect(thin.diff).toBeNull();
+    const oneLoad = recent.map((p) => ({ ...p, load: 280 }));
+    expect(speedTrend([...earlier, ...oneLoad], '2026-11-27', 'lb').recentFit).toBeNull();
   });
 });

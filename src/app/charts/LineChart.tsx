@@ -175,8 +175,10 @@ export function LineChart({
             className="touch-pan-y rounded-md outline-offset-2"
             onPointerMove={onPointer}
             onPointerDown={onPointer}
-            onPointerLeave={() => {
-              setActive(null);
+            onPointerLeave={(e) => {
+              // A finger lifting also "leaves": keep a tapped point's values up until the next
+              // tap, and only clear when a mouse moves off.
+              if (e.pointerType === 'mouse') setActive(null);
             }}
             onFocus={() => {
               setActive(dates.length - 1);

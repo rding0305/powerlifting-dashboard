@@ -1,26 +1,36 @@
 /**
  * A small SVG scatter chart (load against rep time): up to two groups told apart by colour and
- * by shape (circle, square), a tooltip on each point, a legend, and a table view.
+ * by shape (circle, square), an optional straight trend line per group, a legend, and a table
+ * view. Tap (or hover, or arrow keys) shows the nearest point's values in a box that stays up
+ * until the next tap.
  */
-import { useId, useState } from 'react';
+import { useId, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { SERIES_COLOR, ticks, useWidth } from './useWidth';
 
 export interface ScatterPoint {
   x: number;
   y: number;
-  /** Shown in the tooltip and table ("Nov 18"). */
+  /** Shown in the readout and table ("Nov 18, 2026"). */
   label: string;
 }
 export interface ScatterGroup {
   id: string;
   label: string;
-  slot: 1 | 2 | 3;
+  /** A series token, or `muted` for a quiet comparison group. */
+  slot: 1 | 2 | 3 | 'muted';
   shape: 'circle' | 'square';
   points: ScatterPoint[];
+  /** A straight trend line through the group, drawn between two x values. */
+  line?: { x1: number; y1: number; x2: number; y2: number };
 }
 
 const M = { top: 10, right: 12, bottom: 34, left: 48 };
 const HEIGHT = 220;
+/** How near (px) a tap or hover must land to pick a point. */
+const REACH = { touch: 44, mouse: 24 };
+
+const colorOf = (slot: ScatterGroup['slot']) =>
+  slot === 'muted' ? 'var(--iron-2)' : SERIES_COLOR[slot];
 
 export function ScatterChart({
   title,
@@ -29,6 +39,7 @@ export function ScatterChart({
   yLabel,
   formatX,
   formatY,
+  xUnit = '',
   empty = 'Nothing timed in this range.',
 }: {
   title: string;
@@ -37,17 +48,28 @@ export function ScatterChart({
   yLabel: string;
   formatX: (v: number) => string;
   formatY: (v: number) => string;
+  /** Said after an x value in the readout ("lb"); the ticks stay bare under the axis title. */
+  xUnit?: string;
   empty?: string;
 }) {
   const headingId = useId();
   const [ref, width] = useWidth();
   const [table, setTable] = useState(false);
-  const all = groups.flatMap((g) => g.points);
+  const [active, setActive] = useState<number | null>(null);
+  const [spoken, setSpoken] = useState('');
+  // Every point once, left to right, so arrow keys and the readout share one order.
+  const flat = groups
+    .flatMap((g) => g.points.map((p) => ({ g, p })))
+    .sort((a, b) => a.p.x - b.p.x || a.p.y - b.p.y);
+  const all = flat.map((f) => f.p);
   const shown = groups.filter((g) => g.points.length > 0);
   const plotW = width - M.left - M.right;
   const plotH = HEIGHT - M.top - M.bottom;
   const xs = all.map((p) => p.x);
-  const ys = all.map((p) => p.y);
+  const ys = [
+    ...all.map((p) => p.y),
+    ...groups.flatMap((g) => (g.line ? [g.line.y1, g.line.y2] : [])),
+  ];
   const xPad = (Math.max(...xs) - Math.min(...xs) || 10) * 0.06;
   const yPad = (Math.max(...ys) - Math.min(...ys) || 0.2) * 0.08;
   const xTicks = all.length ? ticks(Math.min(...xs) - xPad, Math.max(...xs) + xPad) : [];
@@ -58,6 +80,43 @@ export function ScatterChart({
   const yHi = Math.max(...yTicks, ...ys);
   const x = (v: number) => M.left + ((v - xLo) / (xHi - xLo || 1)) * plotW;
   const y = (v: number) => M.top + plotH - ((v - yLo) / (yHi - yLo || 1)) * plotH;
+
+  const xText = (v: number) => `${formatX(v)}${xUnit ? ` ${xUnit}` : ''}`;
+  const describe = (i: number) => {
+    const f = flat[i];
+    if (!f) return '';
+    return `${f.p.label}${groups.length > 1 ? `, ${f.g.label}` : ''}: ${xText(f.p.x)}, ${formatY(f.p.y)}`;
+  };
+
+  const onPointer = (e: PointerEvent<SVGSVGElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const px = e.clientX - box.left;
+    const py = e.clientY - box.top;
+    let best: number | null = null;
+    let dist = e.pointerType === 'mouse' ? REACH.mouse : REACH.touch;
+    flat.forEach((f, i) => {
+      const d = Math.hypot(x(f.p.x) - px, y(f.p.y) - py);
+      if (d <= dist) {
+        dist = d;
+        best = i;
+      }
+    });
+    // A mouse moving through empty space clears; a tap on empty space clears too.
+    setActive(best);
+  };
+  const onKey = (e: KeyboardEvent<SVGSVGElement>) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const step = e.key === 'ArrowLeft' ? -1 : 1;
+    const next = Math.min(flat.length - 1, Math.max(0, (active ?? flat.length - 1) + step));
+    setActive(next);
+    setSpoken(describe(next));
+  };
+
+  const current = active === null ? null : (flat[active] ?? null);
+  const tipLeft = current ? Math.min(Math.max(x(current.p.x) - 84, 0), width - 176) : 0;
+  // Keep the box clear of the point: at the bottom for a high point, else at the top.
+  const tipAt = current && y(current.p.y) < HEIGHT / 2 ? { bottom: 0 } : { top: 0 };
 
   return (
     <figure aria-labelledby={headingId} className="flex flex-col gap-2">
@@ -70,9 +129,9 @@ export function ScatterChart({
             <span key={g.id} className="inline-flex items-center gap-1.5">
               <svg width="10" height="10" aria-hidden="true">
                 {g.shape === 'square' ? (
-                  <rect x="1" y="1" width="8" height="8" rx="1" fill={SERIES_COLOR[g.slot]} />
+                  <rect x="1" y="1" width="8" height="8" rx="1" fill={colorOf(g.slot)} />
                 ) : (
-                  <circle cx="5" cy="5" r="4" fill={SERIES_COLOR[g.slot]} />
+                  <circle cx="5" cy="5" r="4" fill={colorOf(g.slot)} />
                 )}
               </svg>
               {g.label}
@@ -80,7 +139,7 @@ export function ScatterChart({
           ))}
         </p>
       )}
-      <div ref={ref} className="w-full">
+      <div ref={ref} className="relative w-full">
         {all.length === 0 ? (
           <p className="text-iron-2">{empty}</p>
         ) : (
@@ -88,7 +147,20 @@ export function ScatterChart({
             width={width}
             height={HEIGHT}
             role="img"
-            aria-label={`${title}. ${xLabel} across, ${yLabel} up.`}
+            tabIndex={0}
+            aria-label={`${title}. ${xLabel} across, ${yLabel} up. Tap a point, or use the left and right arrow keys, to read it; or open the table.`}
+            className="touch-pan-y rounded-md outline-offset-2"
+            onPointerDown={onPointer}
+            onPointerMove={(e) => {
+              if (e.pointerType === 'mouse') onPointer(e);
+            }}
+            onPointerLeave={(e) => {
+              if (e.pointerType === 'mouse') setActive(null);
+            }}
+            onBlur={() => {
+              setActive(null);
+            }}
+            onKeyDown={onKey}
           >
             {yTicks.map((t) => (
               <g key={t}>
@@ -133,40 +205,73 @@ export function ScatterChart({
               {xLabel}
             </text>
             {groups.map((g) =>
-              g.points.map((p, i) => {
-                const tip = `${p.label}: ${formatX(p.x)}, ${formatY(p.y)}`;
-                return g.shape === 'square' ? (
-                  <rect
-                    key={`${g.id}${String(i)}`}
-                    x={x(p.x) - 4}
-                    y={y(p.y) - 4}
-                    width="8"
-                    height="8"
-                    rx="1"
-                    fill={SERIES_COLOR[g.slot]}
-                    stroke="var(--surface)"
-                    strokeWidth="1.5"
-                  >
-                    <title>{tip}</title>
-                  </rect>
-                ) : (
-                  <circle
-                    key={`${g.id}${String(i)}`}
-                    cx={x(p.x)}
-                    cy={y(p.y)}
-                    r="4.5"
-                    fill={SERIES_COLOR[g.slot]}
-                    stroke="var(--surface)"
-                    strokeWidth="1.5"
-                  >
-                    <title>{tip}</title>
-                  </circle>
-                );
-              }),
+              g.line ? (
+                <line
+                  key={`line-${g.id}`}
+                  x1={x(g.line.x1)}
+                  y1={y(g.line.y1)}
+                  x2={x(g.line.x2)}
+                  y2={y(g.line.y2)}
+                  stroke={colorOf(g.slot)}
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              ) : null,
+            )}
+            {flat.map(({ g, p }, i) =>
+              g.shape === 'square' ? (
+                <rect
+                  key={`${g.id}${String(i)}`}
+                  x={x(p.x) - 4}
+                  y={y(p.y) - 4}
+                  width="8"
+                  height="8"
+                  rx="1"
+                  fill={colorOf(g.slot)}
+                  stroke="var(--surface)"
+                  strokeWidth="1.5"
+                />
+              ) : (
+                <circle
+                  key={`${g.id}${String(i)}`}
+                  cx={x(p.x)}
+                  cy={y(p.y)}
+                  r="4.5"
+                  fill={colorOf(g.slot)}
+                  stroke="var(--surface)"
+                  strokeWidth="1.5"
+                />
+              ),
+            )}
+            {current && (
+              <circle
+                cx={x(current.p.x)}
+                cy={y(current.p.y)}
+                r="9"
+                fill="none"
+                stroke="var(--iron)"
+                strokeWidth="2"
+              />
             )}
           </svg>
         )}
+        {current && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute w-44 rounded-md border border-hairline bg-surface p-2 text-small shadow-sm"
+            style={{ left: tipLeft, ...tipAt }}
+          >
+            <p className="text-iron-2">{current.p.label}</p>
+            <p className="font-semibold tabular-nums">
+              {xText(current.p.x)} · {formatY(current.p.y)}
+            </p>
+            {groups.length > 1 && <p className="text-iron-2">{current.g.label}</p>}
+          </div>
+        )}
       </div>
+      <p className="sr-only" aria-live="polite">
+        {spoken}
+      </p>
       {all.length > 0 && (
         <div>
           <button

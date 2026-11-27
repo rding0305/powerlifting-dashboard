@@ -120,6 +120,61 @@ describe('Progress → Lifts', () => {
   });
 });
 
+describe('Progress → Lifts speed', () => {
+  it('says whether singles got faster at the same weight, and reads a point on demand', async () => {
+    const timed = (id: string, date: string, sets: [number, number, number][]) => ({
+      id,
+      data: {
+        athleteId: 'a1',
+        date,
+        type: 'normal',
+        createdAt: noonUtc(date),
+        entries: [
+          {
+            exerciseId: 'sq',
+            sets: sets.map(([load, reps, repTime]) => ({
+              load: { value: load, unit: 'lb' },
+              reps,
+              repTime,
+              tag: 'working',
+              made: true,
+            })),
+          },
+        ],
+      },
+    });
+    // Made-up numbers: earlier singles at 200–240, recent ones at 210–250, 0.1 s faster.
+    const timedSessions = [
+      timed('e1', addDays(today, -120), [
+        [200, 1, 1.0],
+        [220, 2, 1.2],
+      ]),
+      timed('e2', addDays(today, -110), [
+        [220, 1, 1.1],
+        [220, 2, 1.25],
+      ]),
+      timed('e3', addDays(today, -100), [[240, 1, 1.2]]),
+      timed('r1', addDays(today, -20), [[210, 1, 0.95]]),
+      timed('r2', addDays(today, -10), [[230, 1, 1.05]]),
+      timed('r3', addDays(today, -3), [[250, 1, 1.15]]),
+    ];
+    stubApi(base, timedSessions, days);
+    window.history.pushState({}, '', '/progress');
+    const { container } = render(<App />);
+    expect(
+      await screen.findByText('0.10 s faster than before at 230 lb: 1.05 s now, 1.15 s earlier.'),
+    ).toBeVisible();
+    // 220 × 2 was timed on two days: it can be followed over time.
+    expect(screen.getByRole('option', { name: '220 lb × 2 (2 days)' })).toBeInTheDocument();
+    const chart = screen.getByRole('img', { name: /^Singles: the last 8 weeks against earlier/ });
+    chart.focus();
+    const user = userEvent.setup();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByText(/Last 8 weeks: 250 lb, 1\.15 s/)).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+});
+
 describe('Progress → Training', () => {
   it('maps sets per muscle by week and what got logged', async () => {
     stubApi(base, sessions, days);

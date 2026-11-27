@@ -1,8 +1,9 @@
 /**
- * Weekly bars for one series (working sets per week): thin rounded bars from zero, a tooltip per
- * bar, the latest value labelled, and a table view.
+ * Weekly bars for one series (working sets per week): thin rounded bars from zero and a table
+ * view. Tap (or hover, or arrow keys) shows the nearest week's value in a box that stays up until
+ * the next tap.
  */
-import { useId, useState } from 'react';
+import { useId, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { SERIES_COLOR, ticks, useWidth } from './useWidth';
 
 const M = { top: 10, right: 12, bottom: 24, left: 36 };
@@ -27,6 +28,8 @@ export function BarChart({
   const headingId = useId();
   const [ref, width] = useWidth();
   const [table, setTable] = useState(false);
+  const [active, setActive] = useState<number | null>(null);
+  const [spoken, setSpoken] = useState('');
   const plotW = width - M.left - M.right;
   const plotH = HEIGHT - M.top - M.bottom;
   const hi = Math.max(1, ...values);
@@ -38,16 +41,54 @@ export function BarChart({
   const labelIdx =
     dates.length <= 1 ? [0] : [0, Math.floor((dates.length - 1) / 2), dates.length - 1];
   const has = values.some((v) => v > 0);
+  const text = (i: number) => `${dateLabel(dates[i] ?? '')}: ${String(values[i] ?? 0)} ${unit}`;
+  const onPointer = (e: PointerEvent<SVGSVGElement>) => {
+    const px = e.clientX - e.currentTarget.getBoundingClientRect().left;
+    const i = Math.floor((px - M.left) / step);
+    setActive(i >= 0 && i < dates.length ? i : null);
+  };
+  const onKey = (e: KeyboardEvent<SVGSVGElement>) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const next = Math.min(
+      dates.length - 1,
+      Math.max(0, (active ?? dates.length - 1) + (e.key === 'ArrowLeft' ? -1 : 1)),
+    );
+    setActive(next);
+    setSpoken(text(next));
+  };
+  const tipLeft =
+    active === null
+      ? 0
+      : Math.min(Math.max(M.left + active * step + step / 2 - 72, 0), width - 144);
   return (
     <figure aria-labelledby={headingId} className="flex flex-col gap-2">
       <figcaption id={headingId} className="font-semibold">
         {title}
       </figcaption>
-      <div ref={ref} className="w-full">
+      <div ref={ref} className="relative w-full">
         {!has ? (
           <p className="text-iron-2">Nothing logged in this range.</p>
         ) : (
-          <svg width={width} height={HEIGHT} role="img" aria-label={title}>
+          <svg
+            width={width}
+            height={HEIGHT}
+            role="img"
+            tabIndex={0}
+            aria-label={`${title}. Tap a bar, or use the left and right arrow keys, to read a week; or open the table.`}
+            className="touch-pan-y rounded-md outline-offset-2"
+            onPointerDown={onPointer}
+            onPointerMove={(e) => {
+              if (e.pointerType === 'mouse') onPointer(e);
+            }}
+            onPointerLeave={(e) => {
+              if (e.pointerType === 'mouse') setActive(null);
+            }}
+            onBlur={() => {
+              setActive(null);
+            }}
+            onKeyDown={onKey}
+          >
             {yTicks.map((t) => (
               <g key={t}>
                 <line
@@ -79,9 +120,9 @@ export function BarChart({
                   height={y(0) - y(v)}
                   rx={Math.min(2, bar / 2)}
                   fill={SERIES_COLOR[slot]}
-                >
-                  <title>{`${dateLabel(dates[i] ?? '')}: ${String(v)} ${unit}`}</title>
-                </rect>
+                  stroke={i === active ? 'var(--iron)' : 'none'}
+                  strokeWidth="2"
+                />
               ) : null,
             )}
             {labelIdx.map((i) => (
@@ -96,9 +137,33 @@ export function BarChart({
                 {dateLabel(dates[i] ?? '').replace('Week of ', '')}
               </text>
             ))}
+            {active !== null && (values[active] ?? 0) === 0 && (
+              <line
+                x1={M.left + active * step + step / 2}
+                x2={M.left + active * step + step / 2}
+                y1={M.top}
+                y2={M.top + plotH}
+                stroke="var(--iron-2)"
+              />
+            )}
           </svg>
         )}
+        {has && active !== null && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 w-36 rounded-md border border-hairline bg-surface p-2 text-small shadow-sm"
+            style={{ left: tipLeft }}
+          >
+            <p className="text-iron-2">{dateLabel(dates[active] ?? '')}</p>
+            <p className="font-semibold tabular-nums">
+              {values[active] ?? 0} {unit}
+            </p>
+          </div>
+        )}
       </div>
+      <p className="sr-only" aria-live="polite">
+        {spoken}
+      </p>
       {has && (
         <div>
           <button

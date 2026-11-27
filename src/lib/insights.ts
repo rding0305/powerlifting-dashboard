@@ -109,12 +109,13 @@ export function estimateCheck(
 export interface SpeedPoint {
   date: string;
   load: number;
+  reps: number;
   repTime: number;
   stiff: boolean;
 }
 
-/** Every made, timed single of the competition lift. */
-export function speedPoints(
+/** Every made, timed set of the competition lift, any rep count (the time is its timed rep). */
+export function timedSets(
   sessions: readonly Session[],
   exercises: Exercises,
   lift: Lift,
@@ -126,27 +127,129 @@ export function speedPoints(
       const ex = exercises.get(e.exerciseId);
       if (ex?.role !== 'competition' || ex.lift !== lift) continue;
       for (const set of e.sets) {
-        if (set.reps !== 1 || !set.made || !set.load || set.repTime === undefined) continue;
+        if (set.reps < 1 || !set.made || !set.load || set.repTime === undefined) continue;
         out.push({
           date: s.date,
           load: inUnit(set.load, unit),
+          reps: set.reps,
           repTime: set.repTime,
           stiff: lift === 'squat' && isStiff(s),
         });
       }
     }
   }
-  return out.sort((a, b) => a.date.localeCompare(b.date) || a.load - b.load);
+  return out.sort((a, b) => a.date.localeCompare(b.date) || a.load - b.load || a.reps - b.reps);
 }
 
-/** Loads timed at least twice, the most timed first: the ones worth following over time. */
-export function referenceLoads(points: readonly SpeedPoint[]): number[] {
-  const count = new Map<number, number>();
-  for (const p of points) count.set(p.load, (count.get(p.load) ?? 0) + 1);
-  return [...count]
-    .filter(([, n]) => n >= 2)
-    .sort((a, b) => b[1] - a[1] || b[0] - a[0])
-    .map(([load]) => load);
+/** Every made, timed single of the competition lift. */
+export function speedPoints(
+  sessions: readonly Session[],
+  exercises: Exercises,
+  lift: Lift,
+  unit: Unit,
+): SpeedPoint[] {
+  return timedSets(sessions, exercises, lift, unit).filter((p) => p.reps === 1);
+}
+
+export interface RepeatSet {
+  load: number;
+  reps: number;
+  /** Different days this load × reps was timed. */
+  days: number;
+}
+
+/**
+ * Load × reps timed on at least two different days, the most days first (then the heaviest):
+ * the ones worth following over time. Several sets on one day count once.
+ */
+export function repeatSets(points: readonly SpeedPoint[]): RepeatSet[] {
+  const days = new Map<string, Set<string>>();
+  for (const p of points) {
+    const k = `${String(p.load)}x${String(p.reps)}`;
+    days.set(k, (days.get(k) ?? new Set()).add(p.date));
+  }
+  return [...days]
+    .filter(([, d]) => d.size >= 2)
+    .map(([k, d]) => {
+      const [load = '0', reps = '0'] = k.split('x');
+      return { load: Number(load), reps: Number(reps), days: d.size };
+    })
+    .sort((a, b) => b.days - a.days || b.load - a.load || a.reps - b.reps);
+}
+
+export interface SpeedFit {
+  slope: number;
+  intercept: number;
+  /** The loads the line was drawn through. */
+  lo: number;
+  hi: number;
+}
+
+/** The straight line through rep time against load: needs 3 points at 2 or more loads. */
+function fitSpeed(points: readonly SpeedPoint[]): SpeedFit | null {
+  const loads = points.map((p) => p.load);
+  if (points.length < 3 || new Set(loads).size < 2) return null;
+  const mx = loads.reduce((a, b) => a + b, 0) / points.length;
+  const my = points.reduce((a, p) => a + p.repTime, 0) / points.length;
+  const sxy = points.reduce((a, p) => a + (p.load - mx) * (p.repTime - my), 0);
+  const sxx = points.reduce((a, p) => a + (p.load - mx) ** 2, 0);
+  const slope = sxy / sxx;
+  return { slope, intercept: my - slope * mx, lo: Math.min(...loads), hi: Math.max(...loads) };
+}
+
+export interface SpeedTrend {
+  recent: SpeedPoint[];
+  earlier: SpeedPoint[];
+  recentFit: SpeedFit | null;
+  earlierFit: SpeedFit | null;
+  /** The load both periods are read at: inside both periods' loads. Null when they don't meet. */
+  at: number | null;
+  recentAt: number | null;
+  earlierAt: number | null;
+  /** recentAt − earlierAt in seconds: below zero is faster now. */
+  diff: number | null;
+}
+
+/**
+ * Singles of the last `weeks` weeks against the ones before (pass points already narrowed to a
+ * range and, for squat, one kind of sleeves): a straight line through each period, read at a
+ * load both periods lifted. It compares speed with the athlete's own earlier reps; it never
+ * predicts a max.
+ */
+export function speedTrend(
+  points: readonly SpeedPoint[],
+  today: string,
+  unit: Unit,
+  weeks = 8,
+): SpeedTrend {
+  const cut = addDays(today, -weeks * 7);
+  const recent = points.filter((p) => p.date > cut);
+  const earlier = points.filter((p) => p.date <= cut);
+  const recentFit = fitSpeed(recent);
+  const earlierFit = fitSpeed(earlier);
+  const none = { at: null, recentAt: null, earlierAt: null, diff: null };
+  if (!recentFit || !earlierFit) return { recent, earlier, recentFit, earlierFit, ...none };
+  const lo = Math.max(recentFit.lo, earlierFit.lo);
+  const hi = Math.min(recentFit.hi, earlierFit.hi);
+  if (lo > hi) return { recent, earlier, recentFit, earlierFit, ...none };
+  // The middle of the recent loads, rounded to a plate step and kept inside both periods.
+  const sorted = recent.map((p) => p.load).sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)] ?? lo;
+  const step = unit === 'kg' ? 2.5 : 5;
+  const at = Math.min(hi, Math.max(lo, Math.round(median / step) * step));
+  const read = (f: SpeedFit) => Math.round((f.slope * at + f.intercept) * 100) / 100;
+  const recentAt = read(recentFit);
+  const earlierAt = read(earlierFit);
+  return {
+    recent,
+    earlier,
+    recentFit,
+    earlierFit,
+    at,
+    recentAt,
+    earlierAt,
+    diff: Math.round((recentAt - earlierAt) * 100) / 100,
+  };
 }
 
 export interface Slowdown {

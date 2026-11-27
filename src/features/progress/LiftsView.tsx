@@ -15,9 +15,11 @@ import { addDays, weekStart } from '../../lib/days';
 import {
   estimateCheck,
   liftHistory,
-  referenceLoads,
+  repeatSets,
   slowdowns,
-  speedPoints,
+  speedTrend,
+  timedSets,
+  type SpeedFit,
 } from '../../lib/insights';
 import { amrapIds, liftWeeks, weeksBetween } from '../../lib/progress';
 import type { Exercise, Lift } from '../../lib/schemas';
@@ -64,7 +66,7 @@ export function LiftsView() {
   const [lift, setLift] = useState<Lift>('squat');
   const [range, setRange] = useState<Range>('1y');
   const [gear, setGear] = useState<Gear>('all');
-  const [refLoad, setRefLoad] = useState<number | null>(null);
+  const [refKey, setRefKey] = useState<string | null>(null);
   const today = todayIn(new Date());
   const unit = selected?.data.unit ?? 'lb';
   const exercises = useMemo(
@@ -85,8 +87,8 @@ export function LiftsView() {
     () => liftHistory(sessions, exercises, lift, unit, amrap),
     [sessions, exercises, lift, unit, amrap],
   );
-  const speed = useMemo(
-    () => speedPoints(sessions, exercises, lift, unit),
+  const timed = useMemo(
+    () => timedSets(sessions, exercises, lift, unit),
     [sessions, exercises, lift, unit],
   );
   const slow = useMemo(
@@ -146,28 +148,94 @@ export function LiftsView() {
       })();
   const checks = estimateCheck(history, split).reverse();
 
-  // Speed.
-  const inRange = speed.filter((p) => p.date >= from);
-  const scatter: ScatterGroup[] = groups.map((g) => ({
-    id: g,
-    label: labelOf(g),
-    slot: slotOf(g),
-    shape: g === 'stiff' ? 'square' : 'circle',
-    points: inRange
-      .filter((p) => inGroup(g, p.stiff))
-      .map((p) => ({ x: p.load, y: p.repTime, label: short(p.date) })),
-  }));
-  const loads = referenceLoads(speed);
-  const load = refLoad !== null && loads.includes(refLoad) ? refLoad : (loads[0] ?? null);
-  const atLoad = load === null ? [] : speed.filter((p) => p.load === load);
-  const atDates = [...new Set(atLoad.map((p) => p.date))].sort();
+  // Speed: singles of the last 8 weeks against earlier ones, in one kind of sleeves for squat
+  // (the page's choice, else the sleeves of the latest timed single).
+  const singles = timed.filter((p) => p.reps === 1 && p.date >= from);
+  const sleeve: 'all' | 'none' | 'stiff' = !split
+    ? 'all'
+    : gear !== 'all'
+      ? gear
+      : singles.at(-1)?.stiff
+        ? 'stiff'
+        : 'none';
+  const trend = speedTrend(
+    singles.filter((p) => inGroup(sleeve, p.stiff)),
+    today,
+    unit,
+  );
+  const lineOf = (f: SpeedFit | null) =>
+    f
+      ? {
+          line: {
+            x1: f.lo,
+            y1: f.slope * f.lo + f.intercept,
+            x2: f.hi,
+            y2: f.slope * f.hi + f.intercept,
+          },
+        }
+      : {};
+  const asPoints = (list: typeof singles) =>
+    list.map((p) => ({ x: p.load, y: p.repTime, label: short(p.date) }));
+  const scatter: ScatterGroup[] = [
+    {
+      id: 'recent',
+      label: 'Last 8 weeks',
+      slot: slotOf(sleeve),
+      shape: 'circle',
+      points: asPoints(trend.recent),
+      ...lineOf(trend.recentFit),
+    },
+    {
+      id: 'earlier',
+      label: 'Earlier',
+      slot: 'muted',
+      shape: 'square',
+      points: asPoints(trend.earlier),
+      ...lineOf(trend.earlierFit),
+    },
+  ];
+  const sleeveNote = !split
+    ? ''
+    : sleeve === 'stiff'
+      ? ', in stiff sleeves'
+      : ', without stiff sleeves';
+  const secs = (v: number) => `${v.toFixed(2)} s`;
+  const headline =
+    trend.diff !== null && trend.at !== null && trend.recentAt !== null && trend.earlierAt !== null
+      ? `${
+          Math.abs(trend.diff) < REP_TIME_NOISE_S
+            ? 'About the same speed as before'
+            : `${Math.abs(trend.diff).toFixed(2)} s ${trend.diff < 0 ? 'faster' : 'slower'} than before`
+        } at ${num(trend.at)} ${unit}: ${secs(trend.recentAt)} now, ${secs(trend.earlierAt)} earlier.`
+      : trend.recent.length === 0
+        ? `No timed singles in the last 8 weeks${sleeveNote}.`
+        : trend.earlier.length === 0
+          ? 'Nothing timed before the last 8 weeks in this range to compare with. Try a longer range.'
+          : !trend.recentFit || !trend.earlierFit
+            ? 'Not enough for a trend yet: each period needs 3 timed singles at 2 or more weights.'
+            : 'Your recent singles are at weights you didn’t time before, so there’s nothing like-for-like yet.';
+
+  // The same weight × reps timed on different days, to follow over time.
+  // For squat, a repeat must be in the same sleeves: count each shown sleeve group apart.
+  const repeats = [
+    ...new Map(
+      groups
+        .flatMap((g) => repeatSets(timed.filter((p) => inGroup(g, p.stiff))))
+        .sort((a, b) => a.days - b.days)
+        .map((r) => [`${String(r.load)}x${String(r.reps)}`, r] as const),
+    ).values(),
+  ].sort((a, b) => b.days - a.days || b.load - a.load || a.reps - b.reps);
+  const keyOf = (r: { load: number; reps: number }) => `${String(r.load)}x${String(r.reps)}`;
+  const chosen = repeats.find((r) => keyOf(r) === refKey) ?? repeats[0] ?? null;
+  const atSet = chosen ? timed.filter((p) => p.load === chosen.load && p.reps === chosen.reps) : [];
+  const atDates = [...new Set(atSet.map((p) => p.date))].sort();
   const atSeries: Series[] = groups
     .map((g) => ({
       id: g,
       label: labelOf(g),
       slot: slotOf(g),
       values: atDates.map((d) => {
-        const p = atLoad.filter((x) => x.date === d && inGroup(g, x.stiff));
+        const p = atSet.filter((x) => x.date === d && inGroup(g, x.stiff));
         return p.length ? Math.min(...p.map((x) => x.repTime)) : null;
       }),
     }))
@@ -250,47 +318,59 @@ export function LiftsView() {
       </section>
 
       <section aria-labelledby="speed-h" className="flex flex-col gap-3">
-        <h2 id="speed-h" className="sr-only">
-          Speed
+        <h2 id="speed-h" className="font-semibold">
+          Faster at the same weight?
         </h2>
+        <p className="text-lead">{headline}</p>
         <ScatterChart
-          title="Singles: load against rep time"
+          title={`Singles: the last 8 weeks against earlier${sleeveNote}`}
           groups={scatter}
           xLabel={`Load (${unit})`}
           yLabel="Rep time (s)"
-          formatX={(v) => num(v)}
-          formatY={(v) => `${v.toFixed(2)} s`}
+          formatX={num}
+          xUnit={unit}
+          formatY={secs}
           empty="No timed singles in this range. Rep times go in Log, on each set."
         />
         <p className="text-small text-iron-2">
-          Lower is faster. Speed is only compared with your own earlier reps on this lift; it never
-          predicts a max.
+          Each line runs through that period’s singles, and both are read at a weight both periods
+          lifted. Lower is faster. Speed is only compared with your own earlier reps on this lift;
+          it never predicts a max.
         </p>
-        {loads.length > 0 && load !== null && (
+        {chosen ? (
           <div className="flex flex-col gap-2">
             <label className="flex flex-wrap items-center gap-2">
               <span className="font-semibold">Speed at</span>
               <select
                 className="min-h-11 rounded-md border border-iron-2 bg-surface px-3"
-                value={load}
+                value={keyOf(chosen)}
                 onChange={(e) => {
-                  setRefLoad(Number(e.target.value));
+                  setRefKey(e.target.value);
                 }}
               >
-                {loads.map((l) => (
-                  <option key={l} value={l}>
-                    {num(l)} {unit}
+                {repeats.map((r) => (
+                  <option key={keyOf(r)} value={keyOf(r)}>
+                    {num(r.load)} {unit} × {r.reps} ({r.days} days)
                   </option>
                 ))}
               </select>
             </label>
             <LineChart
-              title={`Rep time at ${num(load)} ${unit}, every day it was timed (s)`}
+              title={`Rep time at ${num(chosen.load)} ${unit} × ${String(chosen.reps)}, every day it was timed (s)`}
               dates={atDates}
               format={(v) => v.toFixed(2)}
               series={atSeries}
             />
+            <p className="text-small text-iron-2">
+              Any weight and reps timed on two or more days. On a day with several sets, the fastest
+              one.
+            </p>
           </div>
+        ) : (
+          <p className="text-iron-2">
+            No weight and reps timed on two different days yet. Time a repeat in Log to follow it
+            here.
+          </p>
         )}
       </section>
 
