@@ -123,9 +123,9 @@ describe('speed', () => {
   it('takes every timed made single, with its sleeves', () => {
     const p = speedPoints(sessions, exercises, 'squat', 'lb');
     expect(p).toEqual([
-      { date: '2026-06-22', load: 320, reps: 1, repTime: 1.22, stiff: true },
-      { date: '2026-11-18', load: 290, reps: 1, repTime: 1.173, stiff: false },
-      { date: '2026-11-25', load: 290, reps: 1, repTime: 1.19, stiff: false },
+      { date: '2026-06-22', load: 320, reps: 1, repTime: 1.22, stiff: true, max: false },
+      { date: '2026-11-18', load: 290, reps: 1, repTime: 1.173, stiff: false, max: false },
+      { date: '2026-11-25', load: 290, reps: 1, repTime: 1.19, stiff: false, max: false },
     ]);
   });
 
@@ -291,43 +291,45 @@ describe('review fixes', () => {
 });
 
 describe('speedTrend', () => {
-  const pt = (date: string, load: number, repTime: number): SpeedPoint => ({
+  const pt = (date: string, load: number, repTime: number, max = false): SpeedPoint => ({
     date,
     load,
     reps: 1,
     repTime,
     stiff: false,
+    max,
   });
   const earlier = [
     pt('2026-06-01', 250, 1.0),
     pt('2026-06-08', 270, 1.1),
     pt('2026-06-15', 290, 1.2),
   ];
-  const recent = [
-    pt('2026-11-02', 260, 0.95),
-    pt('2026-11-09', 280, 1.05),
-    pt('2026-11-16', 300, 1.15),
-  ];
 
-  it('reads both periods’ lines at a weight both lifted', () => {
-    const t = speedTrend([...earlier, ...recent], '2026-11-27', 'lb');
-    expect(t.recent).toHaveLength(3);
+  it('compares the middle rep time at a weight both periods lifted, grinds left out', () => {
+    const recent = [
+      pt('2026-11-02', 270, 1.08),
+      pt('2026-11-09', 270, 1.0),
+      pt('2026-11-12', 270, 1.02),
+      pt('2026-11-16', 290, 1.14),
+      // A max grind: shown, but it must not pull the comparison or the line.
+      pt('2026-11-20', 330, 5.0, true),
+    ];
+    const t = speedTrend([...earlier, ...recent], '2026-11-27');
+    expect(t.recent).toHaveLength(5);
     expect(t.earlier).toHaveLength(3);
-    // Recent loads 260–300, earlier 250–290: read at the recent middle (280).
-    expect(t).toMatchObject({ at: 280, recentAt: 1.05, earlierAt: 1.15, diff: -0.1 });
-    expect(t.recentFit?.slope).toBeCloseTo(0.005, 6);
+    // 270 was lifted 4 times across both periods, more than 290 (2): read there.
+    expect(t).toMatchObject({ at: 270, recentAt: 1.02, earlierAt: 1.1, diff: -0.08 });
+    expect(t.recentFit?.hi).toBe(290);
   });
 
-  it('says nothing like-for-like when the weights don’t meet, or a period is too thin', () => {
-    const heavier = recent.map((p) => ({ ...p, load: p.load + 100 }));
-    expect(speedTrend([...earlier, ...heavier], '2026-11-27', 'lb')).toMatchObject({
+  it('says nothing like-for-like when no weight was lifted in both periods', () => {
+    const elsewhere = [pt('2026-11-02', 260, 0.95), pt('2026-11-09', 280, 1.05)];
+    expect(speedTrend([...earlier, ...elsewhere], '2026-11-27')).toMatchObject({
       at: null,
       diff: null,
     });
-    const thin = speedTrend([...earlier, ...recent.slice(0, 2)], '2026-11-27', 'lb');
-    expect(thin.recentFit).toBeNull();
-    expect(thin.diff).toBeNull();
-    const oneLoad = recent.map((p) => ({ ...p, load: 280 }));
-    expect(speedTrend([...earlier, ...oneLoad], '2026-11-27', 'lb').recentFit).toBeNull();
+    // A shared weight that was only ever a max single doesn't count either.
+    const onlyMax = [pt('2026-11-02', 290, 3.1, true)];
+    expect(speedTrend([...earlier, ...onlyMax], '2026-11-27').at).toBeNull();
   });
 });

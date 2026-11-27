@@ -161,7 +161,6 @@ export function LiftsView() {
   const trend = speedTrend(
     singles.filter((p) => inGroup(sleeve, p.stiff)),
     today,
-    unit,
   );
   const lineOf = (f: SpeedFit | null) =>
     f
@@ -211,9 +210,7 @@ export function LiftsView() {
         ? `No timed singles in the last 8 weeks${sleeveNote}.`
         : trend.earlier.length === 0
           ? 'Nothing timed before the last 8 weeks in this range to compare with. Try a longer range.'
-          : !trend.recentFit || !trend.earlierFit
-            ? 'Not enough for a trend yet: each period needs 3 timed singles at 2 or more weights.'
-            : 'Your recent singles are at weights you didn’t time before, so there’s nothing like-for-like yet.';
+          : 'Your recent singles are at weights you didn’t time before, so there’s nothing like-for-like yet.';
 
   // The same weight × reps timed on different days, to follow over time.
   // For squat, a repeat must be in the same sleeves: count each shown sleeve group apart.
@@ -333,9 +330,10 @@ export function LiftsView() {
           empty="No timed singles in this range. Rep times go in Log, on each set."
         />
         <p className="text-small text-iron-2">
-          Each line runs through that period’s singles, and both are read at a weight both periods
-          lifted. Lower is faster. Speed is only compared with your own earlier reps on this lift;
-          it never predicts a max.
+          Compared at a weight you lifted in both periods: the middle rep time there in each. Lines
+          run through each period’s singles. Near-max grinds (RPE 9.5 or more, or meet attempts) are
+          shown but left out of both, since rep time shoots up close to a max. Lower is faster.
+          Speed is only compared with your own earlier reps on this lift; it never predicts a max.
         </p>
         {chosen ? (
           <div className="flex flex-col gap-2">

@@ -143,7 +143,7 @@ describe('Progress → Lifts speed', () => {
         ],
       },
     });
-    // Made-up numbers: earlier singles at 200–240, recent ones at 210–250, 0.1 s faster.
+    // Made-up numbers: earlier singles at 200–240, recent ones at 220–250; 220 is in both.
     const timedSessions = [
       timed('e1', addDays(today, -120), [
         [200, 1, 1.0],
@@ -154,7 +154,7 @@ describe('Progress → Lifts speed', () => {
         [220, 2, 1.25],
       ]),
       timed('e3', addDays(today, -100), [[240, 1, 1.2]]),
-      timed('r1', addDays(today, -20), [[210, 1, 0.95]]),
+      timed('r1', addDays(today, -20), [[220, 1, 1.0]]),
       timed('r2', addDays(today, -10), [[230, 1, 1.05]]),
       timed('r3', addDays(today, -3), [[250, 1, 1.15]]),
     ];
@@ -162,7 +162,7 @@ describe('Progress → Lifts speed', () => {
     window.history.pushState({}, '', '/progress');
     const { container } = render(<App />);
     expect(
-      await screen.findByText('0.10 s faster than before at 230 lb: 1.05 s now, 1.15 s earlier.'),
+      await screen.findByText('0.10 s faster than before at 220 lb: 1.00 s now, 1.10 s earlier.'),
     ).toBeVisible();
     // 220 × 2 was timed on two days: it can be followed over time.
     expect(screen.getByRole('option', { name: '220 lb × 2 (2 days)' })).toBeInTheDocument();

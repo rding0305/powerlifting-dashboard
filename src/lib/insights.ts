@@ -112,6 +112,8 @@ export interface SpeedPoint {
   reps: number;
   repTime: number;
   stiff: boolean;
+  /** A near-max single (RPE 9.5 or more, or an attempt): rep time shoots up there. */
+  max: boolean;
 }
 
 /** Every made, timed set of the competition lift, any rep count (the time is its timed rep). */
@@ -134,6 +136,7 @@ export function timedSets(
           reps: set.reps,
           repTime: set.repTime,
           stiff: lift === 'squat' && isStiff(s),
+          max: set.reps === 1 && (set.tag === 'attempt' || (set.rpe ?? 0) >= 9.5),
         });
       }
     }
@@ -200,46 +203,70 @@ function fitSpeed(points: readonly SpeedPoint[]): SpeedFit | null {
 export interface SpeedTrend {
   recent: SpeedPoint[];
   earlier: SpeedPoint[];
+  /** Lines through each period's singles, near-max grinds left out. */
   recentFit: SpeedFit | null;
   earlierFit: SpeedFit | null;
-  /** The load both periods are read at: inside both periods' loads. Null when they don't meet. */
+  /** A weight both periods lifted (short of a max), or null when they share none. */
   at: number | null;
+  /** The middle rep time at `at` in each period. */
   recentAt: number | null;
   earlierAt: number | null;
   /** recentAt − earlierAt in seconds: below zero is faster now. */
   diff: number | null;
 }
 
+const median = (xs: readonly number[]) => {
+  const v = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(v.length / 2);
+  return v.length % 2 ? (v[m] ?? 0) : ((v[m - 1] ?? 0) + (v[m] ?? 0)) / 2;
+};
+
 /**
  * Singles of the last `weeks` weeks against the ones before (pass points already narrowed to a
- * range and, for squat, one kind of sleeves): a straight line through each period, read at a
- * load both periods lifted. It compares speed with the athlete's own earlier reps; it never
- * predicts a max.
+ * range and, for squat, one kind of sleeves), compared at a weight both periods actually lifted:
+ * the middle rep time there in each. Near-max grinds stay out of the comparison and the lines,
+ * since rep time shoots up close to a max. It compares speed with the athlete's own earlier reps;
+ * it never predicts a max.
  */
-export function speedTrend(
-  points: readonly SpeedPoint[],
-  today: string,
-  unit: Unit,
-  weeks = 8,
-): SpeedTrend {
+export function speedTrend(points: readonly SpeedPoint[], today: string, weeks = 8): SpeedTrend {
   const cut = addDays(today, -weeks * 7);
   const recent = points.filter((p) => p.date > cut);
   const earlier = points.filter((p) => p.date <= cut);
-  const recentFit = fitSpeed(recent);
-  const earlierFit = fitSpeed(earlier);
-  const none = { at: null, recentAt: null, earlierAt: null, diff: null };
-  if (!recentFit || !earlierFit) return { recent, earlier, recentFit, earlierFit, ...none };
-  const lo = Math.max(recentFit.lo, earlierFit.lo);
-  const hi = Math.min(recentFit.hi, earlierFit.hi);
-  if (lo > hi) return { recent, earlier, recentFit, earlierFit, ...none };
-  // The middle of the recent loads, rounded to a plate step and kept inside both periods.
-  const sorted = recent.map((p) => p.load).sort((a, b) => a - b);
-  const median = sorted[Math.floor(sorted.length / 2)] ?? lo;
-  const step = unit === 'kg' ? 2.5 : 5;
-  const at = Math.min(hi, Math.max(lo, Math.round(median / step) * step));
-  const read = (f: SpeedFit) => Math.round((f.slope * at + f.intercept) * 100) / 100;
-  const recentAt = read(recentFit);
-  const earlierAt = read(earlierFit);
+  const sub = (list: SpeedPoint[]) => list.filter((p) => !p.max);
+  const recentFit = fitSpeed(sub(recent));
+  const earlierFit = fitSpeed(sub(earlier));
+  const byLoad = (list: SpeedPoint[]) => {
+    const m = new Map<number, number[]>();
+    for (const p of sub(list)) m.set(p.load, [...(m.get(p.load) ?? []), p.repTime]);
+    return m;
+  };
+  const r = byLoad(recent);
+  const e = byLoad(earlier);
+  // The shared weight with the most timed singles in both periods together (then the heaviest).
+  const at =
+    [...r.keys()]
+      .filter((load) => e.has(load))
+      .sort(
+        (a, b) =>
+          (r.get(b)?.length ?? 0) +
+            (e.get(b)?.length ?? 0) -
+            ((r.get(a)?.length ?? 0) + (e.get(a)?.length ?? 0)) || b - a,
+      )[0] ?? null;
+  if (at === null) {
+    return {
+      recent,
+      earlier,
+      recentFit,
+      earlierFit,
+      at,
+      recentAt: null,
+      earlierAt: null,
+      diff: null,
+    };
+  }
+  const round2 = (n: number) => Math.round(n * 1000) / 1000;
+  const recentAt = round2(median(r.get(at) ?? []));
+  const earlierAt = round2(median(e.get(at) ?? []));
   return {
     recent,
     earlier,
@@ -248,7 +275,7 @@ export function speedTrend(
     at,
     recentAt,
     earlierAt,
-    diff: Math.round((recentAt - earlierAt) * 100) / 100,
+    diff: Math.round((recentAt - earlierAt) * 1000) / 1000,
   };
 }
 

@@ -15,8 +15,10 @@ All notable changes to this project are recorded here, in
 ### Changed
 
 - Progress → Lifts, speed: "Faster at the same weight?" puts the last 8 weeks of singles against
-  earlier ones (in one kind of knee sleeves for squat), draws a straight line through each, and
-  says in one line how much faster or slower you are at a weight both periods lifted.
+  earlier ones (in one kind of knee sleeves for squat) and says in one line how much faster or
+  slower you are at a weight both periods actually lifted (the middle rep time there in each).
+  Near-max grinds (RPE 9.5 or more, attempts) are shown but kept out of the comparison and the
+  trend lines: a hitched max no longer makes a faster day read as slower.
 - "Speed at" now follows any weight × reps timed on two or more different days (270 × 2, 260 × 3),
   not only singles; several sets on one day count once.
 
