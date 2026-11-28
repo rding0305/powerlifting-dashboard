@@ -7,6 +7,7 @@ import {
   nextBlockFrom,
   progress,
   removeDay,
+  removeWeek,
   skipDay,
 } from './planEdit.js';
 import type { Block, Prescription } from './schemas.js';
@@ -124,6 +125,43 @@ describe('days', () => {
       [1, 2],
       [2, 1],
     ]);
+  });
+});
+
+describe('removing a week', () => {
+  const three: Block = {
+    ...block,
+    weeks: 3,
+    days: [
+      ...block.days,
+      { week: 3, day: 1, date: '2026-12-07', items: [rx({ id: 'p3' })] },
+      { week: 3, day: 2, items: [] },
+    ],
+  };
+
+  it('drops the week’s days and moves later weeks up one, dated a week earlier', () => {
+    const b = removeWeek(three, 2);
+    expect(b.weeks).toBe(2);
+    expect(b.days.map((d) => [d.week, d.day, d.date])).toEqual([
+      [1, 1, '2026-11-23'],
+      [1, 2, '2026-11-25'],
+      [2, 1, '2026-11-30'],
+      [2, 2, undefined],
+    ]);
+    expect(b.days[2]?.items).toBe(three.days[3]?.items);
+    // Earlier weeks are the same objects, untouched.
+    expect(b.days[0]).toBe(three.days[0]);
+  });
+
+  it('removes the last week without touching the others', () => {
+    const b = removeWeek(three, 3);
+    expect(b.weeks).toBe(2);
+    expect(b.days).toEqual(block.days);
+  });
+
+  it('never removes a block’s only week', () => {
+    const one: Block = { ...block, weeks: 1, days: block.days.filter((d) => d.week === 1) };
+    expect(removeWeek(one, 1)).toBe(one);
   });
 });
 

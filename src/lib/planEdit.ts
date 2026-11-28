@@ -159,6 +159,21 @@ export function moveDay(block: Block, week: number, day: number, date: string): 
   };
 }
 
+/**
+ * Remove a week and its days. Later weeks move up one and their dates a week earlier, so the
+ * block stays continuous. Sessions point at week numbers, so the caller refuses when that week or
+ * a later one has a logged session. A block's only week stays.
+ */
+export function removeWeek(block: Block, week: number): Block {
+  if (block.weeks <= 1) return block;
+  const days = block.days.flatMap((d) => {
+    if (d.week < week) return [d];
+    if (d.week === week) return [];
+    return [{ ...d, week: d.week - 1, ...(d.date ? { date: addDays(d.date, -7) } : {}) }];
+  });
+  return { ...block, weeks: block.weeks - 1, days };
+}
+
 /** Remove a day; later days in the week keep their numbers (sessions point at them). */
 export function removeDay(block: Block, week: number, day: number): Block {
   return { ...block, days: block.days.filter((d) => !(d.week === week && d.day === day)) };

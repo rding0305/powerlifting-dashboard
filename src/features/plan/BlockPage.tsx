@@ -14,7 +14,7 @@ import { Segmented } from '../../app/Segmented';
 import { Button, Page, Problem } from '../../app/ui';
 import { formatDay, todayIn } from '../../lib/dates';
 import { dayGrid, liftRows } from '../../lib/planViews';
-import { addDay, copyWeek, removeDay, setDay } from '../../lib/planEdit';
+import { addDay, copyWeek, removeDay, removeWeek, setDay } from '../../lib/planEdit';
 import {
   blockSchema,
   BLOCK_TYPES,
@@ -232,6 +232,9 @@ function BlockEditor({
 
   const days = draft.days.filter((d) => d.week === week);
   const weeks = Array.from({ length: draft.weeks }, (_, i) => i + 1);
+  const loggedWeeks = new Set(logged.flatMap((x) => (x.data.planned ? [x.data.planned.week] : [])));
+  // Removing a week renumbers the ones after it, and sessions point at week numbers.
+  const weekLocked = [...loggedWeeks].some((w) => w >= week);
 
   return (
     <Page title={draft.name || 'Block'}>
@@ -378,12 +381,29 @@ function BlockEditor({
         >
           Add a week
         </Button>
+        {draft.weeks > 1 && (
+          <Button
+            kind="subtle"
+            disabled={weekLocked || editing !== null}
+            onClick={() => {
+              change(removeWeek(draft, week));
+              setWeek(Math.min(week, draft.weeks - 1));
+            }}
+          >
+            Remove week {week}
+          </Button>
+        )}
       </div>
+      {draft.weeks > 1 && weekLocked && (
+        <p className="text-small text-iron-2">
+          Week {week} can’t be removed: it or a later week has logged sessions.
+        </p>
+      )}
 
       <CopyWeekForm
         key={week}
         weeks={draft.weeks}
-        loggedWeeks={new Set(logged.flatMap((x) => (x.data.planned ? [x.data.planned.week] : [])))}
+        loggedWeeks={loggedWeeks}
         from={week}
         unit={unit}
         onCopy={(to, step) => {

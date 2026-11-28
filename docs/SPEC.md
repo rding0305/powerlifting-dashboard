@@ -72,8 +72,8 @@ then uploaded, number-checked and reviewed on a Review tab.
   day moves, never onto a date that already has a planned day, and a skip comes off it.
 - **Log:** prefilled sets, load steppers, reps, RPE chips, rep time, set done; screen stays awake;
   the draft is kept on the phone until Save succeeds.
-- **Plan:** blocks as week × day grids; copy week with progression; start next block from this
-  one; meets.
+- **Plan:** blocks as week × day grids; copy week with progression; add or remove a week (later
+  weeks move up a week; not before a logged week); start next block from this one; meets.
 - **Progress:** e1RM per lift with tested maxes, weekly sets per lift and muscle, RPE and
   rep-time drift, bodyweight, block-vs-block.
 - **Review:** per athlete; download facts, upload report; steps Done / Not now (with a reason);

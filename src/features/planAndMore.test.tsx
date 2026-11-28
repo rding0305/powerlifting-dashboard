@@ -260,6 +260,41 @@ describe('Block editor safeguards', () => {
     });
   });
 
+  it('removes a week, but not one at or before a logged week', async () => {
+    const calls = stubApi(base, [
+      {
+        id: 's1',
+        data: {
+          athleteId: 'a1',
+          date: '2026-11-02',
+          planned: { blockId: 'b2', week: 1, day: 1 },
+          type: 'normal',
+          entries: [],
+          createdAt: '2026-11-02T20:00:00.000Z',
+        },
+      },
+    ]);
+    window.history.pushState({}, '', '/plan/b2?view=edit');
+    const { container } = render(<App />);
+    const user = userEvent.setup();
+    expect(await screen.findByRole('button', { name: 'Remove week 1' })).toBeDisabled();
+    expect(screen.getByText(/Week 1 can’t be removed/)).toBeVisible();
+    await expectNoAxeViolations(container);
+
+    await user.click(screen.getByRole('button', { name: 'Week 2' }));
+    await user.click(screen.getByRole('button', { name: 'Remove week 2' }));
+    expect(screen.queryByRole('button', { name: 'Week 2' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Week 1' })).toHaveAttribute('aria-pressed', 'true');
+    // The only week left is never removable.
+    expect(screen.queryByRole('button', { name: /Remove week/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save block' }));
+    expect(saved(calls)[0]).toMatchObject({
+      kind: 'block',
+      id: 'b2',
+      data: { weeks: 1, days: [{ week: 1, day: 1 }] },
+    });
+  });
+
   it('asks before deleting, and keeps a logged day', async () => {
     const calls = stubApi(base, [
       {
