@@ -19,7 +19,15 @@ All notable changes to this project are recorded here, in
   at the last set's reps), shown as "9, 8 @ 60 lb". Log fills each set with its own reps, Copy
   week's "+ Reps" adds to every set, and reports can suggest them (`perSet`).
 
+### Changed
+
+- Today, on a logged day: each exercise shows what was done in the big text, with "Planned: …"
+  under it (an exercise not logged still shows its plan and "Not logged").
+
 ### Fixed
+
+- Today, on a logged day: exercises added in Log that aren't in the plan now show, marked "Added
+  in this session, not in the plan". Before, they were saved but missing from Today.
 
 - Sign-in: autocorrect, auto-capitalisation and spellcheck are off on the username and on the
   password, including when the password is shown.

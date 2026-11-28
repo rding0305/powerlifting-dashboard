@@ -67,7 +67,9 @@ then uploaded, number-checked and reviewed on a Review tab.
   quiet. WCAG 2.2 AA in both themes; System / Light / Dark per device; tap targets ≥ 44 px.
 - Tabs: Today · Plan · Progress · Review · More, with an athlete switcher at the top (changed by
   part 6: name tabs, Board tab, More in the header).
-- **Today:** the planned day; each exercise shows last week's numbers beside it. A day not
+- **Today:** the planned day; each exercise shows last week's numbers beside it. Once logged,
+  each exercise shows what was done first with the plan under it, and exercises added in Log
+  are listed too. A day not
   logged can be skipped with a reason, and the skip undone; skipped days show as skipped, not
   missed, on Today and in Plan. A day not logged can also be moved to another date: only that
   day moves, never onto a date that already has a planned day, and a skip comes off it.

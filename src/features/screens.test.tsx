@@ -200,7 +200,7 @@ describe('Today and Log', () => {
     expect(Object.keys(window.localStorage).filter((k) => k.startsWith('draft:'))).toHaveLength(0);
     // Back on Today, the day shows as logged with its sets, not "Start session" again.
     expect(await screen.findByRole('link', { name: 'Edit this session' })).toBeVisible();
-    expect(screen.getByText('Done: 280 × 3 · 1.1s')).toBeVisible();
+    expect(screen.getByText('280 × 3 · 1.1s')).toBeVisible();
     expect(screen.queryByRole('link', { name: 'Start session' })).toBeNull();
   });
 
@@ -222,7 +222,7 @@ describe('Today and Log', () => {
     await user.click(screen.getByRole('button', { name: 'Set 1 done' }));
     await user.click(screen.getByRole('button', { name: 'Save session' }));
     expect(await screen.findByRole('link', { name: 'Edit this session' })).toBeVisible();
-    expect(screen.getByText('Done: 275 × 3 · 1.2s')).toBeVisible();
+    expect(screen.getByText('275 × 3 · 1.2s')).toBeVisible();
   });
 
   it('editing a session saved partway brings back the planned exercises not logged yet', async () => {
@@ -381,8 +381,20 @@ describe('Today and Log', () => {
     expect(screen.getByRole('heading', { name: 'Mesocycle 5, week 1 day 1' })).toBeVisible();
   });
 
-  it('shows what was done on a logged day instead of last time', async () => {
-    stubApi(withPlan, [
+  it('shows what was done on a logged day, the plan under it, and exercises added', async () => {
+    const pushdown = {
+      id: 'pd',
+      data: {
+        name: 'One Arm Tricep Pushdown',
+        aliases: [],
+        role: 'accessory',
+        primary: ['triceps'],
+        secondary: [],
+        loadType: 'machine',
+        defaultUnit: 'lb',
+      },
+    };
+    stubApi({ ...withPlan, exercises: [...withPlan.exercises, pushdown] }, [
       {
         id: 's1',
         data: {
@@ -396,13 +408,24 @@ describe('Today and Log', () => {
               prescriptionId: 'rx1',
               sets: [{ load: lb(280), reps: 3, tag: 'working', made: true, repTime: 1.1 }],
             },
+            {
+              exerciseId: 'pd',
+              sets: [1, 2].map(() => ({ load: lb(30), reps: 12, tag: 'working', made: true })),
+            },
           ],
           createdAt: `${today}T18:00:00.000Z`,
         },
       },
     ]);
-    render(<App />);
-    expect(await screen.findByText('Done: 280 × 3 · 1.1s')).toBeVisible();
+    const { container } = render(<App />);
+    const done = await screen.findByText('280 × 3 · 1.1s');
+    expect(done).toHaveClass('scoreboard');
+    expect(screen.getByText('Planned: 2 × 3 @ 275 lb')).toBeVisible();
+    const added = screen.getByText('One Arm Tricep Pushdown').closest('li');
+    if (!added) throw new Error('The added exercise has no row.');
+    expect(within(added).getByText('30 × 12 × 2')).toHaveClass('scoreboard');
+    expect(within(added).getByText('Added in this session, not in the plan')).toBeVisible();
+    await expectNoAxeViolations(container);
     expect(screen.getByRole('link', { name: 'Edit this session' })).toHaveAttribute(
       'href',
       '/log?session=s1',

@@ -306,6 +306,12 @@ function PlannedDayCard({
     logged?.data.entries
       .filter((e) => e.prescriptionId === prescriptionId)
       .flatMap((e) => e.sets) ?? [];
+  // Exercises logged that the plan doesn't have (added in Log, or whose plan row is gone).
+  const plannedIds = new Set(day.items.map((p) => p.id));
+  const added = (logged?.data.entries ?? []).filter(
+    (e) =>
+      e.sets.length > 0 && (e.prescriptionId === undefined || !plannedIds.has(e.prescriptionId)),
+  );
   return (
     <section aria-labelledby="planned-heading" className="flex flex-col gap-3">
       <div>
@@ -329,12 +335,20 @@ function PlannedDayCard({
               <span className="font-semibold">
                 {exercises.get(p.exerciseId)?.name ?? 'Unknown exercise'}
               </span>
-              <span className="scoreboard text-lead">{prescriptionText(p, unit)}</span>
+              {logged && sets.length > 0 ? (
+                // What was done leads; the plan it followed sits under it.
+                <>
+                  <span className="scoreboard text-lead">{setsText(sets, unit)}</span>
+                  <span className="text-small text-iron-2">
+                    Planned: {prescriptionText(p, unit)}
+                  </span>
+                </>
+              ) : (
+                <span className="scoreboard text-lead">{prescriptionText(p, unit)}</span>
+              )}
               {p.note && <span className="text-small text-iron-2">{p.note}</span>}
               {logged ? (
-                <span className="text-small text-iron-2">
-                  {sets.length > 0 ? `Done: ${setsText(sets, unit)}` : 'Not logged'}
-                </span>
+                sets.length === 0 && <span className="text-small text-iron-2">Not logged</span>
               ) : (
                 <span className="text-small text-iron-2">
                   {last ? `Last time: ${setsText(last.sets, unit)}` : 'No earlier sets'}
@@ -343,7 +357,16 @@ function PlannedDayCard({
             </li>
           );
         })}
-        {day.items.length === 0 && (
+        {added.map((e, i) => (
+          <li key={`added-${String(i)}`} className="flex flex-col gap-0.5 px-4 py-3">
+            <span className="font-semibold">
+              {exercises.get(e.exerciseId)?.name ?? 'Unknown exercise'}
+            </span>
+            <span className="scoreboard text-lead">{setsText(e.sets, unit)}</span>
+            <span className="text-small text-iron-2">Added in this session, not in the plan</span>
+          </li>
+        ))}
+        {day.items.length === 0 && added.length === 0 && (
           <li className="px-4 py-3 text-iron-2">Nothing planned on this day.</li>
         )}
       </ol>
