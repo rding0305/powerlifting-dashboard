@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Block, Session } from './schemas.js';
 import {
+  lastLogged,
   lastTime,
   loggedFor,
   nextPlanned,
@@ -206,5 +207,52 @@ describe('next planned day', () => {
     expect(nextPlanned([{ id: 'n', data: { ...b, days } }], 'a', '2026-11-28')?.day.date).toBe(
       '2026-12-02',
     );
+  });
+});
+
+describe('lastLogged (planning)', () => {
+  const s = (
+    date: string,
+    reps: number,
+    planned?: { blockId: string; week: number; day: number },
+  ): { id: string; data: Session } => ({
+    id: `${date}-${String(reps)}`,
+    data: {
+      athleteId: 'a',
+      date,
+      type: 'normal',
+      createdAt: `${date}T12:00:00Z`,
+      ...(planned ? { planned } : {}),
+      entries: [
+        {
+          exerciseId: 'push',
+          sets: [
+            { load: lb(20), reps: 15, tag: 'warm-up', made: true },
+            { load: lb(30), reps, tag: 'working', made: true },
+          ],
+        },
+      ],
+    },
+  });
+  const b = { id: 'b1', athleteId: 'a', startDate: '2026-11-09' };
+  const sessions = [
+    s('2026-11-02', 10),
+    s('2026-11-12', 11, { blockId: 'b1', week: 1, day: 3 }),
+    s('2026-11-19', 12, { blockId: 'b1', week: 2, day: 3 }),
+  ];
+
+  it('gives the latest earlier week of this block, working sets only', () => {
+    const r = lastLogged(sessions, b, 'push', { week: 3 });
+    expect(r).toMatchObject({ week: 2, date: '2026-11-19' });
+    expect(r?.sets.map((x) => x.reps)).toEqual([12]);
+    expect(lastLogged(sessions, b, 'push', { week: 2 })?.week).toBe(1);
+  });
+
+  it('falls back to before the block for its first week, and to nothing', () => {
+    expect(lastLogged(sessions, b, 'push', { week: 1 })).toMatchObject({
+      week: null,
+      date: '2026-11-02',
+    });
+    expect(lastLogged(sessions, b, 'squat', { week: 3 })).toBeNull();
   });
 });

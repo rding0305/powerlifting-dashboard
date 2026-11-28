@@ -213,6 +213,9 @@ export interface PrescriptionCompliance {
   loggedSets: number;
   /** Mean logged load minus the planned weight (kg), when the plan named a weight. */
   loadDiffKg: number | null;
+  /** The exercise done instead (swapped in Log), if any, and its working sets. */
+  swappedFor: string | null;
+  swappedSets: number;
 }
 
 export interface WeekCompliance {
@@ -276,9 +279,16 @@ export function daysCompliance(
     for (const p of day.items) {
       const sets = daySessions
         .flatMap((s) => s.entries)
-        .filter((e) => e.prescriptionId === p.id)
+        // A swap whose plan line was since changed to that exercise follows the plan.
+        .filter(
+          (e) =>
+            e.prescriptionId === p.id || (e.replaces === p.id && e.exerciseId === p.exerciseId),
+        )
         .flatMap((e) => e.sets)
         .filter(isWorkingSet);
+      const swaps = daySessions
+        .flatMap((s) => s.entries)
+        .filter((e) => e.replaces === p.id && e.exerciseId !== p.exerciseId);
       const loads = sets.flatMap((s) => (s.load ? [toKg(s.load)] : []));
       const avg = mean(loads);
       prescriptions.push({
@@ -292,6 +302,8 @@ export function daysCompliance(
           p.load.kind === 'weight' && avg !== null
             ? Math.round((avg - toKg(p.load.weight)) * 100) / 100
             : null,
+        swappedFor: swaps[0]?.exerciseId ?? null,
+        swappedSets: swaps.flatMap((e) => e.sets).filter(isWorkingSet).length,
       });
     }
   }

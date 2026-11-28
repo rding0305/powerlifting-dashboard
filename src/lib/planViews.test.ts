@@ -210,4 +210,24 @@ describe('liftRows', () => {
     // Logged but partly: the paused squat in week 1 was missed (no session), so it's the plan.
     expect(rows[2]?.cells[0]).toMatchObject({ load: 160, planned: true });
   });
+
+  it('reads a swap as done once its plan line names that exercise', () => {
+    // Week 2's paused squat saved as a swap (the plan was then fixed to the same exercise).
+    const swapped = sessions.map((s) =>
+      s.id === 's3'
+        ? {
+            ...s,
+            data: {
+              ...s.data,
+              entries: [{ exerciseId: 'psq', replaces: 'g', sets: [set(162.5, 3, 'working')] }],
+            },
+          }
+        : s,
+    );
+    const rows = liftRows('b1', block, swapped, exercises, 'lb');
+    expect(rows.find((r) => r.key === 'psq:work')?.cells[1]).toMatchObject({
+      load: 162.5,
+      planned: false,
+    });
+  });
 });

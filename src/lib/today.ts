@@ -187,6 +187,35 @@ export function setsText(sets: readonly LoggedSet[], unit: Unit): string {
   return times.length > 0 ? `${body} · ${times.join(', ')}s` : body;
 }
 
+/**
+ * For planning a block's day: the last working sets of an exercise logged before it. Sessions of
+ * this block count from earlier weeks (whatever their date); others count if dated before the
+ * day (or, for a day with no date, before the block starts). `week` is set when the sets come
+ * from this block.
+ */
+export function lastLogged(
+  sessions: readonly Rec<Session>[],
+  block: { id: string; athleteId: string; startDate: string },
+  exerciseId: string,
+  before: { week: number; date?: string | undefined },
+): { date: string; week: number | null; sets: LoggedSet[] } | null {
+  let best: { date: string; week: number | null; sets: LoggedSet[] } | null = null;
+  for (const s of sessions) {
+    if (s.data.athleteId !== block.athleteId) continue;
+    const week = s.data.planned?.blockId === block.id ? s.data.planned.week : null;
+    const earlier =
+      week !== null ? week < before.week : s.data.date < (before.date ?? block.startDate);
+    if (!earlier) continue;
+    if (best && (s.data.date < best.date || (s.data.date === best.date && week === null))) continue;
+    const sets = s.data.entries
+      .filter((e) => e.exerciseId === exerciseId)
+      .flatMap((e) => e.sets)
+      .filter((x) => x.tag !== 'warm-up');
+    if (sets.length > 0) best = { date: s.data.date, week, sets };
+  }
+  return best;
+}
+
 /** The most recent sets of an exercise before `date` (from any session), or null. */
 export function lastTime(
   sessions: readonly Rec<Session>[],

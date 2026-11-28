@@ -180,3 +180,54 @@ export function removeWeek(block: Block, week: number): Block {
 export function removeDay(block: Block, week: number, day: number): Block {
   return { ...block, days: block.days.filter((d) => !(d.week === week && d.day === day)) };
 }
+
+/** Which planned days a swap changes: just that one, or that day number in later weeks too. */
+export type SwapScope = 'day' | 'later';
+
+/**
+ * The days a swap of one planned exercise would change: the swapped line itself, and with
+ * `later`, every line of the same exercise on the same day number in later weeks, except on days
+ * already logged (their sets followed the old exercise).
+ */
+export function swapTargets(
+  block: Block,
+  week: number,
+  day: number,
+  prescriptionId: string,
+  scope: SwapScope,
+  isLogged: (week: number, day: number) => boolean,
+): { week: number; day: number; prescriptionId: string }[] {
+  const from = block.days
+    .find((d) => d.week === week && d.day === day)
+    ?.items.find((p) => p.id === prescriptionId);
+  if (!from) return [];
+  const later =
+    scope === 'later'
+      ? block.days
+          .filter((d) => d.day === day && d.week > week && !isLogged(d.week, d.day))
+          .flatMap((d) =>
+            d.items
+              .filter((p) => p.exerciseId === from.exerciseId)
+              .map((p) => ({ week: d.week, day: d.day, prescriptionId: p.id })),
+          )
+      : [];
+  return [{ week, day, prescriptionId }, ...later];
+}
+
+/** Point the given plan lines at another exercise; their sets, reps and load stay. */
+export function swapExercise(
+  block: Block,
+  targets: readonly { week: number; day: number; prescriptionId: string }[],
+  exerciseId: string,
+): Block {
+  const hit = (d: PlannedDay, p: Prescription) =>
+    targets.some((t) => t.week === d.week && t.day === d.day && t.prescriptionId === p.id);
+  return {
+    ...block,
+    days: block.days.map((d) =>
+      d.items.some((p) => hit(d, p))
+        ? { ...d, items: d.items.map((p) => (hit(d, p) ? { ...p, exerciseId } : p)) }
+        : d,
+    ),
+  };
+}

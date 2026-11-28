@@ -266,6 +266,35 @@ describe('weekCompliance', () => {
     ]);
   });
 
+  it('notes an exercise done instead of the planned one, without counting it as planned sets', () => {
+    const c = weekCompliance('b1', block, 1, [
+      session(
+        '2026-11-23',
+        [{ exerciseId: 'pushdown', replaces: 'rx1', sets: [set({}), set({})] }],
+        {
+          planned: { blockId: 'b1', week: 1, day: 1 },
+        },
+      ),
+    ]);
+    expect(c.prescriptions[0]).toMatchObject({
+      prescriptionId: 'rx1',
+      loggedSets: 0,
+      swappedFor: 'pushdown',
+      swappedSets: 2,
+      loadDiffKg: null,
+    });
+  });
+
+  it('counts a swap as the plan once the plan line names that exercise', () => {
+    // rx1 is planned as squat; a saved swap to squat (the plan was fixed after the fact).
+    const c = weekCompliance('b1', block, 1, [
+      session('2026-11-23', [{ exerciseId: 'squat', replaces: 'rx1', sets: [set({}), set({})] }], {
+        planned: { blockId: 'b1', week: 1, day: 1 },
+      }),
+    ]);
+    expect(c.prescriptions[0]).toMatchObject({ loggedSets: 2, swappedFor: null, swappedSets: 0 });
+  });
+
   it('ignores sessions linked to another block', () => {
     const c = weekCompliance('b1', block, 1, [
       session('2026-11-23', [], { planned: { blockId: 'other', week: 1, day: 1 } }),

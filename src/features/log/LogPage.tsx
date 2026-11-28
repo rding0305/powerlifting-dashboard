@@ -20,6 +20,7 @@ import {
   draftStorageKey,
   newEntry,
   nextSet,
+  swapEntry,
   toSession,
   withPlan,
   type Draft,
@@ -273,6 +274,11 @@ function LogEditor({
           key={entry.key}
           entry={entry}
           exercise={exercises.get(entry.exerciseId)}
+          plannedName={entry.planned ? exercises.get(entry.planned.exerciseId)?.name : undefined}
+          choices={sortedExercises}
+          onSwap={(exerciseId) => {
+            update(swapEntry(draft, entry.key, exerciseId));
+          }}
           unit={unit}
           last={lastTime(data.sessions, draft.athleteId, entry.exerciseId, draft.date)}
           onChange={(fn) => {
@@ -506,6 +512,9 @@ function PlateStrip({ load, unit }: { load: number; unit: 'lb' | 'kg' }) {
 function EntryCard({
   entry,
   exercise,
+  plannedName,
+  choices,
+  onSwap,
   unit,
   last,
   onChange,
@@ -513,12 +522,22 @@ function EntryCard({
 }: {
   entry: DraftEntry;
   exercise: Exercise | undefined;
+  /** The planned exercise's name (for a swap, the one it replaced). */
+  plannedName: string | undefined;
+  choices: { id: string; data: Exercise }[];
+  onSwap: (exerciseId: string) => void;
   unit: 'lb' | 'kg';
   last: ReturnType<typeof lastTime>;
   onChange: (fn: (e: DraftEntry) => DraftEntry) => void;
   onRemove: () => void;
 }) {
   const headingId = useId();
+  const swapId = useId();
+  const [swapping, setSwapping] = useState(false);
+  const [swapTo, setSwapTo] = useState('');
+  // Only a plan line with no set done yet can be swapped (done sets belong to their exercise).
+  const canSwap =
+    (entry.prescriptionId ?? entry.replaces) !== undefined && !entry.sets.some((s) => s.done);
   const activeIndex = entry.sets.findIndex((s) => !s.done);
   const setAt = (i: number, patch: Partial<DraftSet>) => {
     onChange((e) => ({ ...e, sets: e.sets.map((s, j) => (j === i ? { ...s, ...patch } : s)) }));
@@ -530,19 +549,97 @@ function EntryCard({
           <h2 id={headingId} className="text-lead font-semibold">
             {exercise?.name ?? 'Unknown exercise'}
           </h2>
+          {entry.replaces && (
+            <p className="text-small text-iron-2">
+              Instead of {plannedName ?? 'the planned exercise'}
+            </p>
+          )}
           {entry.planned && <p className="scoreboard">{prescriptionText(entry.planned, unit)}</p>}
           <p className="text-small text-iron-2">
             {last ? `Last time: ${setsText(last.sets, unit)}` : 'No earlier sets'}
           </p>
         </div>
-        <Button
-          kind="subtle"
-          onClick={onRemove}
-          aria-label={`Remove ${exercise?.name ?? 'exercise'}`}
-        >
-          Remove
-        </Button>
+        <div className="flex gap-1">
+          {canSwap && !swapping && (
+            <Button
+              kind="quiet"
+              aria-label={`Swap ${exercise?.name ?? 'exercise'}`}
+              onClick={() => {
+                setSwapping(true);
+              }}
+            >
+              Swap
+            </Button>
+          )}
+          <Button
+            kind="subtle"
+            onClick={onRemove}
+            aria-label={`Remove ${exercise?.name ?? 'exercise'}`}
+          >
+            Remove
+          </Button>
+        </div>
       </div>
+      {swapping && canSwap && (
+        <div className="flex flex-col gap-2 rounded-md border border-iron p-3">
+          <label htmlFor={swapId} className="font-semibold">
+            Do instead
+          </label>
+          <select
+            id={swapId}
+            className={field}
+            value={swapTo}
+            onChange={(e) => {
+              setSwapTo(e.target.value);
+            }}
+          >
+            <option value="">Choose…</option>
+            {choices
+              .filter((c) => c.id !== entry.exerciseId)
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.data.name}
+                </option>
+              ))}
+          </select>
+          <p className="text-small text-iron-2">
+            The plan stays as written. After saving, Today offers to change the plan too.
+          </p>
+          <div className="flex gap-2">
+            <Button
+              disabled={!swapTo}
+              onClick={() => {
+                onSwap(swapTo);
+                setSwapping(false);
+                setSwapTo('');
+              }}
+            >
+              Swap
+            </Button>
+            <Button
+              kind="quiet"
+              onClick={() => {
+                setSwapping(false);
+                setSwapTo('');
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+      {entry.replaces && entry.planned && canSwap && !swapping && (
+        <div>
+          <Button
+            kind="quiet"
+            onClick={() => {
+              if (entry.planned) onSwap(entry.planned.exerciseId);
+            }}
+          >
+            Back to {plannedName ?? 'the plan'}
+          </Button>
+        </div>
+      )}
       <ol className="flex flex-col gap-2">
         {entry.sets.map((s, i) =>
           i === activeIndex ? (

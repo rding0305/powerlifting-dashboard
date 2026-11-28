@@ -69,14 +69,21 @@ then uploaded, number-checked and reviewed on a Review tab.
   part 6: name tabs, Board tab, More in the header).
 - **Today:** the planned day; each exercise shows last week's numbers beside it. Once logged,
   each exercise shows what was done first with the plan under it, and exercises added in Log
-  are listed too. A day not
+  are listed too. An exercise swapped in Log shows in its planned one's place ("Instead of …"),
+  with "Fix this day's plan" (the plan was written wrong) and "Use from now on" (also that day
+  number in later weeks not logged yet); a past day's plan never changes on its own
+  (coach, 2026-11-28). A day not
   logged can be skipped with a reason, and the skip undone; skipped days show as skipped, not
   missed, on Today and in Plan. A day not logged can also be moved to another date: only that
   day moves, never onto a date that already has a planned day, and a skip comes off it.
 - **Log:** prefilled sets, load steppers, reps, RPE chips, rep time, set done; screen stays awake;
-  the draft is kept on the phone until Save succeeds.
+  the draft is kept on the phone until Save succeeds. A planned exercise with no set done can be
+  swapped for another; the swap keeps its place and planned sets and is saved as done instead of
+  that plan line, not as the plan (coach, 2026-11-28).
 - **Plan:** blocks as week × day grids; copy week with progression; add or remove a week (later
-  weeks move up a week; not before a logged week); start next block from this one; meets.
+  weeks move up a week; not before a logged week); start next block from this one; meets. While
+  editing, each exercise shows what was last logged of it before that day (an earlier week of
+  the block, or before the block) (coach, 2026-11-28).
 - **Progress:** e1RM per lift with tested maxes, weekly sets per lift and muscle, RPE and
   rep-time drift, bodyweight, block-vs-block.
 - **Review:** per athlete; download facts, upload report; steps Done / Not now (with a reason);

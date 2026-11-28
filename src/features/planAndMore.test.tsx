@@ -350,6 +350,51 @@ describe('Block editor safeguards', () => {
     });
   });
 
+  it('shows what was last logged of each exercise while planning the next week', async () => {
+    const twoWeeks = {
+      ...base,
+      blocks: [
+        {
+          id: 'b2',
+          data: {
+            ...block('Mesocycle 4', '2026-11-02', 'active'),
+            days: [
+              { week: 1, day: 1, date: '2026-11-02', items: [rx] },
+              { week: 2, day: 1, date: '2026-11-09', items: [{ ...rx, id: 'rx2' }] },
+            ],
+          },
+        },
+      ],
+    };
+    const set = { load: { value: 275, unit: 'lb' }, reps: 4, tag: 'working', made: true };
+    stubApi(twoWeeks, [
+      {
+        id: 's1',
+        data: {
+          athleteId: 'a1',
+          date: '2026-11-02',
+          planned: { blockId: 'b2', week: 1, day: 1 },
+          type: 'normal',
+          entries: [{ exerciseId: 'sq', prescriptionId: 'rx1', sets: [set, set, set] }],
+          createdAt: '2026-11-02T20:00:00.000Z',
+        },
+      },
+    ]);
+    window.history.pushState({}, '', '/plan/b2?view=edit');
+    const { container } = render(<App />);
+    const user = userEvent.setup();
+    // Week 1 has nothing logged before it.
+    expect(await screen.findByRole('button', { name: 'Week 1' })).toBeVisible();
+    expect(screen.queryByText(/Last logged/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Week 2' }));
+    expect(screen.getByText('Last logged, week 1: 275 × 4 × 3')).toBeVisible();
+    await expectNoAxeViolations(container);
+    // Still there while the exercise is being edited.
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByLabelText('Exercise')).toBeVisible();
+    expect(screen.getByText('Last logged, week 1: 275 × 4 × 3')).toBeVisible();
+  });
+
   it('asks before deleting, and keeps a logged day', async () => {
     const calls = stubApi(base, [
       {

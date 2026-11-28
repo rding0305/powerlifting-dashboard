@@ -154,7 +154,13 @@ export function liftRows(
       // One cell per week: the first day that has this lift.
       if (row.cells.some((c) => c.week === d.week)) continue;
       const sets = logged
-        ? logged.data.entries.filter((x) => x.prescriptionId === p.id).flatMap((x) => x.sets)
+        ? logged.data.entries
+            // A swap whose plan line was since changed to that exercise follows the plan.
+            .filter(
+              (x) =>
+                x.prescriptionId === p.id || (x.replaces === p.id && x.exerciseId === p.exerciseId),
+            )
+            .flatMap((x) => x.sets)
         : [];
       const made = sets.filter((s) => s.made && s.load);
       let cell: Omit<LiftCell, 'change'>;

@@ -434,6 +434,165 @@ describe('Today and Log', () => {
     expect(within(week).getByRole('button', { name: /logged, today$/ })).toBeVisible();
   });
 
+  describe('swaps', () => {
+    const exercise = (id: string, name: string) => ({
+      id,
+      data: {
+        name,
+        aliases: [],
+        role: 'accessory',
+        primary: ['triceps'],
+        secondary: [],
+        loadType: 'machine',
+        defaultUnit: 'lb',
+      },
+    });
+    const ext = (id: string) => ({
+      id,
+      exerciseId: 'ext',
+      sets: 1,
+      reps: { kind: 'amrap' },
+      load: { kind: 'weight', weight: lb(40) },
+      tag: 'working',
+    });
+    const [block] = withPlan.blocks;
+    if (!block) throw new Error('test setup: no block');
+    const swapPlan = {
+      ...withPlan,
+      exercises: [
+        ...withPlan.exercises,
+        exercise('ext', 'Tricep Extension'),
+        exercise('pd', 'One Arm Tricep Pushdown'),
+      ],
+      blocks: [
+        {
+          id: 'b1',
+          data: {
+            ...block.data,
+            weeks: 2,
+            days: [
+              { week: 1, day: 1, date: today, items: [ext('e1')] },
+              { week: 2, day: 1, date: addDays(today, 7), items: [ext('e2')] },
+            ],
+          },
+        },
+      ],
+    };
+
+    it('swaps a planned exercise in Log, and saves what it replaced', async () => {
+      const calls = stubApi(swapPlan);
+      render(<App />);
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('link', { name: 'Start session' }));
+      await user.click(await screen.findByRole('button', { name: 'Swap Tricep Extension' }));
+      await user.selectOptions(screen.getByLabelText('Do instead'), 'One Arm Tricep Pushdown');
+      await user.click(screen.getByRole('button', { name: 'Swap' }));
+      expect(screen.getByRole('heading', { name: 'One Arm Tricep Pushdown' })).toBeVisible();
+      expect(screen.getByText('Instead of Tricep Extension')).toBeVisible();
+      await user.type(screen.getByLabelText('Reps'), '15');
+      await user.click(screen.getByRole('button', { name: 'Set 1 done' }));
+      await user.click(screen.getByRole('button', { name: 'Save session' }));
+      const save = calls.find((c) => c.path === '/api/edit/save');
+      expect(save?.body).toMatchObject({
+        kind: 'session',
+        data: { entries: [{ exerciseId: 'pd', replaces: 'e1', sets: [{ reps: 15 }] }] },
+      });
+    });
+
+    it('shows a swap on Today, and changes the plan from now on when asked', async () => {
+      const calls = stubApi(swapPlan, [
+        {
+          id: 's1',
+          data: {
+            athleteId: 'a1',
+            date: today,
+            planned: { blockId: 'b1', week: 1, day: 1 },
+            type: 'normal',
+            entries: [
+              {
+                exerciseId: 'pd',
+                replaces: 'e1',
+                sets: [{ load: lb(30), reps: 12, tag: 'working', made: true }],
+              },
+            ],
+            createdAt: `${today}T18:00:00.000Z`,
+          },
+        },
+      ]);
+      const { container } = render(<App />);
+      const row = (await screen.findByText('One Arm Tricep Pushdown')).closest('li');
+      if (!row) throw new Error('The swap has no row.');
+      expect(within(row).getByText('30 × 12')).toHaveClass('scoreboard');
+      expect(
+        within(row).getByText('Instead of Tricep Extension (1 × AMRAP @ 40 lb)'),
+      ).toBeVisible();
+      expect(within(row).getByText(/also day 1 of week 2/)).toBeVisible();
+      expect(screen.queryByText('Not logged')).toBeNull();
+      expect(screen.queryByText('Added in this session, not in the plan')).toBeNull();
+      await expectNoAxeViolations(container);
+
+      const user = userEvent.setup();
+      await user.click(within(row).getByRole('button', { name: 'Use from now on' }));
+      const saves = calls.filter((c) => c.path === '/api/edit/save').map((c) => c.body);
+      expect(saves[0]).toMatchObject({
+        kind: 'block',
+        data: {
+          days: [
+            { items: [{ id: 'e1', exerciseId: 'pd' }] },
+            { items: [{ id: 'e2', exerciseId: 'pd' }] },
+          ],
+        },
+      });
+      expect(saves[1]).toMatchObject({
+        kind: 'session',
+        id: 's1',
+        data: { entries: [{ exerciseId: 'pd', prescriptionId: 'e1' }] },
+      });
+      // (The save also carries the record as it was, to catch a change made elsewhere.)
+      const sent = JSON.stringify((saves[1] as { data: unknown }).data);
+      expect(sent).not.toContain('replaces');
+      expect(sent).not.toContain('createdAt');
+      // Now it is the plan: done as planned, nothing left to offer.
+      expect(await screen.findByText('Planned: 1 × AMRAP @ 40 lb')).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Use from now on' })).toBeNull();
+    });
+
+    it('fixes only this day’s plan when the plan was written wrong', async () => {
+      const calls = stubApi(swapPlan, [
+        {
+          id: 's1',
+          data: {
+            athleteId: 'a1',
+            date: today,
+            planned: { blockId: 'b1', week: 1, day: 1 },
+            type: 'normal',
+            entries: [
+              {
+                exerciseId: 'pd',
+                replaces: 'e1',
+                sets: [{ load: lb(30), reps: 12, tag: 'working', made: true }],
+              },
+            ],
+            createdAt: `${today}T18:00:00.000Z`,
+          },
+        },
+      ]);
+      render(<App />);
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Fix this day’s plan' }));
+      const block = calls.find((c) => c.path === '/api/edit/save')?.body;
+      expect(block).toMatchObject({
+        kind: 'block',
+        data: {
+          days: [
+            { items: [{ id: 'e1', exerciseId: 'pd' }] },
+            { items: [{ id: 'e2', exerciseId: 'ext' }] },
+          ],
+        },
+      });
+    });
+  });
+
   it('starts from the gear worn last time and saves a change to it', async () => {
     const earlier = {
       id: 's0',

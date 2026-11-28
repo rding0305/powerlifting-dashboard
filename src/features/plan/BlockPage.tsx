@@ -24,7 +24,7 @@ import {
   type PlannedDay,
   type Prescription,
 } from '../../lib/schemas';
-import { prescriptionText } from '../../lib/today';
+import { lastLogged, prescriptionText, setsText } from '../../lib/today';
 import { DaysGrid, LiftsGrid } from './BlockViews';
 import { field, newId, STATUS_LABEL, TYPE_LABEL } from './shared';
 
@@ -200,6 +200,18 @@ function BlockEditor({
   const loggedOn = (week: number, day: number) =>
     logged.find((s) => s.data.planned?.week === week && s.data.planned.day === day)?.id ?? null;
   const ids = { name: useId(), type: useId(), status: useId(), start: useId(), goal: useId() };
+  /** What was last logged of an exercise before a day, to plan from ("Week 2: 30 × 12 × 2"). */
+  const lastFor = (d: PlannedDay) => (exerciseId: string) => {
+    const l = lastLogged(
+      data.sessions,
+      { id: block.id, athleteId: draft.athleteId, startDate: draft.startDate },
+      exerciseId,
+      { week: d.week, date: d.date },
+    );
+    if (!l) return null;
+    const when = l.week !== null ? `week ${String(l.week)}` : formatDay(l.date);
+    return `Last logged, ${when}: ${setsText(l.sets, unit)}`;
+  };
 
   const change = (next: Block) => {
     setDraft(next);
@@ -349,6 +361,7 @@ function BlockEditor({
           unit={unit}
           names={names}
           exercises={exercises}
+          lastFor={lastFor(d)}
           onChange={(next) => {
             change(setDay(draft, next));
           }}
@@ -489,6 +502,7 @@ function DayCard({
   unit,
   names,
   exercises,
+  lastFor,
   onChange,
   onRemove,
   editing: openForm,
@@ -501,6 +515,8 @@ function DayCard({
   unit: 'lb' | 'kg';
   names: Map<string, string>;
   exercises: Rec<Exercise>[];
+  /** The last logged sets of an exercise before this day, as text, or null. */
+  lastFor: (exerciseId: string) => string | null;
   onChange: (day: PlannedDay) => void;
   onRemove: () => void;
   /** The one open exercise form in the whole block (`week-day:id`), or null. */
@@ -584,6 +600,7 @@ function DayCard({
                 initial={p}
                 unit={unit}
                 exercises={exercises}
+                lastFor={lastFor}
                 onDone={(next) => {
                   if (next)
                     onChange({ ...day, items: day.items.map((x) => (x.id === p.id ? next : x)) });
@@ -596,6 +613,7 @@ function DayCard({
                   <p className="font-semibold">{names.get(p.exerciseId) ?? 'Unknown exercise'}</p>
                   <p className="scoreboard">{prescriptionText(p, unit)}</p>
                   {p.note && <p className="text-small text-iron-2">{p.note}</p>}
+                  <LastLogged text={lastFor(p.exerciseId)} />
                 </div>
                 <div className="flex gap-1">
                   {i > 0 && (
@@ -637,6 +655,7 @@ function DayCard({
           initial={null}
           unit={unit}
           exercises={exercises}
+          lastFor={lastFor}
           onDone={(next) => {
             if (next) onChange({ ...day, items: [...day.items, next] });
             setEditing(null);
@@ -659,15 +678,22 @@ function DayCard({
   );
 }
 
+/** The last logged sets, shown while planning so the next week can be set from them. */
+function LastLogged({ text }: { text: string | null }) {
+  return text ? <p className="text-small text-iron-2 tabular">{text}</p> : null;
+}
+
 function PrescriptionForm({
   initial,
   unit,
   exercises,
+  lastFor,
   onDone,
 }: {
   initial: Prescription | null;
   unit: 'lb' | 'kg';
   exercises: Rec<Exercise>[];
+  lastFor: (exerciseId: string) => string | null;
   onDone: (p: Prescription | null) => void;
 }) {
   const ids = {
@@ -811,6 +837,7 @@ function PrescriptionForm({
             </option>
           ))}
         </select>
+        {exerciseId && <LastLogged text={lastFor(exerciseId)} />}
       </div>
       <div className="grid grid-cols-3 gap-2">
         <div>

@@ -19,6 +19,16 @@ All notable changes to this project are recorded here, in
   at the last set's reps), shown as "9, 8 @ 60 lb". Log fills each set with its own reps, Copy
   week's "+ Reps" adds to every set, and reports can suggest them (`perSet`).
 
+- Swap an exercise in Log: a planned exercise with no set done has "Swap" ("Do instead"). The
+  swap takes its place and planned sets, and is saved as done instead of that line. Swapping an
+  exercise already added by hand keeps its sets, so a swap can be recorded after the fact.
+  Today shows it as "Instead of …" with "Fix this day's plan" and "Use from now on" (that day
+  number in later weeks too, not logged ones). Report facts note swaps (`swappedFor`,
+  `swappedSets`, `setsSwapped`) rather than calling the line missed.
+
+- The block editor shows what was last logged of each exercise ("Last logged, week 2: 30 × 12 ×
+  2"), under each exercise and while editing one, so the next week can be planned from it.
+
 ### Changed
 
 - Today, on a logged day: each exercise shows what was done in the big text, with "Planned: …"

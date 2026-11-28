@@ -3,7 +3,7 @@
  * between days; the planned session (with what was logged, or last time), the log button and the
  * daily log all follow the chosen day.
  */
-import { useId, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ApiError } from '../../app/api';
 import { useAthlete } from '../../app/athleteContext';
@@ -13,10 +13,11 @@ import { Button, Page, Problem } from '../../app/ui';
 import { formatDay, isIsoDate, todayIn } from '../../lib/dates';
 import { addDays } from '../../lib/days';
 import { backupAge, daysAgo } from '../../lib/status';
-import { moveDay, skipDay } from '../../lib/planEdit';
+import { moveDay, skipDay, swapExercise, swapTargets, type SwapScope } from '../../lib/planEdit';
 import {
   SKIP_REASONS,
   type Exercise,
+  type Prescription,
   type Session,
   type Skip,
   type SkipReason,
@@ -302,15 +303,25 @@ function PlannedDayCard({
   onMoved: (date: string) => void;
 }) {
   const { block, day } = refDay;
-  const done = (prescriptionId: string) =>
+  // A swap whose plan line now names the same exercise (the plan was fixed) follows the plan.
+  const done = (p: Prescription) =>
     logged?.data.entries
-      .filter((e) => e.prescriptionId === prescriptionId)
+      .filter(
+        (e) => e.prescriptionId === p.id || (e.replaces === p.id && e.exerciseId === p.exerciseId),
+      )
       .flatMap((e) => e.sets) ?? [];
+  /** Entries done instead of a plan line (swapped in Log). */
+  const swapsFor = (p: Prescription) =>
+    logged?.data.entries.filter(
+      (e) => e.replaces === p.id && e.exerciseId !== p.exerciseId && e.sets.length > 0,
+    ) ?? [];
   // Exercises logged that the plan doesn't have (added in Log, or whose plan row is gone).
   const plannedIds = new Set(day.items.map((p) => p.id));
   const added = (logged?.data.entries ?? []).filter(
     (e) =>
-      e.sets.length > 0 && (e.prescriptionId === undefined || !plannedIds.has(e.prescriptionId)),
+      e.sets.length > 0 &&
+      (e.prescriptionId === undefined || !plannedIds.has(e.prescriptionId)) &&
+      (e.replaces === undefined || !plannedIds.has(e.replaces)),
   );
   return (
     <section aria-labelledby="planned-heading" className="flex flex-col gap-3">
@@ -329,32 +340,63 @@ function PlannedDayCard({
       <ol className="divide-y divide-hairline rounded-lg bg-surface">
         {day.items.map((p) => {
           const last = lastTime(sessions, athleteId, p.exerciseId, date);
-          const sets = done(p.id);
-          return (
-            <li key={p.id} className="flex flex-col gap-0.5 px-4 py-3">
+          const sets = done(p);
+          const swaps = logged ? swapsFor(p) : [];
+          const swapRows = swaps.map((e, i) => (
+            <li key={`${p.id}-swap-${String(i)}`} className="flex flex-col gap-0.5 px-4 py-3">
               <span className="font-semibold">
-                {exercises.get(p.exerciseId)?.name ?? 'Unknown exercise'}
+                {exercises.get(e.exerciseId)?.name ?? 'Unknown exercise'}
               </span>
-              {logged && sets.length > 0 ? (
-                // What was done leads; the plan it followed sits under it.
-                <>
-                  <span className="scoreboard text-lead">{setsText(sets, unit)}</span>
-                  <span className="text-small text-iron-2">
-                    Planned: {prescriptionText(p, unit)}
-                  </span>
-                </>
-              ) : (
-                <span className="scoreboard text-lead">{prescriptionText(p, unit)}</span>
-              )}
-              {p.note && <span className="text-small text-iron-2">{p.note}</span>}
-              {logged ? (
-                sets.length === 0 && <span className="text-small text-iron-2">Not logged</span>
-              ) : (
-                <span className="text-small text-iron-2">
-                  {last ? `Last time: ${setsText(last.sets, unit)}` : 'No earlier sets'}
-                </span>
+              <span className="scoreboard text-lead">{setsText(e.sets, unit)}</span>
+              <span className="text-small text-iron-2">
+                Instead of {exercises.get(p.exerciseId)?.name ?? 'the planned exercise'} (
+                {prescriptionText(p, unit)})
+              </span>
+              {i === 0 && logged && sets.length === 0 && (
+                <SwapPlanControl
+                  refDay={refDay}
+                  session={logged}
+                  line={p}
+                  to={e.exerciseId}
+                  toName={exercises.get(e.exerciseId)?.name ?? 'the new exercise'}
+                  planName={exercises.get(p.exerciseId)?.name ?? 'another exercise'}
+                  sessions={sessions}
+                />
               )}
             </li>
+          ));
+          // Swapped and the planned exercise not done: the swap takes its place.
+          if (swaps.length > 0 && sets.length === 0) {
+            return <Fragment key={p.id}>{swapRows}</Fragment>;
+          }
+          return (
+            <Fragment key={p.id}>
+              <li className="flex flex-col gap-0.5 px-4 py-3">
+                <span className="font-semibold">
+                  {exercises.get(p.exerciseId)?.name ?? 'Unknown exercise'}
+                </span>
+                {logged && sets.length > 0 ? (
+                  // What was done leads; the plan it followed sits under it.
+                  <>
+                    <span className="scoreboard text-lead">{setsText(sets, unit)}</span>
+                    <span className="text-small text-iron-2">
+                      Planned: {prescriptionText(p, unit)}
+                    </span>
+                  </>
+                ) : (
+                  <span className="scoreboard text-lead">{prescriptionText(p, unit)}</span>
+                )}
+                {p.note && <span className="text-small text-iron-2">{p.note}</span>}
+                {logged ? (
+                  sets.length === 0 && <span className="text-small text-iron-2">Not logged</span>
+                ) : (
+                  <span className="text-small text-iron-2">
+                    {last ? `Last time: ${setsText(last.sets, unit)}` : 'No earlier sets'}
+                  </span>
+                )}
+              </li>
+              {swapRows}
+            </Fragment>
           );
         })}
         {added.map((e, i) => (
@@ -386,6 +428,112 @@ function PlannedDayCard({
         {(!logged || day.skipped) && <SkipControl refDay={refDay} />}
       </div>
     </section>
+  );
+}
+
+/**
+ * After a swap in Log: change the plan to the exercise that was done, on this day only (the plan
+ * was wrong) or on this day number in later weeks too (the swap is for good). The session's swap
+ * then follows the plan line, so it counts as done as planned.
+ */
+function SwapPlanControl({
+  refDay,
+  session,
+  line,
+  to,
+  toName,
+  planName,
+  sessions,
+}: {
+  refDay: PlannedRef;
+  session: Rec<Session>;
+  line: Prescription;
+  to: string;
+  toName: string;
+  planName: string;
+  sessions: readonly Rec<Session>[];
+}) {
+  const { save } = useData();
+  const { blockId, block, day } = refDay;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const isLogged = (week: number, dayNumber: number) =>
+    sessions.some(
+      (s) =>
+        s.data.planned?.blockId === blockId &&
+        s.data.planned.week === week &&
+        s.data.planned.day === dayNumber,
+    );
+  const targets = (scope: SwapScope) =>
+    swapTargets(block, day.week, day.day, line.id, scope, isLogged);
+  const laterWeeks = [
+    ...new Set(
+      targets('later')
+        .slice(1)
+        .map((t) => t.week),
+    ),
+  ];
+
+  async function write(scope: SwapScope) {
+    setError(null);
+    setBusy(true);
+    try {
+      await save('block', blockId, swapExercise(block, targets(scope), to));
+    } catch (e) {
+      setError(saveError(e));
+      setBusy(false);
+      return;
+    }
+    try {
+      // The swap now matches its plan line: link it as done as planned.
+      const entries = session.data.entries.map((e) => {
+        if (e.replaces !== line.id || e.exerciseId !== to) return e;
+        const linked = { ...e, prescriptionId: line.id };
+        delete linked.replaces;
+        return linked;
+      });
+      // The server keeps when the session was first saved.
+      const next: Partial<Session> = { ...session.data, entries };
+      delete next.createdAt;
+      await save('session', session.id, next);
+    } catch {
+      setError(
+        'The plan changed, but the session didn’t update. Open it with Edit and save it again.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-2 flex flex-col items-start gap-2">
+      <p className="text-small text-iron-2">
+        {laterWeeks.length > 0
+          ? `The plan still says ${planName}. Change it to ${toName} for this day only, or from now on (also day ${String(day.day)} of week${laterWeeks.length === 1 ? '' : 's'} ${laterWeeks.join(', ')}).`
+          : `The plan still says ${planName}. Change this day’s plan to ${toName}?`}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          kind="quiet"
+          className="border border-hairline"
+          disabled={busy}
+          onClick={() => void write('day')}
+        >
+          Fix this day’s plan
+        </Button>
+        {laterWeeks.length > 0 && (
+          <Button
+            kind="quiet"
+            className="border border-hairline"
+            disabled={busy}
+            onClick={() => void write('later')}
+          >
+            Use from now on
+          </Button>
+        )}
+      </div>
+      <div role="alert">{error && <Problem>{error}</Problem>}</div>
+    </div>
   );
 }
 

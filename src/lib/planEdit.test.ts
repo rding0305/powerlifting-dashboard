@@ -9,6 +9,8 @@ import {
   removeDay,
   removeWeek,
   skipDay,
+  swapExercise,
+  swapTargets,
 } from './planEdit.js';
 import type { Block, Prescription } from './schemas.js';
 
@@ -209,5 +211,52 @@ describe('skipping a day', () => {
     expect(copied.days.filter((d) => d.week === 2).some((d) => d.skipped)).toBe(false);
     const next = nextBlockFrom(b, 'Mesocycle 6', '2026-12-14', newId);
     expect(next.days.some((d) => d.skipped)).toBe(false);
+  });
+});
+
+describe('swapping an exercise in the plan', () => {
+  const d = (week: number, items: Prescription[]) => ({ week, day: 3, items });
+  const plan: Block = {
+    ...block,
+    weeks: 4,
+    days: [
+      d(1, [rx({ id: 'w1', exerciseId: 'ext' })]),
+      d(2, [rx({ id: 'w2', exerciseId: 'ext' })]),
+      d(3, [rx({ id: 'w3', exerciseId: 'ext' }), rx({ id: 'w3b', exerciseId: 'sq' })]),
+      d(4, [rx({ id: 'w4', exerciseId: 'ext' })]),
+      { week: 3, day: 1, items: [rx({ id: 'other', exerciseId: 'ext' })] },
+    ],
+  };
+  const none = () => false;
+
+  it('changes only that line for this day', () => {
+    const t = swapTargets(plan, 2, 3, 'w2', 'day', none);
+    expect(t).toEqual([{ week: 2, day: 3, prescriptionId: 'w2' }]);
+    const b = swapExercise(plan, t, 'push');
+    const ex = (id: string) => b.days.flatMap((x) => x.items).find((p) => p.id === id)?.exerciseId;
+    expect([ex('w1'), ex('w2'), ex('w3'), ex('w4'), ex('other')]).toEqual([
+      'ext',
+      'push',
+      'ext',
+      'ext',
+      'ext',
+    ]);
+    expect(b.days.flatMap((x) => x.items).find((p) => p.id === 'w2')).toMatchObject({
+      sets: 3,
+      reps: { kind: 'fixed', n: 4 },
+    });
+  });
+
+  it('from now on: the same exercise on the same day number in later weeks, not logged days', () => {
+    const t = swapTargets(plan, 2, 3, 'w2', 'later', (week) => week === 4);
+    expect(t.map((x) => x.prescriptionId)).toEqual(['w2', 'w3']);
+    const b = swapExercise(plan, t, 'push');
+    const items = b.days.flatMap((x) => x.items);
+    expect(items.find((p) => p.id === 'w3b')?.exerciseId).toBe('sq');
+    expect(items.find((p) => p.id === 'other')?.exerciseId).toBe('ext');
+  });
+
+  it('finds nothing for a line that is no longer in the plan', () => {
+    expect(swapTargets(plan, 2, 3, 'gone', 'later', none)).toEqual([]);
   });
 });

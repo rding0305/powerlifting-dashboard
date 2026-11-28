@@ -272,13 +272,23 @@ export const loggedSetSchema = z.strictObject({
 });
 export type LoggedSet = z.infer<typeof loggedSetSchema>;
 
-export const sessionEntrySchema = z.strictObject({
-  exerciseId: recordIdSchema,
-  /** The prescription this entry was logged against, if any. */
-  prescriptionId: recordIdSchema.optional(),
-  sets: z.array(loggedSetSchema).max(40),
-  note: textSchema(300).optional(),
-});
+export const sessionEntrySchema = z
+  .strictObject({
+    exerciseId: recordIdSchema,
+    /** The prescription this entry was logged against, if any. */
+    prescriptionId: recordIdSchema.optional(),
+    /**
+     * The prescription this entry was done instead of (a swap: one-arm pushdowns for the planned
+     * tricep extension). Never set with `prescriptionId`: a swap's sets aren't the plan's sets.
+     */
+    replaces: recordIdSchema.optional(),
+    sets: z.array(loggedSetSchema).max(40),
+    note: textSchema(300).optional(),
+  })
+  .refine((e) => e.prescriptionId === undefined || e.replaces === undefined, {
+    message: 'An entry follows its plan line or replaces it, not both',
+    path: ['replaces'],
+  });
 export type SessionEntry = z.infer<typeof sessionEntrySchema>;
 
 /** Knee sleeves on squat: stiff ones change what a squat max means, so it's kept per session. */

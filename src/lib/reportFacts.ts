@@ -549,6 +549,8 @@ export function weeklyFacts(input: FactsInput) {
               plannedSets: p.plannedSets,
               loggedSets: p.loggedSets,
               loadDiff: p.loadDiffKg === null ? null : c.w(p.loadDiffKg),
+              swappedFor: p.swappedFor === null ? null : c.exName(p.swappedFor),
+              swappedSets: p.swappedSets,
             })),
           };
         })()
@@ -887,6 +889,11 @@ export function blockFacts(input: FactsInput) {
       ),
       setsLogged: compliance.reduce(
         (a, wc) => a + wc.prescriptions.reduce((x, p) => x + p.loggedSets, 0),
+        0,
+      ),
+      // Sets of an exercise done instead of the planned one: done, but not as planned.
+      setsSwapped: compliance.reduce(
+        (a, wc) => a + wc.prescriptions.reduce((x, p) => x + p.swappedSets, 0),
         0,
       ),
       byWeek: compliance.map((wc) => ({

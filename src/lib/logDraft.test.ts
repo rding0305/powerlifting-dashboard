@@ -4,10 +4,11 @@ import {
   draftFromSession,
   draftStorageKey,
   nextSet,
+  swapEntry,
   toSession,
   withPlan,
 } from './logDraft.js';
-import type { Block, Session } from './schemas.js';
+import { sessionSchema, type Block, type Session } from './schemas.js';
 import type { PlannedRef } from './today.js';
 
 /** The value, or a thrown error naming the setup mistake (no non-null assertions). */
@@ -288,5 +289,125 @@ describe('editing and keys', () => {
         planned: { blockId: 'b', week: 1, day: 2 },
       }),
     ).toBe('draft:a:2026-11-26:b-1-2');
+  });
+});
+
+describe('swaps', () => {
+  const set = {
+    load: { value: 30, unit: 'lb' as const },
+    reps: 12,
+    tag: 'working' as const,
+    made: true,
+  };
+  const saved = (entries: Session['entries']): Session => ({
+    athleteId: 'a',
+    date: '2026-11-26',
+    planned: { blockId: 'b1', week: 1, day: 1 },
+    type: 'normal',
+    entries,
+    createdAt: '2026-11-26T20:00:00.000Z',
+  });
+
+  it('swaps a planned exercise in its place, keeping the planned sets, and saves what it replaced', () => {
+    const d = draftFromPlan('a', '2026-11-26', ref, 'lb');
+    const swapped = swapEntry(d, must(d.entries[1]).key, 'push');
+    const e = must(swapped.entries[1]);
+    expect(e).toMatchObject({ exerciseId: 'push', replaces: 'rx2' });
+    expect(e.prescriptionId).toBeUndefined();
+    expect(e.planned?.exerciseId).toBe('pu');
+    expect(e.sets).toHaveLength(2);
+    const done = {
+      ...swapped,
+      entries: swapped.entries.map((x) => ({
+        ...x,
+        sets: x.sets.map((y) => ({ ...y, load: 30, reps: 12, done: x.key === e.key })),
+      })),
+    };
+    const r = toSession(done, 'lb', () => false);
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.session.entries).toEqual([
+      expect.objectContaining({ exerciseId: 'push', replaces: 'rx2' }),
+    ]);
+  });
+
+  it('swapping back to the planned exercise undoes the swap', () => {
+    const d = draftFromPlan('a', '2026-11-26', ref, 'lb');
+    const key = must(d.entries[1]).key;
+    const back = swapEntry(swapEntry(d, key, 'push'), key, 'pu');
+    expect(must(back.entries[1])).toMatchObject({ exerciseId: 'pu', prescriptionId: 'rx2' });
+    expect(must(back.entries[1]).replaces).toBeUndefined();
+  });
+
+  it('folds in an exercise already added by hand, so a swap made after the fact keeps its sets', () => {
+    // Logged as: the planned pull-ups left empty, pushdowns added by hand.
+    const d = withPlan(
+      draftFromSession('s1', saved([{ exerciseId: 'push', sets: [set, set] }]), 'lb'),
+      ref,
+      'lb',
+    );
+    expect(d.entries.map((e) => e.exerciseId)).toEqual(['sq', 'pu', 'push']);
+    const swapped = swapEntry(d, must(d.entries[1]).key, 'push');
+    expect(swapped.entries.map((e) => [e.exerciseId, e.replaces])).toEqual([
+      ['sq', undefined],
+      ['push', 'rx2'],
+    ]);
+    expect(must(swapped.entries[1]).sets.every((x) => x.done)).toBe(true);
+  });
+
+  it('refuses to swap an exercise with a set already done, or one not on the plan', () => {
+    const d = draftFromPlan('a', '2026-11-26', ref, 'lb');
+    const first = must(d.entries[0]);
+    const started = {
+      ...d,
+      entries: d.entries.map((e) =>
+        e.key === first.key ? { ...e, sets: e.sets.map((x, i) => ({ ...x, done: i === 0 })) } : e,
+      ),
+    };
+    expect(swapEntry(started, first.key, 'push')).toBe(started);
+    const extra = withPlan(
+      draftFromSession('s1', saved([{ exerciseId: 'curl', sets: [set] }]), 'lb'),
+      ref,
+      'lb',
+    );
+    expect(swapEntry(extra, must(extra.entries[2]).key, 'push')).toBe(extra);
+  });
+
+  it('puts a saved swap back in its plan line’s place, without the planned exercise', () => {
+    const d = withPlan(
+      draftFromSession('s1', saved([{ exerciseId: 'push', replaces: 'rx2', sets: [set] }]), 'lb'),
+      ref,
+      'lb',
+    );
+    expect(d.entries.map((e) => [e.exerciseId, e.prescriptionId, e.replaces])).toEqual([
+      ['sq', 'rx1', undefined],
+      ['push', undefined, 'rx2'],
+    ]);
+    expect(must(d.entries[1]).planned?.id).toBe('rx2');
+  });
+
+  it('a saved entry follows its plan line or replaces it, never both', () => {
+    const base = saved([{ exerciseId: 'push', replaces: 'rx2', sets: [set] }]);
+    expect(sessionSchema.safeParse(base).success).toBe(true);
+    const both = saved([
+      { exerciseId: 'push', replaces: 'rx2', prescriptionId: 'rx2', sets: [set] },
+    ]);
+    expect(sessionSchema.safeParse(both).success).toBe(false);
+  });
+
+  it('turns a swap into the plan line once the plan names that exercise', () => {
+    const fixed: PlannedRef = {
+      ...ref,
+      day: {
+        ...ref.day,
+        items: ref.day.items.map((p) => (p.id === 'rx2' ? { ...p, exerciseId: 'push' } : p)),
+      },
+    };
+    const d = withPlan(
+      draftFromSession('s1', saved([{ exerciseId: 'push', replaces: 'rx2', sets: [set] }]), 'lb'),
+      fixed,
+      'lb',
+    );
+    expect(must(d.entries[1])).toMatchObject({ exerciseId: 'push', prescriptionId: 'rx2' });
+    expect(must(d.entries[1]).replaces).toBeUndefined();
   });
 });

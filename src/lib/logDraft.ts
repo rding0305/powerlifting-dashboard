@@ -22,7 +22,9 @@ export interface DraftEntry {
   key: string;
   exerciseId: string;
   prescriptionId?: string;
-  /** The plan, shown above the sets ("3 × 4 @ 272.5 lb"). */
+  /** The plan line this entry was done instead of (a swap); never set with `prescriptionId`. */
+  replaces?: string;
+  /** The plan, shown above the sets ("3 × 4 @ 272.5 lb"); for a swap, the line it replaced. */
   planned?: Prescription;
   sets: DraftSet[];
   note: string;
@@ -119,8 +121,12 @@ export function withPlan(d: Draft, ref: PlannedRef | null, unit: Unit): Draft {
   const rest = [...d.entries];
   const entries: DraftEntry[] = [];
   for (const p of ref.day.items) {
-    let mine = rest.filter((e) => e.prescriptionId === p.id);
-    if (mine.length === 0) {
+    // A swap whose plan line was since changed to the same exercise now just follows the plan.
+    let mine = rest.filter(
+      (e) => e.prescriptionId === p.id || (e.replaces === p.id && e.exerciseId === p.exerciseId),
+    );
+    const swaps = rest.filter((e) => e.replaces === p.id && e.exerciseId !== p.exerciseId);
+    if (mine.length === 0 && swaps.length === 0) {
       const byHand = rest.find(
         (e) =>
           e.exerciseId === p.exerciseId &&
@@ -128,10 +134,11 @@ export function withPlan(d: Draft, ref: PlannedRef | null, unit: Unit): Draft {
       );
       if (byHand) mine = [byHand];
     }
-    for (const e of mine) rest.splice(rest.indexOf(e), 1);
+    for (const e of [...mine, ...swaps]) rest.splice(rest.indexOf(e), 1);
+    const followed = mine.map((e) => ({ ...unlinked(e), prescriptionId: p.id, planned: p }));
     entries.push(
-      ...(mine.length > 0
-        ? mine.map((e) => ({ ...e, prescriptionId: p.id, planned: p }))
+      ...(mine.length > 0 || swaps.length > 0
+        ? [...followed, ...swaps.map((e) => ({ ...e, planned: p }))]
         : [
             {
               key: key(),
@@ -159,6 +166,7 @@ export function draftFromSession(id: string, s: Session, unit: Unit): Draft {
       key: key(),
       exerciseId: e.exerciseId,
       ...(e.prescriptionId ? { prescriptionId: e.prescriptionId } : {}),
+      ...(e.replaces ? { replaces: e.replaces } : {}),
       sets: e.sets.map((x) => ({
         load: x.load?.value ?? null,
         unit: x.load?.unit ?? unit,
@@ -219,6 +227,43 @@ export function newEntry(exercise: { id: string; data: Exercise }, unit: Unit): 
   };
 }
 
+/** An entry with no link to the plan (neither following nor replacing a line). */
+function unlinked(e: DraftEntry): DraftEntry {
+  const copy = { ...e };
+  delete copy.prescriptionId;
+  delete copy.replaces;
+  return copy;
+}
+
+/**
+ * Swap a planned entry (none of its sets done yet) for another exercise, keeping its place and
+ * planned sets. An entry of that exercise added by hand and not on the plan is folded in: its
+ * sets are the swap's (so a swap made after the fact keeps what was logged). Swapping back to the
+ * planned exercise undoes the swap.
+ */
+export function swapEntry(d: Draft, entryKey: string, exerciseId: string): Draft {
+  const entry = d.entries.find((e) => e.key === entryKey);
+  const line = entry?.prescriptionId ?? entry?.replaces;
+  if (!entry || !line || entry.sets.some((s) => s.done)) return d;
+  const byHand = d.entries.find(
+    (e) =>
+      e.key !== entryKey &&
+      e.exerciseId === exerciseId &&
+      (e.prescriptionId ?? e.replaces) === undefined,
+  );
+  const back = entry.planned?.exerciseId === exerciseId;
+  const swapped: DraftEntry = {
+    ...unlinked(entry),
+    exerciseId,
+    ...(back ? { prescriptionId: line } : { replaces: line }),
+    ...(byHand ? { sets: byHand.sets, note: byHand.note || entry.note } : {}),
+  };
+  return {
+    ...d,
+    entries: d.entries.flatMap((e) => (e.key === entryKey ? [swapped] : e === byHand ? [] : [e])),
+  };
+}
+
 /**
  * The session to save, or the reason it can't be saved yet. Only done sets are logged. A reason
  * names the exercise and set, so it can be found in a long session.
@@ -253,6 +298,7 @@ export function toSession(
     entries.push({
       exerciseId: e.exerciseId,
       ...(e.prescriptionId ? { prescriptionId: e.prescriptionId } : {}),
+      ...(e.replaces ? { replaces: e.replaces } : {}),
       sets,
       ...(e.note.trim() ? { note: e.note.trim() } : {}),
     });
