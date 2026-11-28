@@ -271,6 +271,26 @@ describe('weeklyFacts', () => {
       { id: 'walk', text: 'Walk more.', decision: 'notnow', whyNot: 'Exams.' },
     ]);
     expect(g.lastReport?.askedAbout[0]).toMatchObject({ answer: 'Yes.', set: 'quote' });
+    expect(g.blockReview).toBeNull();
+
+    // The block review in force: its headline, steps with decisions, and answers.
+    const review: ReportRecord = {
+      ...last,
+      content: {
+        ...last.content,
+        kind: 'block',
+        title: 'Mid-block review',
+        headline: 'Bench holds.',
+      },
+      blockId: 'b1',
+    };
+    const w = weeklyFacts(input({ blockReview: { id: 'r2', data: review } }));
+    expect(w.blockReview).toMatchObject({
+      title: 'Mid-block review',
+      headline: 'Bench holds.',
+      steps: [{ id: 'walk', decision: 'notnow', whyNot: 'Exams.' }],
+      askedAbout: [{ answer: 'Yes.' }],
+    });
   });
 });
 

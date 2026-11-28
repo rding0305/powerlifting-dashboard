@@ -85,6 +85,7 @@ then uploaded, number-checked and reviewed on a Review tab.
   `docs/reports/weekly.md` → upload → schema and number check; suggested changes naming unknown
   exercises or days are rejected.
 - Facts: profile, athlete notes, block and week, last report's steps and decisions with reasons;
+  the newest block review's steps, decisions and answers (followed up, not repeated);
   compliance; e1RM per lift (week, last 4 weeks, block start, tested maxes, with source); RPE and
   rep-time drift; within-session RPE and rep-time climb at the same weight and reps; each working
   set's % of e1RM against the guide (80% − 2% per rep); main-lift vs isolation set split and how

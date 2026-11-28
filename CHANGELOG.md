@@ -19,6 +19,10 @@ All notable changes to this project are recorded here, in
 
 ### Changed
 
+- Weekly reports read the newest block review: its facts carry the review's steps, decisions and
+  answers, and the weekly report follows up the steps that came due that week instead of
+  repeating them.
+
 - Review keeps every block review: uploading a new one adds it instead of replacing the last.
   Older reviews of the same block show as archived under "Which report" and are read-only, and
   the new review's facts read the older one's decisions and answers.

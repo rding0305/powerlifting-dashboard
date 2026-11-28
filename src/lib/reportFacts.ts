@@ -66,6 +66,8 @@ export interface FactsInput {
   lastReport: Rec<ReportRecord> | null;
   /** Block: the weekly reports written during the block. */
   blockReports?: readonly Rec<ReportRecord>[];
+  /** Weekly: the newest block review written by the week's Sunday. */
+  blockReview?: Rec<ReportRecord> | null;
 }
 
 /** Heavy exposures, per the philosophy: a top set, an overwarm single, or a meet attempt. */
@@ -525,6 +527,9 @@ export function weeklyFacts(input: FactsInput) {
         }
       : null,
     lastReport: input.lastReport ? pastReport(input.lastReport) : null,
+    blockReview: input.blockReview
+      ? { ...pastReport(input.blockReview), headline: input.blockReview.data.content.headline }
+      : null,
     compliance: block
       ? (() => {
           // Every session linked to these days, even one dated a day into the next week.

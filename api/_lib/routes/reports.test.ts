@@ -289,6 +289,48 @@ describe('review', () => {
     ).toBe(200);
   });
 
+  it('gives weekly facts the block review written by that week\u2019s Sunday', async () => {
+    const blockFacts = (await (await facts('kind=block&athleteId=a1&blockId=b1')).json()) as Record<
+      string,
+      unknown
+    >;
+    const review = await post('report', {
+      athleteId: 'a1',
+      upload: {
+        report: report({ kind: 'block', title: 'Mid-block review', changes: [] }),
+        facts: blockFacts,
+      },
+    });
+    await post('review', {
+      op: 'answer',
+      reportId: review.body['id'],
+      setId: 's-w3.0.4',
+      answer: 'Easy.',
+    });
+    // Written on 11/26: in force for the week of 11/23, not for the week before.
+    const thisWeek = (await (await facts('kind=weekly&athleteId=a1&week=2026-11-23')).json()) as {
+      blockReview: unknown;
+    };
+    expect(thisWeek.blockReview).toMatchObject({
+      title: 'Mid-block review',
+      askedAbout: [{ setId: 's-w3.0.4', answer: 'Easy.' }],
+    });
+    expect((await weeklyFacts())['blockReview']).toBeNull();
+
+    // A newer review of the block archives the first; weekly facts follow the newest.
+    await post('report', {
+      athleteId: 'a1',
+      upload: {
+        report: report({ kind: 'block', title: 'Second review', changes: [] }),
+        facts: blockFacts,
+      },
+    });
+    const after = (await (await facts('kind=weekly&athleteId=a1&week=2026-11-23')).json()) as {
+      blockReview: unknown;
+    };
+    expect(after.blockReview).toMatchObject({ title: 'Second review' });
+  });
+
   it('carries an applied change to the next block review, with Undo, and refuses it altered', async () => {
     const blockFacts = async () =>
       (await (await facts('kind=block&athleteId=a1&blockId=b1')).json()) as Record<string, unknown>;

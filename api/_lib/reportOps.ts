@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { isoDateSchema, recordIdSchema, textSchema } from '../../src/lib/commonSchemas.js';
 import { addMonths, monthOf, todayIn } from '../../src/lib/dates.js';
-import { weekStart } from '../../src/lib/days.js';
+import { addDays, weekStart } from '../../src/lib/days.js';
 import { blockEnd } from '../../src/lib/planEdit.js';
 import {
   applyChange,
@@ -123,8 +123,16 @@ export async function gatherFacts(
     const lastReport = newest(
       reports.filter((r) => r.data.content.kind === 'weekly' && r.data.period.to < week),
     );
+    // The block review in force that week: the newest written by its Sunday (Pacific).
+    const sunday = addDays(week, 6);
+    const blockReview =
+      reports
+        .filter(
+          (r) => r.data.content.kind === 'block' && todayIn(new Date(r.data.createdAt)) <= sunday,
+        )
+        .sort((a, b) => b.data.createdAt.localeCompare(a.data.createdAt))[0] ?? null;
     return {
-      facts: buildFacts({ ...base, kind: 'weekly', week, lastReport }),
+      facts: buildFacts({ ...base, kind: 'weekly', week, lastReport, blockReview }),
       name: athlete.name,
     };
   }
