@@ -2,7 +2,7 @@
  * Plan (blocks list, new block, block editor) and More → Targets and Exercises, against a stubbed
  * API: what each screen shows and exactly what it sends to save.
  */
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../app/App';
@@ -86,10 +86,14 @@ describe('Plan for another athlete', () => {
     window.history.pushState({}, '', '/plan/k1');
     const { unmount } = render(<App />);
     const tabs = await screen.findByRole('group', { name: 'Athlete' });
-    expect(await within(tabs).findByRole('button', { name: 'Koby' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    // The tabs and the block render together; the block selects its athlete in an effect just
+    // after, so wait for that rather than checking the first render.
+    await waitFor(() => {
+      expect(within(tabs).getByRole('button', { name: 'Koby' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    });
     unmount();
 
     // A log link for Koby's day, opened while Raymond's tab is showing, is Koby's session.
