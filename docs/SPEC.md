@@ -68,7 +68,8 @@ then uploaded, number-checked and reviewed on a Review tab.
   part 6: name tabs, Board tab, More in the header).
 - **Today:** the planned day; each exercise shows last week's numbers beside it. A day not
   logged can be skipped with a reason, and the skip undone; skipped days show as skipped, not
-  missed, on Today and in Plan.
+  missed, on Today and in Plan. A day not logged can also be moved to another date: only that
+  day moves, never onto a date that already has a planned day, and a skip comes off it.
 - **Log:** prefilled sets, load steppers, reps, RPE chips, rep time, set done; screen stays awake;
   the draft is kept on the phone until Save succeeds.
 - **Plan:** blocks as week × day grids; copy week with progression; start next block from this

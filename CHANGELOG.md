@@ -3,6 +3,14 @@
 All notable changes to this project are recorded here, in
 [Keep a Changelog](https://keepachangelog.com) format with date-based sections.
 
+## 2026-11-28
+
+### Added
+
+- Move a planned day to another date from Today ("Move to another day"): only that day moves,
+  it can't land on a date that already has a planned day, and a skip comes off it. Today then
+  shows the day on its new date.
+
 ## 2026-11-27
 
 ### Added

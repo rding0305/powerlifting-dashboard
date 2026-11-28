@@ -13,7 +13,7 @@ import { Button, Page, Problem } from '../../app/ui';
 import { formatDay, isIsoDate, todayIn } from '../../lib/dates';
 import { addDays } from '../../lib/days';
 import { backupAge, daysAgo } from '../../lib/status';
-import { skipDay } from '../../lib/planEdit';
+import { moveDay, skipDay } from '../../lib/planEdit';
 import {
   SKIP_REASONS,
   type Exercise,
@@ -88,6 +88,8 @@ export function TodayPage() {
       {isToday && <AppHealth />}
       {ref ? (
         <PlannedDayCard
+          // Each planned day starts with its own Move and Skip forms closed.
+          key={`${ref.blockId}:${String(ref.day.week)}:${String(ref.day.day)}`}
           refDay={ref}
           athleteId={selected.id}
           day={day}
@@ -95,6 +97,7 @@ export function TodayPage() {
           unit={unit}
           logged={logged}
           sessions={data.sessions}
+          onMoved={go}
         />
       ) : (
         <section className="flex flex-col gap-3" aria-label="No session planned">
@@ -286,6 +289,7 @@ function PlannedDayCard({
   unit,
   logged,
   sessions,
+  onMoved,
 }: {
   refDay: PlannedRef;
   athleteId: string;
@@ -294,6 +298,8 @@ function PlannedDayCard({
   unit: 'lb' | 'kg';
   logged: Rec<Session> | null;
   sessions: Parameters<typeof lastTime>[0];
+  /** Shows the day's new date after a move. */
+  onMoved: (date: string) => void;
 }) {
   const { block, day } = refDay;
   const done = (prescriptionId: string) =>
@@ -352,6 +358,7 @@ function PlannedDayCard({
         >
           {logged ? 'Edit this session' : 'Start session'}
         </Link>
+        {!logged && <MoveControl refDay={refDay} athleteId={athleteId} onMoved={onMoved} />}
         {/* A logged day can still lose a skip left on it from before. */}
         {(!logged || day.skipped) && <SkipControl refDay={refDay} />}
       </div>
@@ -360,6 +367,128 @@ function PlannedDayCard({
 }
 
 const REASONS = SKIP_REASONS.map((r) => [r, SKIP_LABEL[r]] as const);
+
+/** What a failed plan save says. */
+const saveError = (e: unknown) =>
+  e instanceof ApiError && e.status === 409
+    ? 'The plan changed on another phone and has been reloaded. Try again.'
+    : e instanceof ApiError
+      ? e.message
+      : 'Saving failed. Try again.';
+
+/**
+ * Move a planned day to another date: only that day moves, and never onto a date that already has
+ * a planned day. A skip comes off (the day is moved to be done then).
+ */
+function MoveControl({
+  refDay,
+  athleteId,
+  onMoved,
+}: {
+  refDay: PlannedRef;
+  athleteId: string;
+  onMoved: (date: string) => void;
+}) {
+  const { save } = useData();
+  const data = useAppData();
+  const { blockId, block, day } = refDay;
+  const today = todayIn(new Date());
+  const from = day.date ?? today;
+  const [open, setOpen] = useState(false);
+  // A missed day moves to today by default; today's or a later one, to the day after it.
+  const [date, setDate] = useState(from < today ? today : addDays(from, 1));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const dateId = useId();
+
+  async function move() {
+    setError(null);
+    if (!isIsoDate(date)) {
+      setError('Pick a date.');
+      return;
+    }
+    if (date === day.date) {
+      setError('That’s already this day’s date.');
+      return;
+    }
+    if (date < block.startDate) {
+      setError(`${block.name} starts ${formatDay(block.startDate)}. Pick that day or later.`);
+      return;
+    }
+    const taken = plannedOn(data.blocks, athleteId, date, { includeDone: true });
+    if (taken) {
+      setError(
+        `${formatDay(date)} already has ${taken.block.name}, week ${String(taken.day.week)} day ${String(taken.day.day)}. Pick another day, or move that one first.`,
+      );
+      return;
+    }
+    setBusy(true);
+    try {
+      await save('block', blockId, moveDay(block, day.week, day.day, date));
+      setOpen(false);
+      onMoved(date);
+    } catch (e) {
+      setError(saveError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const alert = <div role="alert">{error && <Problem>{error}</Problem>}</div>;
+  if (!open) {
+    return (
+      <Button
+        kind="subtle"
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        Move to another day
+      </Button>
+    );
+  }
+  return (
+    <form
+      aria-label="Move this day"
+      className="flex w-full flex-col gap-3 rounded-lg bg-surface p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void move();
+      }}
+    >
+      <div className="flex flex-col gap-1">
+        <label htmlFor={dateId} className="font-semibold">
+          New date
+        </label>
+        <input
+          id={dateId}
+          type="date"
+          className="block w-full rounded-md border border-iron-2 bg-surface px-3 py-2 text-body text-iron"
+          value={date}
+          onChange={(e) => {
+            setDate(e.target.value);
+          }}
+        />
+        <p className="text-small text-iron-2">Only this day moves; the days after it stay put.</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={busy}>
+          Move day
+        </Button>
+        <Button
+          kind="quiet"
+          onClick={() => {
+            setOpen(false);
+            setError(null);
+          }}
+        >
+          Cancel
+        </Button>
+      </div>
+      {alert}
+    </form>
+  );
+}
 
 /** Skip a planned day with a reason (or undo the skip). Saved on the block's planned day. */
 function SkipControl({ refDay }: { refDay: PlannedRef }) {
@@ -380,13 +509,7 @@ function SkipControl({ refDay }: { refDay: PlannedRef }) {
       setOpen(false);
       setNote('');
     } catch (e) {
-      setError(
-        e instanceof ApiError && e.status === 409
-          ? 'The plan changed on another phone and has been reloaded. Try again.'
-          : e instanceof ApiError
-            ? e.message
-            : 'Saving failed. Try again.',
-      );
+      setError(saveError(e));
     } finally {
       setBusy(false);
     }

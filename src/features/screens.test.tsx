@@ -1,11 +1,12 @@
 /**
  * Signed-in screens against a stubbed API: the name tabs, the bottom tabs and More → Athletes.
  */
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../app/App';
 import { expectNoAxeViolations } from '../test/axe';
+import { addDays } from '../lib/days';
 import { stubApi } from '../test/stubApi';
 
 const athlete = (name: string, order: number) => ({
@@ -327,6 +328,57 @@ describe('Today and Log', () => {
       data: { days: Record<string, unknown>[] };
     };
     expect(undo.data.days[0]).not.toHaveProperty('skipped');
+  });
+
+  it('moves the day to another date, and refuses a date that already has a planned day', async () => {
+    const [b1] = withPlan.blocks;
+    if (!b1) throw new Error('setup');
+    const twoAway = addDays(today, 2);
+    const calls = stubApi({
+      ...withPlan,
+      blocks: [
+        {
+          ...b1,
+          data: {
+            ...b1.data,
+            daysPerWeek: 2,
+            days: [...b1.data.days, { week: 1, day: 2, date: twoAway, items: [] }],
+          },
+        },
+      ],
+    });
+    const { container } = render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Mesocycle 5, week 1 day 1' })).toBeVisible();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Move to another day' }));
+    const form = screen.getByRole('form', { name: 'Move this day' });
+    const input = within(form).getByLabelText('New date');
+    expect(input).toHaveValue(addDays(today, 1));
+    await expectNoAxeViolations(container);
+
+    fireEvent.change(input, { target: { value: twoAway } });
+    await user.click(within(form).getByRole('button', { name: 'Move day' }));
+    expect(within(form).getByRole('alert')).toHaveTextContent(
+      /already has Mesocycle 5, week 1 day 2\. Pick another day/,
+    );
+    expect(calls.some((c) => c.path === '/api/edit/save')).toBe(false);
+    fireEvent.change(input, { target: { value: addDays(today, -1) } });
+    await user.click(within(form).getByRole('button', { name: 'Move day' }));
+    expect(within(form).getByRole('alert')).toHaveTextContent(
+      /Mesocycle 5 starts .*\. Pick that day/,
+    );
+
+    fireEvent.change(input, { target: { value: addDays(today, 1) } });
+    await user.click(within(form).getByRole('button', { name: 'Move day' }));
+    const save = calls.filter((c) => c.path === '/api/edit/save').at(-1)?.body as {
+      id: string;
+      data: { days: { week: number; day: number; date?: string }[] };
+    };
+    expect(save.id).toBe('b1');
+    expect(save.data.days.map((d) => d.date)).toEqual([addDays(today, 1), twoAway]);
+    // Today follows the day to its new date.
+    expect(await screen.findByText('Tomorrow', { exact: false })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Mesocycle 5, week 1 day 1' })).toBeVisible();
   });
 
   it('shows what was done on a logged day instead of last time', async () => {

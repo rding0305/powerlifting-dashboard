@@ -147,6 +147,18 @@ export function skipDay(block: Block, week: number, day: number, skip: Skip | nu
   };
 }
 
+/** Give one day a new date. A skip comes off it: the day is moved to be done then. */
+export function moveDay(block: Block, week: number, day: number, date: string): Block {
+  return {
+    ...block,
+    days: block.days.map((d) => {
+      if (d.week !== week || d.day !== day) return d;
+      const { week: w, day: n, items } = d;
+      return { week: w, day: n, date, items };
+    }),
+  };
+}
+
 /** Remove a day; later days in the week keep their numbers (sessions point at them). */
 export function removeDay(block: Block, week: number, day: number): Block {
   return { ...block, days: block.days.filter((d) => !(d.week === week && d.day === day)) };

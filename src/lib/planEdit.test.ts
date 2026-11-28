@@ -3,6 +3,7 @@ import {
   addDay,
   blockEnd,
   copyWeek,
+  moveDay,
   nextBlockFrom,
   progress,
   removeDay,
@@ -123,6 +124,20 @@ describe('days', () => {
       [1, 2],
       [2, 1],
     ]);
+  });
+});
+
+describe('moving a day', () => {
+  it('gives one day a new date, takes a skip off it, and leaves the other days alone', () => {
+    const skipped = skipDay(block, 1, 2, { reason: 'schedule' });
+    const b = moveDay(skipped, 1, 2, '2026-12-01');
+    const moved = b.days.find((d) => d.week === 1 && d.day === 2);
+    expect(moved?.date).toBe('2026-12-01');
+    expect(moved).not.toHaveProperty('skipped');
+    expect(moved?.items).toBe(block.days[1]?.items);
+    expect(b.days.filter((d) => d.week !== 1 || d.day !== 2)).toEqual(
+      block.days.filter((d) => d.week !== 1 || d.day !== 2),
+    );
   });
 });
 
