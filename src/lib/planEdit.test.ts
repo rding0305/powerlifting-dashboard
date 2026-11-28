@@ -67,6 +67,17 @@ describe('progress', () => {
   });
 });
 
+describe('progress per set', () => {
+  it('adds the rep step to every set’s own reps, never below 1', () => {
+    const p = progress(
+      rx({ sets: 2, reps: { kind: 'perSet', each: [9, 1] } }),
+      { load: null, reps: -1 },
+      newId,
+    );
+    expect(p.reps).toEqual({ kind: 'perSet', each: [8, 1] });
+  });
+});
+
 describe('copyWeek', () => {
   it('replaces the target week with the source moved on, dates a week later per week', () => {
     const b = copyWeek(block, 1, 2, { load: { value: 5, unit: 'lb' }, reps: 0 }, newId);

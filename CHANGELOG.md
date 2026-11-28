@@ -15,6 +15,10 @@ All notable changes to this project are recorded here, in
   one and their dates a week earlier. It's off for a week at or before a week with logged
   sessions, and a block keeps at least one week.
 
+- Reps per set in the plan: "Reps as" → "Per set" gives a reps box for each set (a new set starts
+  at the last set's reps), shown as "9, 8 @ 60 lb". Log fills each set with its own reps, Copy
+  week's "+ Reps" adds to every set, and reports can suggest them (`perSet`).
+
 ### Fixed
 
 - Sign-in: autocorrect, auto-capitalisation and spellcheck are off on the username and on the

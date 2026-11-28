@@ -28,6 +28,21 @@ describe('applyChange', () => {
     expect(r.before).toMatchObject({ kind: 'day', week: 4, day: 1 });
   });
 
+  it('sets the count from reps per set, and refuses a count that no longer matches them', () => {
+    const r = ok(
+      applyChange(
+        block,
+        change({ op: 'edit', prescriptionId: 'p41', reps: { kind: 'perSet', each: [3, 2] } }),
+        ctx,
+      ),
+    );
+    const item = r.block.days.find((d) => d.week === 4 && d.day === 1)?.items[0];
+    expect(item).toMatchObject({ sets: 2, reps: { kind: 'perSet', each: [3, 2] } });
+    expect(
+      applyChange(r.block, change({ op: 'edit', prescriptionId: 'p41', sets: 4 }), ctx),
+    ).toEqual({ ok: false, error: 'That change would make the planned day invalid.' });
+  });
+
   it('swaps the exercise by name or alias, and refuses unknown names', () => {
     const r = ok(
       applyChange(

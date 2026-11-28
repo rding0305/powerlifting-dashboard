@@ -193,6 +193,61 @@ describe('Plan', () => {
   });
 });
 
+describe('Reps per set', () => {
+  it('plans each set’s own reps, and a new set starts at the last one', async () => {
+    const calls = stubApi(base);
+    window.history.pushState({}, '', '/plan/b2?view=edit');
+    const { container } = render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
+    await user.selectOptions(screen.getByLabelText('Exercise'), 'sq');
+    const sets = screen.getByLabelText('Sets');
+    await user.clear(sets);
+    await user.type(sets, '2');
+    await user.selectOptions(screen.getByLabelText('Reps as'), 'perSet');
+    expect(screen.queryByLabelText('Reps')).not.toBeInTheDocument();
+    const first = screen.getByLabelText('Set 1');
+    await user.clear(first);
+    await user.type(first, '9');
+    const second = screen.getByLabelText('Set 2');
+    await user.clear(second);
+    await user.type(second, '8');
+    await user.type(screen.getByLabelText('Load'), '60');
+    await expectNoAxeViolations(container);
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByText('9, 8 @ 60 lb')).toBeVisible();
+
+    // A third set copies the last set's reps until it's changed.
+    const [, editNew] = screen.getAllByRole('button', { name: 'Edit' });
+    if (!editNew) throw new Error('The new exercise has no Edit button.');
+    await user.click(editNew);
+    await user.clear(screen.getByLabelText('Sets'));
+    await user.type(screen.getByLabelText('Sets'), '3');
+    expect(screen.getByLabelText('Set 3')).toHaveValue('8');
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByText('9, 8, 8 @ 60 lb')).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Save block' }));
+    const items = (saved(calls)[0] as { data: { days: { items: Record<string, unknown>[] }[] } })
+      .data.days[0]?.items;
+    expect(items?.[1]).toMatchObject({ sets: 3, reps: { kind: 'perSet', each: [9, 8, 8] } });
+  });
+
+  it('asks for every set’s reps', async () => {
+    stubApi(base);
+    window.history.pushState({}, '', '/plan/b2?view=edit');
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
+    await user.selectOptions(screen.getByLabelText('Exercise'), 'sq');
+    await user.selectOptions(screen.getByLabelText('Reps as'), 'perSet');
+    await user.clear(screen.getByLabelText('Set 2'));
+    await user.selectOptions(screen.getByLabelText('Load as'), 'open');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByText('Give every set 1–100 reps.')).toBeVisible();
+  });
+});
+
 describe('Block editor safeguards', () => {
   it('sends the block as loaded, and after a change elsewhere restarts from the latest', async () => {
     const calls = stubApi(base, [], [], [], (b) => {

@@ -54,11 +54,18 @@ const key = () => `e${String(Date.now())}${String(counter++)}`;
 function setsFor(p: Prescription, athleteUnit: Unit): DraftSet[] {
   const load = p.load.kind === 'weight' ? p.load.weight.value : null;
   const unit = p.load.kind === 'weight' ? p.load.weight.unit : athleteUnit;
-  const reps = p.reps.kind === 'fixed' ? p.reps.n : p.reps.kind === 'range' ? p.reps.min : null;
-  return Array.from({ length: p.sets }, () => ({
+  const repsOf = (i: number) =>
+    p.reps.kind === 'fixed'
+      ? p.reps.n
+      : p.reps.kind === 'range'
+        ? p.reps.min
+        : p.reps.kind === 'perSet'
+          ? (p.reps.each[i] ?? null)
+          : null;
+  return Array.from({ length: p.sets }, (_, i) => ({
     load,
     unit,
-    reps,
+    reps: repsOf(i),
     rpe: null,
     repTime: null,
     tag: p.tag,

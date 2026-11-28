@@ -5,7 +5,7 @@
  */
 import type { Unit } from './commonSchemas.js';
 import type { Block, Exercise, LoggedSet, PlannedDay, Prescription, Session } from './schemas.js';
-import type { Rec } from './today.js';
+import { setsRepsText, type Rec } from './today.js';
 import { fromKg, toKg } from './units.js';
 
 export type CellStatus = 'done' | 'skipped' | 'missed' | 'next' | 'planned';
@@ -26,19 +26,20 @@ export interface DayCell {
 const round = (n: number) => Math.round(n * 4) / 4;
 const inUnit = (w: { value: number; unit: Unit }, unit: Unit) => round(fromKg(toKg(w), unit));
 
-/** "1 @ 305", "6 × 2 @ 270", "4 singles, work up" or "2 × 8". */
+/** "6 × 2", "2 × 8–12", "3 × max" or "9, 8" (each set's own reps). */
+function setsReps(p: Prescription): string {
+  return p.reps.kind === 'amrap' ? `${String(p.sets)} × max` : setsRepsText(p);
+}
+
+/** "1 @ 305", "6 × 2 @ 270", "4 singles, work up", "2 × 8" or "9, 8 @ 60". */
 function compact(p: Prescription, unit: Unit): string {
   const load = p.load.kind === 'weight' ? ` @ ${String(inUnit(p.load.weight, unit))}` : '';
-  const reps =
-    p.reps.kind === 'fixed'
-      ? String(p.reps.n)
-      : p.reps.kind === 'range'
-        ? `${String(p.reps.min)}–${String(p.reps.max)}`
-        : 'max';
   if (p.reps.kind === 'fixed' && p.reps.n === 1 && p.load.kind !== 'weight' && p.sets > 1) {
     return `${String(p.sets)} singles, work up`;
   }
-  return p.sets === 1 && reps === '1' ? `1${load}` : `${String(p.sets)} × ${reps}${load}`;
+  return p.sets === 1 && p.reps.kind === 'fixed' && p.reps.n === 1
+    ? `1${load}`
+    : `${setsReps(p)}${load}`;
 }
 
 const sessionFor = (sessions: readonly Rec<Session>[], blockId: string, d: PlannedDay) =>
@@ -176,16 +177,10 @@ export function liftRows(
         }
       } else {
         const load = p.load.kind === 'weight' ? inUnit(p.load.weight, unit) : null;
-        const reps =
-          p.reps.kind === 'fixed'
-            ? String(p.reps.n)
-            : p.reps.kind === 'range'
-              ? `${String(p.reps.min)}–${String(p.reps.max)}`
-              : 'max';
         cell = {
           week: d.week,
           load,
-          detail: group === 'top' ? '' : `${String(p.sets)} × ${reps}`,
+          detail: group === 'top' ? '' : setsReps(p),
           planned: true,
         };
       }

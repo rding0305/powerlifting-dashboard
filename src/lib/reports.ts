@@ -368,6 +368,7 @@ function changeNumbers(content: ReportContent): number[] {
     if ('reps' in c && c.reps) {
       if (c.reps.kind === 'fixed') nums.push(c.reps.n);
       if (c.reps.kind === 'range') nums.push(c.reps.min, c.reps.max);
+      if (c.reps.kind === 'perSet') nums.push(...c.reps.each);
     }
     if ('load' in c && c.load) {
       if (c.load.kind === 'weight') nums.push(c.load.weight.value);

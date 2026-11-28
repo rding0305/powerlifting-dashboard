@@ -148,7 +148,7 @@ Each change has `op`, `id`, `why` and `blockId`, plus:
 
 Shapes, the same as the plan's:
 
-- `reps`: `{ "kind": "fixed", "n": 2 }`, `{ "kind": "range", "min": 8, "max": 12 }` or `{ "kind": "amrap" }`.
+- `reps`: `{ "kind": "fixed", "n": 2 }`, `{ "kind": "range", "min": 8, "max": 12 }`, `{ "kind": "amrap" }`, or `{ "kind": "perSet", "each": [9, 8] }` (reps for each set in order). With `perSet`, `sets` must equal the list's length: an `edit` that sends `perSet` reps without `sets` sets the count from the list, and one that changes only `sets` on a `perSet` prescription is refused, so send both. Microloading one set at a time (9, 8 then 9, 9) is a `perSet` edit.
 - `load`: `{ "kind": "weight", "weight": { "value": 320, "unit": "lb" } }`, `{ "kind": "percent", "percent": 76 }` or `{ "kind": "open" }` (work up, or bodyweight).
 - `rpe`: `{ "min": 5, "max": 6 }` (halves only, 0–10; the coach uses RPE 0 for about 10 in reserve).
 - `tag`: `working`, `top`, `overwarm`, `back-off`, `warm-up`, `last-warm-up` or `attempt`.

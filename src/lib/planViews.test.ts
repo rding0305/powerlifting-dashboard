@@ -150,6 +150,28 @@ describe('dayGrid', () => {
     expect(g.cells.get('3-2')?.status).toBe('planned');
   });
 
+  it('shows each set’s own reps, and AMRAP as max', () => {
+    const first = block.days[0];
+    if (!first) throw new Error('fixture');
+    const [main] = first.items;
+    if (!main) throw new Error('fixture');
+    const perSet: Block = {
+      ...block,
+      days: [
+        {
+          ...first,
+          items: [
+            { ...main, sets: 2, reps: { kind: 'perSet', each: [9, 8] } },
+            { ...main, id: 'amrap', reps: { kind: 'amrap' } },
+          ],
+        },
+      ],
+    };
+    const g = dayGrid('b1', perSet, [], exercises, 'lb', '2026-11-01');
+    expect(g.cells.get('1-1')?.lines[0]).toMatch(/^9, 8( @ \d+)?$/);
+    expect(g.cells.get('1-1')?.lines[1]).toMatch(/ × max/);
+  });
+
   it('shows skipped days as skipped, and the next day after a skipped one as next up', () => {
     const skipped: Block = {
       ...block,

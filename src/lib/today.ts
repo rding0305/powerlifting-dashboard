@@ -139,11 +139,21 @@ export function weekStrip(
 }
 
 export function repsText(r: Reps): string {
-  return r.kind === 'fixed'
-    ? String(r.n)
-    : r.kind === 'range'
-      ? `${String(r.min)}–${String(r.max)}`
-      : 'AMRAP';
+  switch (r.kind) {
+    case 'fixed':
+      return String(r.n);
+    case 'range':
+      return `${String(r.min)}–${String(r.max)}`;
+    case 'amrap':
+      return 'AMRAP';
+    case 'perSet':
+      return r.each.map(String).join(', ');
+  }
+}
+
+/** "3 × 4", or "9, 8" when each set has its own reps (the count is the list). */
+export function setsRepsText(p: Pick<Prescription, 'sets' | 'reps'>): string {
+  return p.reps.kind === 'perSet' ? repsText(p.reps) : `${String(p.sets)} × ${repsText(p.reps)}`;
 }
 
 /** "3 × 4 @ 272.5 lb" for a prescription, in the athlete's unit. */
@@ -157,7 +167,7 @@ export function prescriptionText(p: Prescription, unit: Unit): string {
   const rpe = p.rpe
     ? ` · RPE ${String(p.rpe.min)}${p.rpe.max !== p.rpe.min ? `–${String(p.rpe.max)}` : ''}`
     : '';
-  return `${String(p.sets)} × ${repsText(p.reps)}${load}${rpe}`;
+  return `${setsRepsText(p)}${load}${rpe}`;
 }
 
 /** "267.5 × 4 × 3 · 1.2, 1.17s": sets grouped by load and reps, then every timed set's rep time. */

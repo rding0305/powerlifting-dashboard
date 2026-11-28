@@ -694,10 +694,20 @@ function PrescriptionForm({
       ? initial.reps.n
       : initial?.reps.kind === 'range'
         ? initial.reps.min
-        : 5,
+        : initial?.reps.kind === 'perSet'
+          ? (initial.reps.each[0] ?? 5)
+          : 5,
   );
   const [repsMax, setRepsMax] = useState<number | null>(
     initial?.reps.kind === 'range' ? initial.reps.max : null,
+  );
+  // Reps for each set; boxes past the end of the list start at the last one typed.
+  const [each, setEach] = useState<(number | null)[]>(
+    initial?.reps.kind === 'perSet' ? initial.reps.each : [],
+  );
+  const setCount = sets !== null && sets >= 1 && sets <= 30 ? sets : 0;
+  const eachShown = Array.from({ length: setCount }, (_, i) =>
+    i < each.length ? (each[i] ?? null) : (each[each.length - 1] ?? repsMin),
   );
   const [loadKind, setLoadKind] = useState<Prescription['load']['kind']>(
     initial?.load.kind ?? 'weight',
@@ -729,12 +739,18 @@ function PrescriptionForm({
       setError('Sets must be 1–30.');
       return;
     }
+    if (repsKind === 'perSet' && !eachShown.every((r) => r !== null && r >= 1 && r <= 100)) {
+      setError('Give every set 1–100 reps.');
+      return;
+    }
     const reps: Prescription['reps'] =
       repsKind === 'amrap'
         ? { kind: 'amrap' }
         : repsKind === 'range'
           ? { kind: 'range', min: repsMin ?? 0, max: repsMax ?? 0 }
-          : { kind: 'fixed', n: repsMin ?? 0 };
+          : repsKind === 'perSet'
+            ? { kind: 'perSet', each: eachShown.map((r) => r ?? 0) }
+            : { kind: 'fixed', n: repsMin ?? 0 };
     if (
       reps.kind !== 'amrap' &&
       ((reps.kind === 'fixed' && reps.n < 1) ||
@@ -812,16 +828,19 @@ function PrescriptionForm({
             className={field}
             value={repsKind}
             onChange={(e) => {
-              const k = (['fixed', 'range', 'amrap'] as const).find((x) => x === e.target.value);
+              const k = (['fixed', 'range', 'amrap', 'perSet'] as const).find(
+                (x) => x === e.target.value,
+              );
               if (k) setRepsKind(k);
             }}
           >
             <option value="fixed">Number</option>
             <option value="range">Range</option>
             <option value="amrap">AMRAP</option>
+            <option value="perSet">Per set</option>
           </select>
         </div>
-        {repsKind !== 'amrap' && (
+        {(repsKind === 'fixed' || repsKind === 'range') && (
           <div>
             <label htmlFor={ids.reps} className="font-semibold">
               {repsKind === 'range' ? 'From' : 'Reps'}
@@ -849,6 +868,33 @@ function PrescriptionForm({
             onValue={setRepsMax}
           />
         </div>
+      )}
+      {repsKind === 'perSet' && (
+        <fieldset>
+          <legend className="font-semibold">Reps per set</legend>
+          {setCount === 0 ? (
+            <p className="text-small text-iron-2">Enter 1–30 sets first.</p>
+          ) : (
+            <div className="grid grid-cols-4 gap-2">
+              {eachShown.map((r, i) => (
+                <div key={i}>
+                  <label htmlFor={`${ids.reps}-${String(i)}`} className="text-small">
+                    Set {i + 1}
+                  </label>
+                  <NumberInput
+                    id={`${ids.reps}-${String(i)}`}
+                    integer
+                    className={field}
+                    value={r}
+                    onValue={(v) => {
+                      setEach(eachShown.map((x, j) => (j === i ? v : x)));
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </fieldset>
       )}
       <div className="grid grid-cols-3 gap-2">
         <div>

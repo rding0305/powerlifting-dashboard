@@ -159,6 +159,11 @@ export const repsSchema = z.discriminatedUnion('kind', [
     })
     .refine((r) => r.min < r.max, 'min below max'),
   z.strictObject({ kind: z.literal('amrap') }),
+  /** Reps for each set in order, e.g. 9 then 8 (coach, 2026-11-28); one entry per set. */
+  z.strictObject({
+    kind: z.literal('perSet'),
+    each: z.array(z.number().int().min(1).max(100)).min(1).max(30),
+  }),
 ]);
 export type Reps = z.infer<typeof repsSchema>;
 
@@ -183,20 +188,25 @@ export const SET_TAGS = [
 export const setTagSchema = z.enum(SET_TAGS);
 export type SetTag = z.infer<typeof setTagSchema>;
 
-export const prescriptionSchema = z.strictObject({
-  /** Stable id, so a logged entry and a report's suggested change can point at it. */
-  id: recordIdSchema,
-  exerciseId: recordIdSchema,
-  sets: z.number().int().min(1).max(30),
-  reps: repsSchema,
-  load: plannedLoadSchema,
-  rpe: z
-    .strictObject({ min: rpeValue, max: rpeValue })
-    .refine((r) => r.min <= r.max, 'min at most max')
-    .optional(),
-  tag: setTagSchema.default('working'),
-  note: textSchema(300).optional(),
-});
+export const prescriptionSchema = z
+  .strictObject({
+    /** Stable id, so a logged entry and a report's suggested change can point at it. */
+    id: recordIdSchema,
+    exerciseId: recordIdSchema,
+    sets: z.number().int().min(1).max(30),
+    reps: repsSchema,
+    load: plannedLoadSchema,
+    rpe: z
+      .strictObject({ min: rpeValue, max: rpeValue })
+      .refine((r) => r.min <= r.max, 'min at most max')
+      .optional(),
+    tag: setTagSchema.default('working'),
+    note: textSchema(300).optional(),
+  })
+  .refine((p) => p.reps.kind !== 'perSet' || p.reps.each.length === p.sets, {
+    message: 'Reps per set need one number for each set',
+    path: ['reps'],
+  });
 export type Prescription = z.infer<typeof prescriptionSchema>;
 
 /** Why a planned day was skipped (coach, 2026-11-27). */

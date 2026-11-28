@@ -12,7 +12,7 @@ export type IdMaker = () => string;
 export interface Progression {
   /** Added to every planned weight (in its own unit after conversion); null for none. */
   load: { value: number; unit: Unit } | null;
-  /** Added to fixed reps and to both ends of a range; AMRAP is left alone. */
+  /** Added to fixed reps, both ends of a range and every set's own reps; AMRAP is left alone. */
   reps: number;
 }
 
@@ -39,7 +39,9 @@ export function progress(p: Prescription, step: Progression, newId: IdMaker): Pr
             min: Math.max(1, p.reps.min + step.reps),
             max: Math.max(2, p.reps.max + step.reps),
           }
-        : p.reps;
+        : p.reps.kind === 'perSet'
+          ? { kind: 'perSet' as const, each: p.reps.each.map((r) => Math.max(1, r + step.reps)) }
+          : p.reps;
   return { ...p, id: newId(), load, reps };
 }
 

@@ -128,6 +128,22 @@ describe('text', () => {
     ).toBe('3 × 4 @ 272.5 lb · RPE 6–7');
   });
 
+  it('lists each set’s reps when sets have their own', () => {
+    expect(
+      prescriptionText(
+        {
+          id: 'p',
+          exerciseId: 'e',
+          sets: 2,
+          reps: { kind: 'perSet', each: [9, 8] },
+          load: { kind: 'weight', weight: lb(60) },
+          tag: 'working',
+        },
+        'lb',
+      ),
+    ).toBe('9, 8 @ 60 lb');
+  });
+
   it('groups logged sets and ends with every rep time, in set order', () => {
     expect(
       setsText(
