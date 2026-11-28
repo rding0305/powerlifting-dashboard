@@ -257,6 +257,28 @@ export const reportRecordSchema = z.object({
 });
 export type ReportRecord = z.infer<typeof reportRecordSchema>;
 
+interface Dated {
+  data: Pick<ReportRecord, 'content' | 'blockId' | 'createdAt'>;
+}
+
+/**
+ * The block review that archived this one: the next newer block report of the same block. An
+ * archived review stays on Review, read-only, and the newest one's facts carry its decisions and
+ * answers. Weekly reports are updated in place instead, so they're never archived.
+ */
+export function replacedBy<T extends Dated>(report: Dated, all: readonly T[]): T | undefined {
+  const d = report.data;
+  if (d.content.kind !== 'block' || d.blockId === undefined) return undefined;
+  return all
+    .filter(
+      (r) =>
+        r.data.content.kind === 'block' &&
+        r.data.blockId === d.blockId &&
+        r.data.createdAt > d.createdAt,
+    )
+    .sort((a, b) => a.data.createdAt.localeCompare(b.data.createdAt))[0];
+}
+
 // ---------------------------------------------------------------- upload checks
 
 /**

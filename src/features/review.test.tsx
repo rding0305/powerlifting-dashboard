@@ -142,6 +142,49 @@ describe('Review', () => {
     });
   });
 
+  it('shows an older review of the same block as archived and read-only', async () => {
+    const block = (id: string, title: string, createdAt: string) => ({
+      id,
+      data: {
+        ...record.data,
+        content: { ...content, kind: 'block', title },
+        blockId: 'b3',
+        period: { from: '2026-11-02', to: '2026-11-27' },
+        unverified: [],
+        answers: { 's1.0.4': 'Felt fine.' },
+        createdAt,
+      },
+    });
+    stubApi(
+      base,
+      [],
+      [],
+      [
+        block('r3', 'Second review', '2026-11-28T18:00:00.000Z'),
+        block('r2', 'First review', '2026-11-27T18:00:00.000Z'),
+      ],
+    );
+    window.history.pushState({}, '', '/review?kind=block');
+    const { container } = render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Second review' })).toBeVisible();
+    expect(screen.queryByText(/Archived/)).toBeNull();
+    expect(screen.getByRole('option', { name: /First review.*archived/ })).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Which report'), 'r2');
+    expect(await screen.findByRole('heading', { name: 'First review' })).toBeVisible();
+    expect(
+      screen.getByText(/Archived Nov 28: a newer review of this block replaced it/),
+    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'How did the single feel?' })).toBeNull();
+    expect(screen.getByText('Felt fine.')).toBeVisible();
+    expect(screen.getByText('Not applied')).toBeVisible();
+    await expectNoAxeViolations(container);
+  });
+
   it('uploads a report file and says how many numbers were flagged', async () => {
     const calls = stubApi(base);
     const { container } = render(<App />);

@@ -240,22 +240,101 @@ describe('review', () => {
     });
   });
 
-  it('replaces a block report updated on a later day instead of adding one', async () => {
-    const blockFacts = (await (await facts('kind=block&athleteId=a1&blockId=b1')).json()) as Record<
-      string,
-      unknown
-    > & { period: { from: string; to: string } };
-    const blockReport = report({ kind: 'block', changes: [], askAbout: [] });
-    await post('report', { athleteId: 'a1', upload: { report: blockReport, facts: blockFacts } });
-    const later = { ...blockFacts, period: { ...blockFacts.period, to: '2026-11-26' } };
-    const res = await post('report', {
+  it('adds a new block review, archives the older one, and gives the new facts its answers', async () => {
+    const blockFacts = async () =>
+      (await (await facts('kind=block&athleteId=a1&blockId=b1')).json()) as Record<string, unknown>;
+    const blockReport = report({ kind: 'block', changes: [] });
+    const first = await post('report', {
       athleteId: 'a1',
-      upload: { report: { ...blockReport, headline: 'Updated.' }, facts: later },
+      upload: { report: blockReport, facts: await blockFacts() },
     });
-    expect(res.status).toBe(200);
+    const firstId = first.body['id'];
+    await post('review', { op: 'answer', reportId: firstId, setId: 's-w3.0.4', answer: 'Easy.' });
+
+    // The next review's facts read the first one as the last report, answers included.
+    const next = await blockFacts();
+    expect(next['lastReport']).toMatchObject({
+      askedAbout: [{ setId: 's-w3.0.4', answer: 'Easy.' }],
+    });
+    const second = await post('report', {
+      athleteId: 'a1',
+      upload: { report: { ...blockReport, headline: 'Second.' }, facts: next },
+    });
+    expect(second.status).toBe(200);
+    expect(second.body['id']).not.toBe(firstId);
+
     const all = await reports();
-    expect(all).toHaveLength(1);
-    expect(all[0]?.data).toMatchObject({ blockId: 'b1', period: { to: '2026-11-26' } });
+    expect(all).toHaveLength(2);
+    expect(all.find((r) => r.id === firstId)?.data).toMatchObject({
+      answers: { 's-w3.0.4': 'Easy.' },
+    });
+    // The archived one is read-only; the new one takes decisions.
+    const old = await post('review', {
+      op: 'decide',
+      reportId: firstId,
+      stepId: 'log-rpe',
+      decision: 'done',
+    });
+    expect(old.status).toBe(409);
+    expect(old.body['error']).toMatch(/archived/);
+    expect(
+      (
+        await post('review', {
+          op: 'decide',
+          reportId: second.body['id'],
+          stepId: 'log-rpe',
+          decision: 'done',
+        })
+      ).status,
+    ).toBe(200);
+  });
+
+  it('carries an applied change to the next block review, with Undo, and refuses it altered', async () => {
+    const blockFacts = async () =>
+      (await (await facts('kind=block&athleteId=a1&blockId=b1')).json()) as Record<string, unknown>;
+    const more = {
+      op: 'edit',
+      id: 'more-sets',
+      why: 'Doubles moved fast.',
+      blockId: 'b2',
+      prescriptionId: 'n11',
+      sets: 5,
+    };
+    const blockReport = report({ kind: 'block', askAbout: [], changes: [more] });
+    const first = await post('report', {
+      athleteId: 'a1',
+      upload: { report: blockReport, facts: await blockFacts() },
+    });
+    const firstId = first.body['id'];
+    expect(
+      (await post('review', { op: 'apply', reportId: firstId, changeId: 'more-sets' })).status,
+    ).toBe(200);
+
+    const altered = await post('report', {
+      athleteId: 'a1',
+      upload: {
+        report: { ...blockReport, changes: [{ ...more, sets: 6 }] },
+        facts: await blockFacts(),
+      },
+    });
+    expect(altered.body['error']).toMatch(/Undo it first/);
+
+    const second = await post('report', {
+      athleteId: 'a1',
+      upload: { report: blockReport, facts: await blockFacts() },
+    });
+    const secondId = second.body['id'];
+    const newest = (await reports()).find((r) => r.id === secondId);
+    expect(newest?.data).toMatchObject({ applied: { 'more-sets': expect.anything() as unknown } });
+    // Applied once only: a second Apply is refused, and Undo works from the new review.
+    expect(
+      (await post('review', { op: 'apply', reportId: secondId, changeId: 'more-sets' })).status,
+    ).toBe(422);
+    expect(
+      (await post('review', { op: 'undo', reportId: secondId, changeId: 'more-sets' })).status,
+    ).toBe(200);
+    const n11 = (await store.get('block', 'b2', blockSchema))?.days[0]?.items[0];
+    expect(n11?.sets).toBe(3);
   });
 
   it('never changes a day that has a logged session', async () => {

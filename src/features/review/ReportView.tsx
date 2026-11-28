@@ -2,7 +2,7 @@
  * One report on Review: what it says, then what to do about it. Steps take Done or Not now (with
  * an optional reason the next report reads); set questions take an answer; suggested changes show
  * before → after and apply to the plan with one tap, and undo while the day is still as Apply
- * left it.
+ * left it. An archived review (a newer one of the same block replaced it) is read-only.
  */
 import { useId, useState, type ReactNode } from 'react';
 import { ApiError } from '../../app/api';
@@ -49,12 +49,16 @@ const list = 'flex flex-col divide-y divide-hairline rounded-lg bg-surface';
 export function ReportView({
   report,
   run,
+  archivedOn,
 }: {
   report: ReportRecord;
   /** Sends one Review write; resolves when it's saved (and the report reloaded). */
   run: (op: ReviewOp) => Promise<void>;
+  /** When a newer review of the same block replaced this one ("Nov 27"): read-only. */
+  archivedOn?: string;
 }) {
   const c = report.content;
+  const readOnly = archivedOn !== undefined;
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<{ key: string; message: string } | null>(null);
   const [reasonFor, setReasonFor] = useState<string | null>(null);
@@ -84,6 +88,12 @@ export function ReportView({
       <header className="flex flex-col gap-2">
         <h2 className="text-lead font-semibold">{c.title}</h2>
         <p className="text-small text-iron-2">{periodText(report.period)}</p>
+        {readOnly && (
+          <p className="rounded-lg bg-surface px-4 py-3">
+            Archived {archivedOn}: a newer review of this block replaced it. It’s kept to read; act
+            on the newest one.
+          </p>
+        )}
         {report.unverified.length > 0 && (
           <Problem>
             {report.unverified.length === 1
@@ -157,16 +167,20 @@ export function ReportView({
                         {decision === 'done' ? 'Done' : 'Not now'}
                         {why && <span className="font-normal text-iron-2">: {why}</span>}
                       </p>
-                      <Button
-                        kind="subtle"
-                        disabled={busy !== null}
-                        onClick={() =>
-                          void send(key, { op: 'decide', stepId: s.id, decision: null })
-                        }
-                      >
-                        Change
-                      </Button>
+                      {!readOnly && (
+                        <Button
+                          kind="subtle"
+                          disabled={busy !== null}
+                          onClick={() =>
+                            void send(key, { op: 'decide', stepId: s.id, decision: null })
+                          }
+                        >
+                          Change
+                        </Button>
+                      )}
                     </div>
+                  ) : readOnly ? (
+                    <p className="text-small text-iron-2">Not decided</p>
                   ) : reasonFor === s.id ? (
                     <div className="flex flex-col gap-2">
                       <label htmlFor={`${key}-reason`} className="text-small font-semibold">
@@ -244,10 +258,12 @@ export function ReportView({
 
       {c.changes.length > 0 && (
         <Part title="Suggested changes">
-          <p className="text-small text-iron-2">
-            Apply edits the planned day; logged sessions are never changed. Undo works while the day
-            is still as Apply left it.
-          </p>
+          {!readOnly && (
+            <p className="text-small text-iron-2">
+              Apply edits the planned day; logged sessions are never changed. Undo works while the
+              day is still as Apply left it.
+            </p>
+          )}
           <ul className={list}>
             {c.changes.map((ch) => {
               const view = report.changeViews[ch.id];
@@ -267,7 +283,9 @@ export function ReportView({
                     </p>
                   )}
                   <p className="text-small">{ch.why}</p>
-                  {applied ? (
+                  {readOnly ? (
+                    <p className="font-semibold">{applied ? 'Applied' : 'Not applied'}</p>
+                  ) : applied ? (
                     <div className="flex flex-wrap items-center gap-x-3">
                       <p className="font-semibold">Applied</p>
                       <Button
@@ -306,33 +324,42 @@ export function ReportView({
               return (
                 <li key={a.setId} className="flex flex-col gap-2 px-4 py-3">
                   <p className="text-small tabular-nums text-iron-2">{report.asked[a.setId]}</p>
-                  <label htmlFor={key} className="font-semibold">
-                    {a.question}
-                  </label>
-                  <textarea
-                    id={key}
-                    rows={2}
-                    maxLength={500}
-                    className={`${field} py-2`}
-                    value={value}
-                    onChange={(e) => {
-                      setAnswers({ ...answers, [a.setId]: e.target.value });
-                    }}
-                  />
-                  <div className="flex items-center gap-3">
-                    <Button
-                      kind="quiet"
-                      disabled={busy !== null || value.trim() === saved}
-                      onClick={() =>
-                        void send(key, { op: 'answer', setId: a.setId, answer: value.trim() })
-                      }
-                    >
-                      Save answer
-                    </Button>
-                    {saved && value.trim() === saved && (
-                      <span className="text-small text-iron-2">Saved</span>
-                    )}
-                  </div>
+                  {readOnly ? (
+                    <>
+                      <p className="font-semibold">{a.question}</p>
+                      <p className={saved ? '' : 'text-iron-2'}>{saved || 'Not answered'}</p>
+                    </>
+                  ) : (
+                    <>
+                      <label htmlFor={key} className="font-semibold">
+                        {a.question}
+                      </label>
+                      <textarea
+                        id={key}
+                        rows={2}
+                        maxLength={500}
+                        className={`${field} py-2`}
+                        value={value}
+                        onChange={(e) => {
+                          setAnswers({ ...answers, [a.setId]: e.target.value });
+                        }}
+                      />
+                      <div className="flex items-center gap-3">
+                        <Button
+                          kind="quiet"
+                          disabled={busy !== null || value.trim() === saved}
+                          onClick={() =>
+                            void send(key, { op: 'answer', setId: a.setId, answer: value.trim() })
+                          }
+                        >
+                          Save answer
+                        </Button>
+                        {saved && value.trim() === saved && (
+                          <span className="text-small text-iron-2">Saved</span>
+                        )}
+                      </div>
+                    </>
+                  )}
                   {errorFor(key)}
                 </li>
               );

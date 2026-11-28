@@ -15,13 +15,14 @@ import { Button, Page, Problem } from '../../app/ui';
 import { todayIn } from '../../lib/dates';
 import { addDays, weekday, weekStart } from '../../lib/days';
 import {
+  replacedBy,
   reportRecordSchema,
   reportUploadSchema,
   type ReportKind,
   type ReportRecord,
 } from '../../lib/reports';
 import { field } from '../plan/shared';
-import { periodText, weekLabel } from './format';
+import { periodText, shortDay, weekLabel } from './format';
 import { ReportView, type ReviewOp } from './ReportView';
 
 const KINDS = [
@@ -356,13 +357,22 @@ export function ReviewPage() {
   );
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const shown = ofKind.find((r) => r.id === pickedId) ?? ofKind[0] ?? null;
+  // The newest one that no later review of its block archived (the list is by period end).
+  const latest = ofKind.find((r) => !replacedBy(r, ofKind)) ?? ofKind[0] ?? null;
+  const shown = ofKind.find((r) => r.id === pickedId) ?? latest;
+  const replacement = shown ? replacedBy(shown, ofKind) : undefined;
   const pickId = useId();
 
   const run = useCallback(
     async (op: ReviewOp) => {
       if (!shown) return;
-      await api('/api/edit/review', { body: { reportId: shown.id, ...op } });
+      try {
+        await api('/api/edit/review', { body: { reportId: shown.id, ...op } });
+      } catch (e) {
+        // Archived meanwhile (a newer review came from another device): show that.
+        if (e instanceof ApiError && e.status === 409) await load();
+        throw e;
+      }
       await load();
       // Apply and Undo change the plan, which every other tab reads.
       if (op.op === 'apply' || op.op === 'undo') await reload();
@@ -414,15 +424,23 @@ export function ReviewPage() {
                   setPickedId(e.target.value);
                 }}
               >
-                {ofKind.map((r, i) => (
+                {ofKind.map((r) => (
                   <option key={r.id} value={r.id}>
-                    {r.data.content.title} ({periodText(r.data.period)}){i === 0 ? ', latest' : ''}
+                    {r.data.content.title} ({periodText(r.data.period)})
+                    {r === latest ? ', latest' : replacedBy(r, ofKind) ? ', archived' : ''}
                   </option>
                 ))}
               </select>
             </div>
           )}
-          <ReportView key={shown.id} report={report} run={run} />
+          <ReportView
+            key={shown.id}
+            report={report}
+            run={run}
+            {...(replacement
+              ? { archivedOn: shortDay(todayIn(new Date(replacement.data.createdAt))) }
+              : {})}
+          />
         </div>
       ) : (
         records !== null && (

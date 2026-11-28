@@ -22,9 +22,11 @@ review it on **Review**. The manual steps below do the same by hand.
 6. Mark each step **Done** or **Not now** (with an optional reason). Answer the **Sets to explain**.
    Tap **Apply** on a suggested change you want; **Undo** puts it back while the day is still as
    Apply left it. The next report reads all of this.
-7. To update a report (after answering its set questions), download the facts for the same week
-   again, ask Claude to update the report from them, and upload: it replaces the report and keeps
-   the decisions, answers and applied changes.
+7. To update a weekly report (after answering its set questions), download the facts for the
+   same week again, ask Claude to update the report from them, and upload: it replaces the report
+   and keeps the decisions, answers and applied changes. A block report is never replaced: each
+   upload adds a new review, the older one is archived (kept to read, no longer editable), and the
+   new facts carry the older one as `lastReport`, decisions and answers included.
 
 ## Rule order (Claude: follow this exactly)
 

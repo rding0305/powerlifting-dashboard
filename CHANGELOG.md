@@ -19,6 +19,10 @@ All notable changes to this project are recorded here, in
 
 ### Changed
 
+- Review keeps every block review: uploading a new one adds it instead of replacing the last.
+  Older reviews of the same block show as archived under "Which report" and are read-only, and
+  the new review's facts read the older one's decisions and answers.
+
 - Progress → Lifts, speed: "Faster at the same weight?" puts the last 8 weeks of singles against
   earlier ones (in one kind of knee sleeves for squat) and says in one line how much faster or
   slower you are at a weight both periods actually lifted (the middle rep time there in each).

@@ -108,6 +108,10 @@ then uploaded, number-checked and reviewed on a Review tab.
   notes, past steps and decisions. Report: progressed, stalled, explanations (supported /
   plausible / speculative / unlikely), steps, questions, gaps, suggested changes for the next
   block.
+- **Several reviews per block:** uploading a block report always adds a new review. Older reviews
+  of the same block stay on Review, archived and read-only (their applied changes stay in the
+  plan), and the next review's facts read the newest one's decisions and answers. A weekly report
+  uploaded again for the same week still replaces it.
 - **Changes:** block settings; per exercise sets, reps, load, %, target RPE, progression; swap
   exercise; add or remove an exercise on a day; add a top or overwarm single. Upload rejects
   unknown names. Review shows before → after with Apply; Apply edits only the next block's draft

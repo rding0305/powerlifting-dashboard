@@ -22,6 +22,7 @@ import { buildFacts, type BlockFacts, type WeeklyFacts } from '../../src/lib/rep
 import {
   reportProblems,
   reportRecordSchema,
+  replacedBy,
   reportUploadSchema,
   setIdSchema,
   unknownExercises,
@@ -132,11 +133,17 @@ export async function gatherFacts(
   if (!block) throw new EditError(404, 'That block does not exist.');
   if (block.data.startDate > today) throw new EditError(422, 'That block hasn’t started yet.');
   const end = blockEnd(block.data);
-  const lastReport = newest(
-    reports.filter(
-      (r) => r.data.content.kind === 'block' && r.data.period.from < block.data.startDate,
-    ),
-  );
+  // The newest review of this block (its answers are facts now), else the last block's.
+  const sameBlock = reports
+    .filter((r) => r.data.content.kind === 'block' && r.data.blockId === block.id)
+    .sort((a, b) => b.data.createdAt.localeCompare(a.data.createdAt))[0];
+  const lastReport =
+    sameBlock ??
+    newest(
+      reports.filter(
+        (r) => r.data.content.kind === 'block' && r.data.period.from < block.data.startDate,
+      ),
+    );
   const blockReports = reports
     .filter(
       (r) =>
@@ -184,7 +191,10 @@ async function blockFor(store: RecordStore, id: string, athleteId: string): Prom
 /** A change without its explanation, to tell whether a re-upload kept an applied change. */
 const changeKey = (c: ReportChange) => canonical({ ...c, why: '' });
 
-/** Check and save an uploaded report. An upload for the same period replaces the earlier one. */
+/**
+ * Check and save an uploaded report. A weekly upload for the same week replaces the earlier one;
+ * a block upload always adds a new review, which archives the older ones of that block.
+ */
 export async function uploadReport(
   store: RecordStore,
   body: z.infer<typeof uploadBodySchema>,
@@ -203,33 +213,54 @@ export async function uploadReport(
     ),
   ];
 
-  // The report this one replaces: the same week, or the same block (whose facts end on the day
-  // they were made, so a later update has a later period end).
+  // The weekly report this one replaces (the same week). A block review never replaces one.
   const extras = factsExtrasSchema.parse(facts);
   const blockId = content.kind === 'block' ? extras.block?.id : undefined;
-  const existing = (await reportsOf(store, body.athleteId)).find(
-    (r) =>
-      r.data.content.kind === content.kind &&
-      (content.kind === 'block'
-        ? blockId !== undefined && r.data.blockId === blockId
-        : r.data.period.from === facts.period.from && r.data.period.to === facts.period.to),
-  );
+  const mine = await reportsOf(store, body.athleteId);
+  const existing =
+    content.kind === 'weekly'
+      ? mine.find(
+          (r) =>
+            r.data.content.kind === 'weekly' &&
+            r.data.period.from === facts.period.from &&
+            r.data.period.to === facts.period.to,
+        )
+      : undefined;
   const old = existing?.data;
+  // Newer than every other review of this block, so "which one is archived" never ties.
+  const newestOfBlock = Math.max(
+    0,
+    ...mine
+      .filter((r) => blockId !== undefined && r.data.blockId === blockId)
+      .map((r) => Date.parse(r.data.createdAt)),
+  );
+  const createdAt = new Date(Math.max(now.getTime(), newestOfBlock + 1)).toISOString();
+  // The block review this one archives: the newest of the same block.
+  const prior =
+    blockId === undefined
+      ? undefined
+      : mine
+          .filter((r) => r.data.content.kind === 'block' && r.data.blockId === blockId)
+          .sort((a, b) => b.data.createdAt.localeCompare(a.data.createdAt))[0]?.data;
+  // Applied changes come from the weekly report being replaced or the block review being archived.
+  const source = old ?? prior;
 
-  // An applied change must come back unchanged: the plan already holds it, so it keeps its view
-  // and skips the live checks (an applied remove's prescription is gone, by design).
+  // An applied change that comes back must come back unchanged: the plan already holds it, so it
+  // keeps its view (and Undo) and skips the live checks (an applied remove's prescription is gone,
+  // by design). A new block review may leave one out: it stays in the plan as Apply left it.
   const changeViews: ReportRecord['changeViews'] = {};
   const kept = new Set<string>();
-  for (const changeId of Object.keys(old?.applied ?? {})) {
-    const was = old?.content.changes.find((c) => c.id === changeId);
+  for (const changeId of Object.keys(source?.applied ?? {})) {
+    const was = source?.content.changes.find((c) => c.id === changeId);
     const now = content.changes.find((c) => c.id === changeId);
+    if (!old && !now) continue;
     if (!was || !now || changeKey(was) !== changeKey(now)) {
       throw new EditError(
         422,
         `Change ${changeId} was applied from the earlier version. Undo it first, or keep it unchanged in the update.`,
       );
     }
-    const view = old?.changeViews[changeId];
+    const view = source?.changeViews[changeId];
     if (view) changeViews[changeId] = view;
     kept.add(changeId);
   }
@@ -275,8 +306,8 @@ export async function uploadReport(
     asked,
     answers: keep(old?.answers, (k) => k in asked),
     changeViews,
-    applied: old?.applied ?? {},
-    createdAt: now.toISOString(),
+    applied: keep(source?.applied, (k) => kept.has(k)),
+    createdAt,
   });
   const id = existing?.id ?? randomUUID();
   await store.put('report', { id, data: record });
@@ -336,6 +367,12 @@ async function dayIsLogged(
 export async function reviewReport(store: RecordStore, body: ReviewBody, now: Date): Promise<void> {
   const report = await store.get('report', body.reportId, reportRecordSchema);
   if (!report) throw new EditError(404, 'That report no longer exists.');
+  if (replacedBy({ data: report }, await reportsOf(store, report.athleteId))) {
+    throw new EditError(
+      409,
+      'This review is archived: a newer review of this block replaced it. Use the newest one.',
+    );
+  }
   let next: ReportRecord = report;
 
   if (body.op === 'decide') {
