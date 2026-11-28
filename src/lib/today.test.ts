@@ -160,6 +160,20 @@ describe('text', () => {
       '245 × 2',
     );
   });
+
+  it('says which sets were missed, so a failed attempt never reads as lifted', () => {
+    expect(
+      setsText(
+        [
+          { load: lb(235), reps: 1, tag: 'working', made: true, repTime: 1.548 },
+          { load: lb(245), reps: 1, tag: 'top', made: false },
+          { load: lb(205), reps: 2, tag: 'back-off', made: true },
+          { load: lb(205), reps: 2, tag: 'back-off', made: false },
+        ],
+        'lb',
+      ),
+    ).toBe('235 × 1, 245 × 1 missed, 205 × 2, 205 × 2 missed · 1.548s');
+  });
 });
 
 describe('lastTime', () => {

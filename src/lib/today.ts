@@ -170,17 +170,21 @@ export function prescriptionText(p: Prescription, unit: Unit): string {
   return `${setsRepsText(p)}${load}${rpe}`;
 }
 
-/** ["50 × 10", "55 × 10 × 2"]: sets grouped by load and reps, in set order. */
+/**
+ * ["50 × 10", "55 × 10 × 2", "245 × 1 missed"]: sets grouped by load, reps and whether they were
+ * made, in set order. A missed set says so, so it never reads as lifted.
+ */
 export function setGroups(sets: readonly LoggedSet[], unit: Unit): string[] {
-  const groups: { load: string; reps: number; count: number }[] = [];
+  const groups: { load: string; reps: number; made: boolean; count: number }[] = [];
   for (const s of sets) {
     const load = s.load ? formatWeight(s.load, unit).replace(` ${unit}`, '') : 'BW';
     const last = groups[groups.length - 1];
-    if (last?.load === load && last.reps === s.reps) last.count += 1;
-    else groups.push({ load, reps: s.reps, count: 1 });
+    if (last?.load === load && last.reps === s.reps && last.made === s.made) last.count += 1;
+    else groups.push({ load, reps: s.reps, made: s.made, count: 1 });
   }
   return groups.map(
-    (g) => `${g.load} × ${String(g.reps)}${g.count > 1 ? ` × ${String(g.count)}` : ''}`,
+    (g) =>
+      `${g.load} × ${String(g.reps)}${g.count > 1 ? ` × ${String(g.count)}` : ''}${g.made ? '' : ' missed'}`,
   );
 }
 

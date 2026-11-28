@@ -42,6 +42,9 @@ All notable changes to this project are recorded here, in
 
 ### Fixed
 
+- A missed set now says so wherever sets are listed (Today, "Last time", "Last logged" and the
+  accessories table): "245 × 1 missed". Before, it read like a lift that was made.
+
 - Today, on a logged day: exercises added in Log that aren't in the plan now show, marked "Added
   in this session, not in the plan". Before, they were saved but missing from Today.
 
