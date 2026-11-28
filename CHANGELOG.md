@@ -33,6 +33,8 @@ All notable changes to this project are recorded here, in
   ("Tricep Extension, set 2 has no weight. Tap Edit on it…"), instead of "A done set has no
   weight." with no way to find it. A done set with no weight reads "no weight", not "BW", unless
   the exercise is a bodyweight one (it looked like a pull-up set).
+- Today and Log: "Done:" and "Last time:" list every timed set's rep time ("245 × 2 × 6 · 1.19,
+  1.159, 1.119, 1.254s"), not only the last one, which made the others look lost.
 - Log: the load field has a visible box, so it reads as something to type in, not just a readout.
 - Charts on a phone: a tap shows the point's values and keeps them up until the next tap (it
   needed a long press before). Bars and the scatter chart now have the same readout as the line

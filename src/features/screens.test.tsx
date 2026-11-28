@@ -304,7 +304,7 @@ describe('Today and Log', () => {
       },
     ]);
     render(<App />);
-    expect(await screen.findByText('Done: 280 × 3, 1.1s')).toBeVisible();
+    expect(await screen.findByText('Done: 280 × 3 · 1.1s')).toBeVisible();
     expect(screen.getByRole('link', { name: 'Edit this session' })).toHaveAttribute(
       'href',
       '/log?session=s1',

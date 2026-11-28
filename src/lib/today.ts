@@ -160,7 +160,7 @@ export function prescriptionText(p: Prescription, unit: Unit): string {
   return `${String(p.sets)} × ${repsText(p.reps)}${load}${rpe}`;
 }
 
-/** "267.5 × 4 × 3, 1.17s": sets grouped by load and reps, then the last timed rep. */
+/** "267.5 × 4 × 3 · 1.2, 1.17s": sets grouped by load and reps, then every timed set's rep time. */
 export function setsText(sets: readonly LoggedSet[], unit: Unit): string {
   const groups: { load: string; reps: number; count: number }[] = [];
   for (const s of sets) {
@@ -172,8 +172,9 @@ export function setsText(sets: readonly LoggedSet[], unit: Unit): string {
   const body = groups
     .map((g) => `${g.load} × ${String(g.reps)}${g.count > 1 ? ` × ${String(g.count)}` : ''}`)
     .join(', ');
-  const timed = [...sets].reverse().find((s) => s.repTime !== undefined);
-  return timed ? `${body}, ${String(timed.repTime)}s` : body;
+  // Every timed set's rep time, in set order (untimed sets are left out).
+  const times = sets.flatMap((s) => (s.repTime === undefined ? [] : [String(s.repTime)]));
+  return times.length > 0 ? `${body} · ${times.join(', ')}s` : body;
 }
 
 /** The most recent sets of an exercise before `date` (from any session), or null. */

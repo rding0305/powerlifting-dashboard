@@ -128,7 +128,7 @@ describe('text', () => {
     ).toBe('3 × 4 @ 272.5 lb · RPE 6–7');
   });
 
-  it('groups logged sets and ends with the last rep time', () => {
+  it('groups logged sets and ends with every rep time, in set order', () => {
     expect(
       setsText(
         [
@@ -138,7 +138,10 @@ describe('text', () => {
         ],
         'lb',
       ),
-    ).toBe('300 × 1, 267.5 × 4 × 2, 1.17s');
+    ).toBe('300 × 1, 267.5 × 4 × 2 · 1.2, 1.17s');
+    expect(setsText([{ load: lb(245), reps: 2, tag: 'working', made: true }], 'lb')).toBe(
+      '245 × 2',
+    );
   });
 });
 
