@@ -170,8 +170,8 @@ export function prescriptionText(p: Prescription, unit: Unit): string {
   return `${setsRepsText(p)}${load}${rpe}`;
 }
 
-/** "267.5 × 4 × 3 · 1.2, 1.17s": sets grouped by load and reps, then every timed set's rep time. */
-export function setsText(sets: readonly LoggedSet[], unit: Unit): string {
+/** ["50 × 10", "55 × 10 × 2"]: sets grouped by load and reps, in set order. */
+export function setGroups(sets: readonly LoggedSet[], unit: Unit): string[] {
   const groups: { load: string; reps: number; count: number }[] = [];
   for (const s of sets) {
     const load = s.load ? formatWeight(s.load, unit).replace(` ${unit}`, '') : 'BW';
@@ -179,39 +179,60 @@ export function setsText(sets: readonly LoggedSet[], unit: Unit): string {
     if (last?.load === load && last.reps === s.reps) last.count += 1;
     else groups.push({ load, reps: s.reps, count: 1 });
   }
-  const body = groups
-    .map((g) => `${g.load} × ${String(g.reps)}${g.count > 1 ? ` × ${String(g.count)}` : ''}`)
-    .join(', ');
+  return groups.map(
+    (g) => `${g.load} × ${String(g.reps)}${g.count > 1 ? ` × ${String(g.count)}` : ''}`,
+  );
+}
+
+/** "267.5 × 4 × 3 · 1.2, 1.17s": sets grouped by load and reps, then every timed set's rep time. */
+export function setsText(sets: readonly LoggedSet[], unit: Unit): string {
+  const body = setGroups(sets, unit).join(', ');
   // Every timed set's rep time, in set order (untimed sets are left out).
   const times = sets.flatMap((s) => (s.repTime === undefined ? [] : [String(s.repTime)]));
   return times.length > 0 ? `${body} · ${times.join(', ')}s` : body;
 }
 
+interface Found {
+  date: string;
+  week: number | null;
+  day: number | null;
+  sets: LoggedSet[];
+}
+
 /**
  * For planning a block's day: the last working sets of an exercise logged before it. Sessions of
  * this block count from earlier weeks (whatever their date); others count if dated before the
- * day (or, for a day with no date, before the block starts). `week` is set when the sets come
- * from this block.
+ * day (or, for a day with no date, before the block starts). With `day`, the same day number of
+ * this block wins over a later session of another day (an exercise planned on two days a week
+ * often runs at two loads). `week` and `day` are set when the sets come from this block.
  */
 export function lastLogged(
   sessions: readonly Rec<Session>[],
   block: { id: string; athleteId: string; startDate: string },
   exerciseId: string,
-  before: { week: number; date?: string | undefined },
-): { date: string; week: number | null; sets: LoggedSet[] } | null {
-  let best: { date: string; week: number | null; sets: LoggedSet[] } | null = null;
+  before: { week: number; day?: number | undefined; date?: string | undefined },
+): Found | null {
+  const sameDay = (f: Found) => before.day !== undefined && f.day === before.day;
+  // The same day number first, then the latest date; on one date, this block's session.
+  const better = (a: Found, b: Found) =>
+    sameDay(a) !== sameDay(b)
+      ? sameDay(a)
+      : a.date !== b.date
+        ? a.date > b.date
+        : a.week !== null && b.week === null;
+  let best: Found | null = null;
   for (const s of sessions) {
     if (s.data.athleteId !== block.athleteId) continue;
-    const week = s.data.planned?.blockId === block.id ? s.data.planned.week : null;
-    const earlier =
-      week !== null ? week < before.week : s.data.date < (before.date ?? block.startDate);
+    const mine = s.data.planned?.blockId === block.id ? s.data.planned : null;
+    const earlier = mine ? mine.week < before.week : s.data.date < (before.date ?? block.startDate);
     if (!earlier) continue;
-    if (best && (s.data.date < best.date || (s.data.date === best.date && week === null))) continue;
     const sets = s.data.entries
       .filter((e) => e.exerciseId === exerciseId)
       .flatMap((e) => e.sets)
       .filter((x) => x.tag !== 'warm-up');
-    if (sets.length > 0) best = { date: s.data.date, week, sets };
+    if (sets.length === 0) continue;
+    const found = { date: s.data.date, week: mine?.week ?? null, day: mine?.day ?? null, sets };
+    if (!best || better(found, best)) best = found;
   }
   return best;
 }

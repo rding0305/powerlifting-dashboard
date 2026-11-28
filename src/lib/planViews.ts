@@ -1,11 +1,12 @@
 /**
  * Read-first views of a block: the days grid (weeks across, days down, each day's main work and
  * whether it was logged) and the lift rows (each main lift and variation across the weeks, what
- * was done where it was logged, else what is planned).
+ * was done where it was logged, else what is planned), and the accessory rows (each day's
+ * accessories across the weeks, every logged set, like a training sheet).
  */
 import type { Unit } from './commonSchemas.js';
 import type { Block, Exercise, LoggedSet, PlannedDay, Prescription, Session } from './schemas.js';
-import { setsRepsText, type Rec } from './today.js';
+import { setGroups, setsRepsText, type Rec } from './today.js';
 import { fromKg, toKg } from './units.js';
 
 export type CellStatus = 'done' | 'skipped' | 'missed' | 'next' | 'planned';
@@ -209,4 +210,124 @@ export function liftRows(
         a.lift - b.lift,
     )
     .map(({ key, label, group, cells }) => ({ key, label, group, cells }));
+}
+
+/** "3 × 10 @ 60", "3 × 8–12 · RPE 8", "2 × max" or "9, 8 @ 60": an accessory's plan. */
+function accessoryPlan(p: Prescription, unit: Unit): string {
+  const load =
+    p.load.kind === 'weight'
+      ? ` @ ${String(inUnit(p.load.weight, unit))}`
+      : p.load.kind === 'percent'
+        ? ` @ ${String(p.load.percent)}%`
+        : '';
+  const rpe = p.rpe
+    ? ` · RPE ${String(p.rpe.min)}${p.rpe.max !== p.rpe.min ? `–${String(p.rpe.max)}` : ''}`
+    : '';
+  return `${setsReps(p)}${load}${rpe}`;
+}
+
+export interface AccessoryCell {
+  week: number;
+  /** Each logged set group ("50 × 10", "55 × 10 × 2"), or the plan as one line. */
+  lines: string[];
+  planned: boolean;
+  /** The day was logged without this exercise. */
+  missed: boolean;
+  /** Another exercise done instead (a swap), or null. */
+  swappedFor: string | null;
+  /** Logged without a plan line (added in Log). */
+  added?: true;
+}
+
+export interface AccessoryRow {
+  key: string;
+  day: number;
+  label: string;
+  cells: AccessoryCell[];
+}
+
+/**
+ * Each day's accessories (exercises that aren't squat, bench, deadlift or a variation) across the
+ * weeks, like a training sheet: every working set that was logged, else the plan. Exercises
+ * added in Log (no plan line) show too. One row per day number and exercise, in the order they
+ * first appear.
+ */
+export function accessoryRows(
+  blockId: string,
+  block: Block,
+  sessions: readonly Rec<Session>[],
+  exercises: ReadonlyMap<string, Exercise>,
+  unit: Unit,
+): AccessoryRow[] {
+  const rows = new Map<string, AccessoryRow>();
+  const rowFor = (day: number, exerciseId: string) => {
+    const key = `${String(day)}:${exerciseId}`;
+    let row = rows.get(key);
+    if (!row) {
+      row = { key, day, label: exercises.get(exerciseId)?.name ?? 'Unknown exercise', cells: [] };
+      rows.set(key, row);
+    }
+    return row;
+  };
+  const working = (x: Session['entries'][number]) => x.sets.filter((s) => s.tag !== 'warm-up');
+  const days = [...block.days].sort((a, b) => a.week - b.week || a.day - b.day);
+  for (const d of days) {
+    const logged = sessionFor(sessions, blockId, d);
+    for (const p of d.items) {
+      if (exercises.get(p.exerciseId)?.lift) continue;
+      const row = rowFor(d.day, p.exerciseId);
+      // One cell per week: the first time the exercise is on that day.
+      if (row.cells.some((c) => c.week === d.week)) continue;
+      const entries = logged?.data.entries ?? [];
+      // A swap whose plan line was since changed to that exercise follows the plan.
+      const own = entries
+        .filter(
+          (x) =>
+            x.prescriptionId === p.id || (x.replaces === p.id && x.exerciseId === p.exerciseId),
+        )
+        .flatMap(working);
+      const swap = entries.find(
+        (x) => x.replaces === p.id && x.exerciseId !== p.exerciseId && working(x).length > 0,
+      );
+      const base = { week: d.week, planned: false, missed: false, swappedFor: null };
+      if (own.length > 0) row.cells.push({ ...base, lines: setGroups(own, unit) });
+      else if (swap) {
+        row.cells.push({
+          ...base,
+          lines: setGroups(working(swap), unit),
+          swappedFor: exercises.get(swap.exerciseId)?.name ?? 'Unknown exercise',
+        });
+      } else {
+        row.cells.push({
+          ...base,
+          lines: [accessoryPlan(p, unit)],
+          planned: true,
+          missed: !!logged,
+        });
+      }
+    }
+    // Exercises added in Log: not on any of this day's plan lines (nor a swap for one).
+    const onPlan = new Set(d.items.map((p) => p.id));
+    for (const x of logged?.data.entries ?? []) {
+      const linked = [x.prescriptionId, x.replaces].some(
+        (id) => id !== undefined && onPlan.has(id),
+      );
+      const sets = working(x);
+      if (linked || sets.length === 0 || exercises.get(x.exerciseId)?.lift) continue;
+      const row = rowFor(d.day, x.exerciseId);
+      const cell = {
+        week: d.week,
+        lines: setGroups(sets, unit),
+        planned: false,
+        missed: false,
+        swappedFor: null,
+        added: true as const,
+      };
+      const i = row.cells.findIndex((c) => c.week === d.week);
+      // Logged without its plan line: the sets replace "not logged".
+      if (i === -1) row.cells.push(cell);
+      else if (row.cells[i]?.planned) row.cells[i] = cell;
+    }
+  }
+  return [...rows.values()].sort((a, b) => a.day - b.day);
 }

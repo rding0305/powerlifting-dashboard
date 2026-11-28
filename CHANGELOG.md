@@ -26,8 +26,14 @@ All notable changes to this project are recorded here, in
   number in later weeks too, not logged ones). Report facts note swaps (`swappedFor`,
   `swappedSets`, `setsSwapped`) rather than calling the line missed.
 
-- The block editor shows what was last logged of each exercise ("Last logged, week 2: 30 × 12 ×
-  2"), under each exercise and while editing one, so the next week can be planned from it.
+- The block editor shows what was last logged of each exercise ("Last logged, week 2 day 1: 30 ×
+  12 × 2"), under each exercise and while editing one, so the next week can be planned from it.
+  The same day number comes first, so an exercise on two days a week reads its own day.
+
+- Plan → Lifts lists each day's accessories with the weeks across, like the training sheet:
+  every logged set on its own line (so changing loads show), else the plan in grey, "not
+  logged" when the day was logged without it, what was done instead after a swap, and
+  exercises added in Log (marked "added").
 
 ### Changed
 

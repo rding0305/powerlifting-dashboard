@@ -387,12 +387,93 @@ describe('Block editor safeguards', () => {
     expect(await screen.findByRole('button', { name: 'Week 1' })).toBeVisible();
     expect(screen.queryByText(/Last logged/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Week 2' }));
-    expect(screen.getByText('Last logged, week 1: 275 × 4 × 3')).toBeVisible();
+    expect(screen.getByText('Last logged, week 1 day 1: 275 × 4 × 3')).toBeVisible();
     await expectNoAxeViolations(container);
     // Still there while the exercise is being edited.
     await user.click(screen.getByRole('button', { name: 'Edit' }));
     expect(screen.getByLabelText('Exercise')).toBeVisible();
-    expect(screen.getByText('Last logged, week 1: 275 × 4 × 3')).toBeVisible();
+    expect(screen.getByText('Last logged, week 1 day 1: 275 × 4 × 3')).toBeVisible();
+  });
+
+  it('reads accessories across the weeks in Lifts, every logged set', async () => {
+    const pulldown = {
+      id: 'lat',
+      data: {
+        name: 'Lat Pulldown',
+        aliases: [],
+        role: 'accessory',
+        primary: ['lats'],
+        secondary: [],
+        loadType: 'machine',
+        defaultUnit: 'lb',
+      },
+    };
+    const pd = (id: string, value: number) => ({
+      id,
+      exerciseId: 'lat',
+      sets: 3,
+      reps: { kind: 'fixed', n: 10 },
+      load: { kind: 'weight', weight: { value, unit: 'lb' } },
+      tag: 'working',
+    });
+    const set = (value: number, reps: number) => ({
+      load: { value, unit: 'lb' },
+      reps,
+      tag: 'working',
+      made: true,
+    });
+    stubApi(
+      {
+        ...base,
+        exercises: [...base.exercises, pulldown],
+        blocks: [
+          {
+            id: 'b2',
+            data: {
+              ...block('Mesocycle 4', '2026-11-02', 'active'),
+              days: [
+                { week: 1, day: 1, date: '2026-11-02', items: [rx, pd('p1', 100)] },
+                {
+                  week: 2,
+                  day: 1,
+                  date: '2026-11-09',
+                  items: [{ ...rx, id: 'rx2' }, pd('p2', 115)],
+                },
+              ],
+            },
+          },
+        ],
+      },
+      [
+        {
+          id: 's1',
+          data: {
+            athleteId: 'a1',
+            date: '2026-11-02',
+            planned: { blockId: 'b2', week: 1, day: 1 },
+            type: 'normal',
+            entries: [
+              {
+                exerciseId: 'lat',
+                prescriptionId: 'p1',
+                sets: [set(100, 12), set(110, 10), set(120, 8)],
+              },
+            ],
+            createdAt: '2026-11-02T20:00:00.000Z',
+          },
+        },
+      ],
+    );
+    window.history.pushState({}, '', '/plan/b2?view=lifts');
+    const { container } = render(<App />);
+    const table = await screen.findByRole('table', { name: 'Day 1 accessories' });
+    const row = within(table).getByRole('row', { name: /Lat Pulldown/ });
+    expect(row).toHaveTextContent('100 × 12');
+    expect(row).toHaveTextContent('110 × 10');
+    expect(row).toHaveTextContent('120 × 8');
+    // Week 2 isn't logged yet: its plan, in grey.
+    expect(row).toHaveTextContent('3 × 10 @ 115');
+    await expectNoAxeViolations(container);
   });
 
   it('asks before deleting, and keeps a logged day', async () => {

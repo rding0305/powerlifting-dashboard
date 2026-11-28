@@ -255,4 +255,19 @@ describe('lastLogged (planning)', () => {
     });
     expect(lastLogged(sessions, b, 'squat', { week: 3 })).toBeNull();
   });
+
+  it('prefers the same day number, so a day planned twice a week reads its own sets', () => {
+    const withDay1 = [...sessions, s('2026-11-16', 8, { blockId: 'b1', week: 2, day: 1 })];
+    // Week 2 day 3 is later, but day 1 is planned from day 1.
+    expect(lastLogged(withDay1, b, 'push', { week: 3, day: 1 })).toMatchObject({
+      week: 2,
+      day: 1,
+      sets: [{ reps: 8 }],
+    });
+    // No day 2 logged: the latest of any day.
+    expect(lastLogged(withDay1, b, 'push', { week: 3, day: 2 })).toMatchObject({
+      week: 2,
+      day: 3,
+    });
+  });
 });

@@ -83,7 +83,9 @@ then uploaded, number-checked and reviewed on a Review tab.
 - **Plan:** blocks as week × day grids; copy week with progression; add or remove a week (later
   weeks move up a week; not before a logged week); start next block from this one; meets. While
   editing, each exercise shows what was last logged of it before that day (an earlier week of
-  the block, or before the block) (coach, 2026-11-28).
+  the block, the same day number first, or before the block) (coach, 2026-11-28). The Lifts
+  view also lists each day's accessories with the weeks across, every logged set or else the
+  plan, like the training sheet (coach, 2026-11-28).
 - **Progress:** e1RM per lift with tested maxes, weekly sets per lift and muscle, RPE and
   rep-time drift, bodyweight, block-vs-block.
 - **Review:** per athlete; download facts, upload report; steps Done / Not now (with a reason);

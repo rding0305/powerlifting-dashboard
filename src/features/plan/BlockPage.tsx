@@ -13,7 +13,7 @@ import { NumberInput } from '../../app/NumberInput';
 import { Segmented } from '../../app/Segmented';
 import { Button, Page, Problem } from '../../app/ui';
 import { formatDay, todayIn } from '../../lib/dates';
-import { dayGrid, liftRows } from '../../lib/planViews';
+import { accessoryRows, dayGrid, liftRows } from '../../lib/planViews';
 import { addDay, copyWeek, removeDay, removeWeek, setDay } from '../../lib/planEdit';
 import {
   blockSchema,
@@ -124,6 +124,10 @@ function BlockReader({
     () => liftRows(block.id, block.data, data.sessions, exercises, unit),
     [block, data.sessions, exercises, unit],
   );
+  const accessories = useMemo(
+    () => accessoryRows(block.id, block.data, data.sessions, exercises, unit),
+    [block, data.sessions, exercises, unit],
+  );
   const dated = block.data.days.flatMap((d) => (d.date ? [d.date] : [])).sort();
   const last = dated[dated.length - 1];
   return (
@@ -154,7 +158,7 @@ function BlockReader({
           }}
         />
       ) : (
-        <LiftsGrid rows={rows} weeks={grid.weeks} />
+        <LiftsGrid rows={rows} accessories={accessories} weeks={grid.weeks} />
       )}
     </Page>
   );
@@ -200,16 +204,17 @@ function BlockEditor({
   const loggedOn = (week: number, day: number) =>
     logged.find((s) => s.data.planned?.week === week && s.data.planned.day === day)?.id ?? null;
   const ids = { name: useId(), type: useId(), status: useId(), start: useId(), goal: useId() };
-  /** What was last logged of an exercise before a day, to plan from ("Week 2: 30 × 12 × 2"). */
+  /** What was last logged of an exercise before a day, to plan from ("week 2 day 1: 30 × 12 × 2"). */
   const lastFor = (d: PlannedDay) => (exerciseId: string) => {
     const l = lastLogged(
       data.sessions,
       { id: block.id, athleteId: draft.athleteId, startDate: draft.startDate },
       exerciseId,
-      { week: d.week, date: d.date },
+      { week: d.week, day: d.day, date: d.date },
     );
     if (!l) return null;
-    const when = l.week !== null ? `week ${String(l.week)}` : formatDay(l.date);
+    const when =
+      l.week !== null ? `week ${String(l.week)} day ${String(l.day)}` : formatDay(l.date);
     return `Last logged, ${when}: ${setsText(l.sets, unit)}`;
   };
 

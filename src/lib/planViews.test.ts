@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayGrid, liftRows } from './planViews.js';
+import { accessoryRows, dayGrid, liftRows } from './planViews.js';
 import type { Block, Exercise, Prescription, Session } from './schemas.js';
 
 const lb = (value: number) => ({ value, unit: 'lb' as const });
@@ -228,6 +228,125 @@ describe('liftRows', () => {
     expect(rows.find((r) => r.key === 'psq:work')?.cells[1]).toMatchObject({
       load: 162.5,
       planned: false,
+    });
+  });
+});
+
+describe('accessoryRows', () => {
+  const acc = new Map<string, Exercise>([
+    ...exercises,
+    ['curl', ex('Curl')],
+    ['pull', ex('Pull-up')],
+  ]);
+  const accBlock: Block = {
+    ...block,
+    days: [
+      { week: 1, day: 1, items: [rx('a1', 'row', 3, 10, 50), rx('a2', 'curl', 3, 12, null)] },
+      { week: 1, day: 2, items: [rx('a3', 'row', 2, 8, 60)] },
+      { week: 2, day: 1, items: [rx('b1', 'row', 3, 10, 55), rx('b2', 'curl', 3, 12, null)] },
+      { week: 2, day: 2, items: [rx('b3', 'row', 2, 8, 65)] },
+      {
+        week: 3,
+        day: 1,
+        items: [
+          rx('c0', 'sq', 3, 5, 200),
+          rx('c1', 'row', 3, 10, 60),
+          rx('c2', 'curl', 3, 12, null),
+        ],
+      },
+    ],
+  };
+  const accSessions = [
+    session('t1', '2026-11-02', 1, 1, [
+      {
+        exerciseId: 'row',
+        prescriptionId: 'a1',
+        sets: [set(50, 10, 'working'), set(55, 10, 'working'), set(60, 8, 'working')],
+      },
+      {
+        exerciseId: 'curl',
+        prescriptionId: 'a2',
+        sets: [set(25, 12, 'working'), set(25, 12, 'working'), set(25, 10, 'working')],
+      },
+    ]),
+    session('t2', '2026-11-04', 1, 2, []),
+    session('t3', '2026-11-09', 2, 1, [
+      {
+        exerciseId: 'row',
+        prescriptionId: 'b1',
+        sets: [set(55, 10, 'working'), set(55, 10, 'working'), set(55, 10, 'working')],
+      },
+      {
+        exerciseId: 'pull',
+        replaces: 'b2',
+        sets: [set(30, 10, 'working'), set(30, 10, 'working')],
+      },
+      // Added in Log: a new exercise, and a main lift (which stays out).
+      { exerciseId: 'pull', sets: [{ load: null, reps: 8, tag: 'working', made: true }] },
+      { exerciseId: 'sq', sets: [set(135, 5, 'working')] },
+    ]),
+  ];
+
+  it('reads each day’s accessories across the weeks: every logged set, else the plan', () => {
+    const rows = accessoryRows('b1', accBlock, accSessions, acc, 'lb');
+    // Main lifts stay out; the same accessory on another day gets its own row.
+    expect(rows.map((r) => [r.day, r.label])).toEqual([
+      [1, 'DB Row'],
+      [1, 'Curl'],
+      [1, 'Pull-up'],
+      [2, 'DB Row'],
+    ]);
+    expect(rows[2]?.cells).toEqual([
+      {
+        week: 2,
+        lines: ['BW × 8'],
+        planned: false,
+        missed: false,
+        swappedFor: null,
+        added: true,
+      },
+    ]);
+    expect(rows[0]?.cells).toEqual([
+      {
+        week: 1,
+        lines: ['50 × 10', '55 × 10', '60 × 8'],
+        planned: false,
+        missed: false,
+        swappedFor: null,
+      },
+      { week: 2, lines: ['55 × 10 × 3'], planned: false, missed: false, swappedFor: null },
+      { week: 3, lines: ['3 × 10 @ 60'], planned: true, missed: false, swappedFor: null },
+    ]);
+    // A swap shows what was done instead.
+    expect(rows[1]?.cells[1]).toEqual({
+      week: 2,
+      lines: ['30 × 10 × 2'],
+      planned: false,
+      missed: false,
+      swappedFor: 'Pull-up',
+    });
+    expect(rows[1]?.cells[2]).toMatchObject({ lines: ['3 × 12'], planned: true });
+    // Logged without it: the plan, marked missed. A week without the day has no cell.
+    expect(rows[3]?.cells).toEqual([
+      { week: 1, lines: ['2 × 8 @ 60'], planned: true, missed: true, swappedFor: null },
+      { week: 2, lines: ['2 × 8 @ 65'], planned: true, missed: false, swappedFor: null },
+    ]);
+  });
+
+  it('fills a "not logged" line with the same exercise logged without its link', () => {
+    const unlinked = accSessions.map((s) =>
+      s.id === 't2'
+        ? {
+            ...s,
+            data: { ...s.data, entries: [{ exerciseId: 'row', sets: [set(60, 9, 'working')] }] },
+          }
+        : s,
+    );
+    const rows = accessoryRows('b1', accBlock, unlinked, acc, 'lb');
+    expect(rows.find((r) => r.key === '2:row')?.cells[0]).toMatchObject({
+      lines: ['60 × 9'],
+      planned: false,
+      added: true,
     });
   });
 });

@@ -1,9 +1,9 @@
 /**
  * The read-first views of a block: Days (weeks across, days down) and Lifts (each main lift and
- * variation across the weeks). Editing lives in the Edit view.
+ * variation across the weeks, then each day's accessories). Editing lives in the Edit view.
  */
 import { Link } from 'react-router';
-import type { CellStatus, DayCell, LiftRow } from '../../lib/planViews';
+import type { AccessoryRow, CellStatus, DayCell, LiftRow } from '../../lib/planViews';
 import { formatDay } from '../../lib/dates';
 
 const STATUS_TEXT: Record<CellStatus, string> = {
@@ -190,12 +190,21 @@ function LiftTable({ title, rows, weeks }: { title: string; rows: LiftRow[]; wee
   );
 }
 
-export function LiftsGrid({ rows, weeks }: { rows: LiftRow[]; weeks: number[] }) {
+export function LiftsGrid({
+  rows,
+  accessories,
+  weeks,
+}: {
+  rows: LiftRow[];
+  accessories: AccessoryRow[];
+  weeks: number[];
+}) {
+  const dayNumbers = [...new Set(accessories.map((r) => r.day))];
   return (
     <section aria-label="Lifts" className="flex flex-col gap-4">
       <p className="text-small text-iron-2">
         Bold is what was lifted, grey is planned. The line under each load is the change from the
-        week before, or the sets and reps.
+        week before, or the sets and reps. Accessories show each logged set on its own line.
       </p>
       <LiftTable title="Top singles" rows={rows.filter((r) => r.group === 'top')} weeks={weeks} />
       <LiftTable
@@ -206,6 +215,91 @@ export function LiftsGrid({ rows, weeks }: { rows: LiftRow[]; weeks: number[] })
       {rows.length === 0 && (
         <p className="text-iron-2">No squat, bench or deadlift work planned in this block.</p>
       )}
+      {dayNumbers.map((day) => (
+        <AccessoryTable
+          key={day}
+          day={day}
+          rows={accessories.filter((r) => r.day === day)}
+          weeks={weeks}
+        />
+      ))}
     </section>
+  );
+}
+
+/** One day's accessories across the weeks: every logged set on its own line, else the plan. */
+function AccessoryTable({
+  day,
+  rows,
+  weeks,
+}: {
+  day: number;
+  rows: AccessoryRow[];
+  weeks: number[];
+}) {
+  return (
+    <div className="-mx-4 overflow-x-auto px-4">
+      <table className="w-full border-separate border-spacing-y-1 text-small">
+        <caption className="mb-1 text-left font-semibold text-iron">Day {day} accessories</caption>
+        <thead>
+          <tr className="text-iron-2">
+            <th scope="col" className="pr-2 text-left font-normal">
+              Exercise
+            </th>
+            {weeks.map((w) => (
+              <th key={w} scope="col" className="min-w-20 px-1 text-right font-normal">
+                W{w}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key}>
+              <th
+                scope="row"
+                className="min-w-28 rounded-l-md bg-surface py-2 pr-2 pl-2 text-left align-top font-semibold"
+              >
+                {r.label}
+              </th>
+              {weeks.map((w, i) => {
+                const c = r.cells.find((x) => x.week === w);
+                const last = i === weeks.length - 1;
+                return (
+                  <td
+                    key={w}
+                    className={`bg-surface px-1 py-2 text-right align-top ${last ? 'rounded-r-md' : ''}`}
+                  >
+                    {c ? (
+                      <>
+                        {c.swappedFor && (
+                          <span className="block text-iron-2">{c.swappedFor} instead</span>
+                        )}
+                        {c.added && <span className="block text-iron-2">added</span>}
+                        {c.lines.map((line, j) => (
+                          <span
+                            key={j}
+                            className={`block whitespace-nowrap tabular-nums ${c.planned ? 'text-iron-2' : 'font-semibold'}`}
+                          >
+                            {line}
+                          </span>
+                        ))}
+                        {c.missed ? (
+                          <span className="block text-iron-2">not logged</span>
+                        ) : (
+                          c.planned && <span className="sr-only"> (planned)</span>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-iron-2">–</span>
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
