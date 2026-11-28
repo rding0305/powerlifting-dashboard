@@ -197,6 +197,52 @@ describe('Today and Log', () => {
       },
     });
     expect(Object.keys(window.localStorage).filter((k) => k.startsWith('draft:'))).toHaveLength(0);
+    // Back on Today, the day shows as logged with its sets, not "Start session" again.
+    expect(await screen.findByRole('link', { name: 'Edit this session' })).toBeVisible();
+    expect(screen.getByText('Done: 280 × 3 · 1.1s')).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Start session' })).toBeNull();
+  });
+
+  it('shows a saved day as logged even when reloading after the save fails (weak signal)', async () => {
+    stubApi(withPlan);
+    const served = globalThis.fetch;
+    let saved = false;
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) => {
+      if (path.startsWith('/api/edit/save')) saved = true;
+      else if (saved && path.startsWith('/api/data/')) {
+        return Promise.reject(new TypeError('Load failed'));
+      }
+      return served(path, init);
+    });
+    window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+    render(<App />);
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Rep time (s)'), '1.2');
+    await user.click(screen.getByRole('button', { name: 'Set 1 done' }));
+    await user.click(screen.getByRole('button', { name: 'Save session' }));
+    expect(await screen.findByRole('link', { name: 'Edit this session' })).toBeVisible();
+    expect(screen.getByText('Done: 275 × 3 · 1.2s')).toBeVisible();
+  });
+
+  it('editing a session saved partway brings back the planned exercises not logged yet', async () => {
+    stubApi(withPlan, [
+      {
+        id: 's1',
+        data: {
+          athleteId: 'a1',
+          date: today,
+          planned: { blockId: 'b1', week: 1, day: 1 },
+          type: 'normal',
+          entries: [],
+          cardioMinutes: 20,
+          createdAt: `${today}T15:00:00.000Z`,
+        },
+      },
+    ]);
+    window.history.pushState({}, '', '/log?session=s1');
+    render(<App />);
+    expect(await screen.findByLabelText('Load (lb)')).toHaveValue('275');
+    expect(screen.getByRole('button', { name: 'Set 1 done' })).toBeVisible();
   });
 
   it('refuses to save with nothing done, and says why', async () => {

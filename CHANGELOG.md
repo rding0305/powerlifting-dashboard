@@ -33,6 +33,13 @@ All notable changes to this project are recorded here, in
   ("Tricep Extension, set 2 has no weight. Tap Edit on it…"), instead of "A done set has no
   weight." with no way to find it. A done set with no weight reads "no weight", not "BW", unless
   the exercise is a bodyweight one (it looked like a pull-up set).
+- Log: editing a planned session brings back the planned exercises not logged yet (in plan order,
+  with their plan above), so saving partway and finishing later no longer loses the rest of the
+  day. An exercise added by hand that is on the plan is linked to it, so Today shows it done
+  instead of "Not logged" beside a second copy.
+- Saving a session on a weak signal: if reloading after the save failed, Today still showed the
+  day unlogged with "Start session", which opened a fresh draft without the saved rep times. A
+  save now shows on every screen at once; the reload only refreshes it.
 - Today and Log: "Done:" and "Last time:" list every timed set's rep time ("245 × 2 × 6 · 1.19,
   1.159, 1.119, 1.254s"), not only the last one, which made the others look lost.
 - Log: the load field has a visible box, so it reads as something to type in, not just a readout.

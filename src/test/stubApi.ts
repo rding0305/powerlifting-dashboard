@@ -27,10 +27,14 @@ export function stubApi(
   const calls: Call[] = [];
   const base = structuredClone(initial);
   const remember = (body: unknown) => {
-    const { kind, id, data } = body as { kind: string; id?: string; data: unknown };
-    const list = base[`${kind}s`];
+    const { kind, id } = body as { kind: string; id?: string };
+    let { data } = body as { data: unknown };
+    // Sessions are served by their own route, like the server's.
+    const list = kind === 'session' ? sessions : base[`${kind}s`];
     if (!Array.isArray(list)) return;
     const records = list as Rec[];
+    // The server stamps when a session was first saved.
+    if (kind === 'session') data = { createdAt: '2026-01-01T00:00:00.000Z', ...(data as object) };
     const at = records.findIndex((r) => r.id === id);
     if (at >= 0) records[at] = { id: id ?? 'new-id', data };
     else records.push({ id: id ?? 'new-id', data });

@@ -99,6 +99,47 @@ export function draftFromPlan(
   };
 }
 
+/**
+ * A draft lined up with its planned day: each planned exercise in plan order, with what was
+ * logged for it, or its planned sets (not done) when nothing was logged yet, so saving partway
+ * and editing later keeps the rest of the day. An exercise added by hand that is on the plan,
+ * and has no planned line logged, takes that line. Exercises not on the plan follow. Applying
+ * it again changes nothing.
+ */
+export function withPlan(d: Draft, ref: PlannedRef | null, unit: Unit): Draft {
+  if (!ref) return d;
+  const onPlan = new Set(ref.day.items.map((p) => p.id));
+  const rest = [...d.entries];
+  const entries: DraftEntry[] = [];
+  for (const p of ref.day.items) {
+    let mine = rest.filter((e) => e.prescriptionId === p.id);
+    if (mine.length === 0) {
+      const byHand = rest.find(
+        (e) =>
+          e.exerciseId === p.exerciseId &&
+          (e.prescriptionId === undefined || !onPlan.has(e.prescriptionId)),
+      );
+      if (byHand) mine = [byHand];
+    }
+    for (const e of mine) rest.splice(rest.indexOf(e), 1);
+    entries.push(
+      ...(mine.length > 0
+        ? mine.map((e) => ({ ...e, prescriptionId: p.id, planned: p }))
+        : [
+            {
+              key: key(),
+              exerciseId: p.exerciseId,
+              prescriptionId: p.id,
+              planned: p,
+              sets: setsFor(p, unit),
+              note: '',
+            },
+          ]),
+    );
+  }
+  return { ...d, entries: [...entries, ...rest] };
+}
+
 /** A draft to edit a saved session: every saved set counts as done. */
 export function draftFromSession(id: string, s: Session, unit: Unit): Draft {
   return {

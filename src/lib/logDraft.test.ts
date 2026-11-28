@@ -5,8 +5,9 @@ import {
   draftStorageKey,
   nextSet,
   toSession,
+  withPlan,
 } from './logDraft.js';
-import type { Block } from './schemas.js';
+import type { Block, Session } from './schemas.js';
 import type { PlannedRef } from './today.js';
 
 /** The value, or a thrown error naming the setup mistake (no non-null assertions). */
@@ -72,6 +73,76 @@ describe('draftFromPlan', () => {
       type: 'normal',
     });
     expect(draftFromPlan('a', '2026-11-26', null, 'kg').planned).toBeUndefined();
+  });
+});
+
+describe('withPlan', () => {
+  const saved = (entries: Session['entries']): Session => ({
+    athleteId: 'a',
+    date: '2026-11-26',
+    planned: { blockId: 'b1', week: 1, day: 1 },
+    type: 'normal',
+    entries,
+    createdAt: '2026-11-26T20:00:00.000Z',
+  });
+  const set = {
+    load: { value: 100, unit: 'kg' as const },
+    reps: 4,
+    tag: 'back-off' as const,
+    made: true,
+  };
+
+  it('brings back planned exercises not logged yet, in plan order, with their plan', () => {
+    const d = withPlan(
+      draftFromSession(
+        's1',
+        saved([{ exerciseId: 'pu', prescriptionId: 'rx2', sets: [{ ...set, load: null }] }]),
+        'lb',
+      ),
+      ref,
+      'lb',
+    );
+    expect(d.entries.map((e) => [e.exerciseId, e.prescriptionId])).toEqual([
+      ['sq', 'rx1'],
+      ['pu', 'rx2'],
+    ]);
+    expect(must(d.entries[0]).sets.map((s) => s.done)).toEqual([false, false, false]);
+    expect(must(d.entries[0]).planned?.id).toBe('rx1');
+    expect(must(d.entries[1]).sets).toHaveLength(1);
+    expect(must(d.entries[1]).planned?.id).toBe('rx2');
+  });
+
+  it('links an exercise added by hand to its planned line, and keeps extras after the plan', () => {
+    const d = withPlan(
+      draftFromSession(
+        's1',
+        saved([
+          { exerciseId: 'curl', sets: [set] },
+          { exerciseId: 'sq', sets: [set] },
+        ]),
+        'lb',
+      ),
+      ref,
+      'lb',
+    );
+    expect(d.entries.map((e) => [e.exerciseId, e.prescriptionId])).toEqual([
+      ['sq', 'rx1'],
+      ['pu', 'rx2'],
+      ['curl', undefined],
+    ]);
+    expect(must(d.entries[0]).sets.map((s) => s.done)).toEqual([true]);
+    const r = toSession(d, 'lb', (id) => id === 'pu');
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.session.entries.map((e) => e.prescriptionId)).toEqual(['rx1', undefined]);
+  });
+
+  it('leaves a draft alone without a plan, and changes nothing the second time', () => {
+    const d = draftFromSession('s1', saved([{ exerciseId: 'sq', sets: [set] }]), 'lb');
+    expect(withPlan(d, null, 'lb')).toBe(d);
+    const once = withPlan(d, ref, 'lb');
+    expect(withPlan(once, ref, 'lb').entries.map((e) => e.key)).toEqual(
+      once.entries.map((e) => e.key),
+    );
   });
 });
 

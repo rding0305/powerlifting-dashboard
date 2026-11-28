@@ -21,6 +21,7 @@ import {
   newEntry,
   nextSet,
   toSession,
+  withPlan,
   type Draft,
   type DraftEntry,
   type DraftSet,
@@ -108,13 +109,14 @@ export function LogPage() {
   const date =
     editing?.data.date ?? (dateParam && isIsoDate(dateParam) ? dateParam : todayIn(new Date()));
 
-  const ref: PlannedRef | null = useMemo(() => {
-    const block = data.blocks.find((b) => b.id === params.get('block'));
-    const week = Number(params.get('week'));
-    const dayNumber = Number(params.get('day'));
-    const day = block?.data.days.find((d) => d.week === week && d.day === dayNumber);
-    return block && day ? { blockId: block.id, block: block.data, day } : null;
-  }, [data.blocks, params]);
+  // The planned day: from the URL, or, editing a session, the day it was logged for.
+  const planned = editing?.data.planned;
+  const refBlock = data.blocks.find((b) => b.id === (planned?.blockId ?? params.get('block')));
+  const refWeek = planned?.week ?? Number(params.get('week'));
+  const refDayNumber = planned?.day ?? Number(params.get('day'));
+  const refDay = refBlock?.data.days.find((d) => d.week === refWeek && d.day === refDayNumber);
+  const ref: PlannedRef | null =
+    refBlock && refDay ? { blockId: refBlock.id, block: refBlock.data, day: refDay } : null;
 
   if (!athlete) {
     return (
@@ -141,7 +143,8 @@ export function LogPage() {
     <LogEditor
       key={key}
       storageKey={key}
-      initial={readDraft(key) ?? initial}
+      // Every planned exercise shows, logged or not, so saving partway loses nothing.
+      initial={withPlan(readDraft(key) ?? initial, ref, unit)}
       athleteName={athlete.data.name}
       unit={unit}
       plannedName={

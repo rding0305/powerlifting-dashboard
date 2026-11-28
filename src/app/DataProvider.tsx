@@ -37,6 +37,33 @@ const COLLECTION: Record<SavableKind, Exclude<keyof AppData, 'status' | 'days' |
   session: 'sessions',
 };
 
+interface AnyRec {
+  id: string;
+  data: unknown;
+}
+
+/**
+ * The data with a record the server just accepted put in (or replaced), so the screens show the
+ * save even if the reload after it fails. A new session gets a local `createdAt` until reloaded;
+ * an edited one keeps its own.
+ */
+function withSaved(d: AppData, kind: SavableKind, id: string, record: object): AppData {
+  const key = COLLECTION[kind];
+  const list = d[key] as AnyRec[];
+  const old = list.find((r) => r.id === id)?.data;
+  const data =
+    kind === 'session' && !('createdAt' in record)
+      ? {
+          createdAt:
+            (old as { createdAt?: string } | undefined)?.createdAt ?? new Date().toISOString(),
+          ...record,
+        }
+      : record;
+  const next =
+    old === undefined ? [...list, { id, data }] : list.map((r) => (r.id === id ? { id, data } : r));
+  return { ...d, [key]: next };
+}
+
 /** Months of sessions and daily logs loaded (the server allows up to 60). */
 export const HISTORY_MONTHS = 60;
 
@@ -132,6 +159,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
           },
           schema: z.object({ id: z.string() }),
         });
+        // Show the save now: the reload below can fail on a weak signal, and a screen still
+        // showing the old data would offer to start the saved session over.
+        if (latest.current) {
+          const next = withSaved(latest.current, kind, reply.id, record);
+          latest.current = next;
+          setData(next);
+        }
         await reload();
         return reply.id;
       } catch (e) {
