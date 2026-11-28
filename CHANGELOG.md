@@ -11,6 +11,11 @@ All notable changes to this project are recorded here, in
   it can't land on a date that already has a planned day, and a skip comes off it. Today then
   shows the day on its new date.
 
+### Fixed
+
+- Sign-in: autocorrect, auto-capitalisation and spellcheck are off on the username and on the
+  password, including when the password is shown.
+
 ## 2026-11-27
 
 ### Added

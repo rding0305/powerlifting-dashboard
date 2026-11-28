@@ -57,6 +57,20 @@ describe('sign-in', () => {
     expect(screen.getByLabelText('Password')).toHaveValue('not-the-password');
   });
 
+  it('never lets the phone change what is typed, even with the password shown', async () => {
+    stubFetch({ '/api/auth/session': { status: 401, body: {} } });
+    render(<App />);
+    const user = userEvent.setup();
+    const password = await screen.findByLabelText('Password');
+    await user.click(screen.getByRole('button', { name: 'Show' }));
+    expect(password).toHaveAttribute('type', 'text');
+    for (const input of [screen.getByLabelText('Username'), password]) {
+      expect(input).toHaveAttribute('autocapitalize', 'none');
+      expect(input).toHaveAttribute('autocorrect', 'off');
+      expect(input).toHaveAttribute('spellcheck', 'false');
+    }
+  });
+
   it('turns a rate limit into minutes to wait', async () => {
     stubFetch({
       '/api/auth/session': { status: 401, body: {} },

@@ -63,6 +63,7 @@ export function SignIn() {
             className={field}
             autoComplete="username"
             autoCapitalize="none"
+            autoCorrect="off"
             spellCheck={false}
             required
             value={username}
@@ -81,6 +82,10 @@ export function SignIn() {
               className={`${field} pr-20`}
               type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
+              // Shown as text, a phone would otherwise capitalise, autocorrect or spellcheck it.
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               required
               value={password}
               onChange={(e) => {
