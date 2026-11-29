@@ -1,6 +1,6 @@
 # Coaching philosophy
 
-The coach's approach, paraphrased from six of Matt Vena's videos (links below). Reports read this
+The coach's approach, paraphrased from seven of Matt Vena's videos (links below). Reports read this
 right after the athlete notes and follow it over any general default. The coach edits this file
 whenever it stops matching how the coach applies it.
 
@@ -30,6 +30,7 @@ whenever it stops matching how the coach applies it.
    week. ([1 year][year]) Size the cut to the lifter's intake, keep protein and sleep up, and
    don't cut in the weeks before a max or meet. A strength dip during a cut is mostly fatigue and
    comes back within a week or two at maintenance, so don't change the plan because of it.
+   ([cutting][cut])
 8. **Hold conclusions loosely.** Studies often don't match real training, and one result
    shouldn't swing the plan. Say what's uncertain. ([science-based lifting][sci])
 
@@ -39,3 +40,4 @@ whenever it stops matching how the coach applies it.
 [wr]: https://www.youtube.com/watch?v=wKcINmLX9yk
 [v3]: https://www.youtube.com/watch?v=u3k-0bUErYQ
 [sci]: https://www.youtube.com/watch?v=hq9dkdbO9zg
+[cut]: https://www.youtube.com/watch?v=gjeE_NhG39I
