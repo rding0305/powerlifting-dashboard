@@ -11,6 +11,10 @@ All notable changes to this project are recorded here, in
   lifter's intake, not to cut before a max or meet, and to read a strength dip during a cut as
   fatigue rather than a reason to change the plan.
 
+- Reports read load progression: the philosophy (point 3) now says working weights go up slowly
+  (about 5 lb a month), prefers double progression, and treats working weights climbing faster
+  than tested maxes as work that has drifted too heavy.
+
 ## 2026-11-28
 
 ### Added

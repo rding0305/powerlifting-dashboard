@@ -1,6 +1,6 @@
 # Coaching philosophy
 
-The coach's approach, paraphrased from seven of Matt Vena's videos (links below). Reports read this
+The coach's approach, paraphrased from eight of Matt Vena's videos (links below). Reports read this
 right after the athlete notes and follow it over any general default. The coach edits this file
 whenever it stops matching how the coach applies it.
 
@@ -11,7 +11,11 @@ whenever it stops matching how the coach applies it.
    (about 4–7 in reserve, often more), every rep moved as fast as possible. Fatigue changes form,
    and tired reps practise the wrong pattern. ([sets][sets])
 3. **Intensity guide: 80% minus 2% per rep** (a double about 76%, a triple about 74%). A starting
-   point, adjusted per lifter. ([WR squat][wr])
+   point, adjusted per lifter. ([WR squat][wr]) Load goes up slowly: about 5 lb a month on
+   working sets adds up to a big year. Prefer double progression (add reps over about 3 weeks,
+   then drop the reps and add 5 lb). Adding weight keeps the stimulus the same; it isn't what
+   makes you stronger. If working weights climb faster than tested maxes, the work has drifted
+   too heavy. ([overload][overload])
 4. **Volume.** Add sets until fatigue matches what used to work: usually 5–6 sets per session on a
    main lift. Stop main-lift sets when RPE climbs 1–2 at the same weight and reps, or performance
    or form drops; then move to isolation work, about 1–3 sets per muscle. Never arrive at the next
@@ -41,3 +45,4 @@ whenever it stops matching how the coach applies it.
 [v3]: https://www.youtube.com/watch?v=u3k-0bUErYQ
 [sci]: https://www.youtube.com/watch?v=hq9dkdbO9zg
 [cut]: https://www.youtube.com/watch?v=gjeE_NhG39I
+[overload]: https://www.youtube.com/watch?v=lbH47gU_9eE
