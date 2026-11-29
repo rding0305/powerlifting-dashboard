@@ -3,6 +3,14 @@
 All notable changes to this project are recorded here, in
 [Keep a Changelog](https://keepachangelog.com) format with date-based sections.
 
+## 2026-11-29
+
+### Changed
+
+- Reports read a cut better: the coach's philosophy (point 7) now says to size a cut to the
+  lifter's intake, not to cut before a max or meet, and to read a strength dip during a cut as
+  fatigue rather than a reason to change the plan.
+
 ## 2026-11-28
 
 ### Added

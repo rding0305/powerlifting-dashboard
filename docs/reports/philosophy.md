@@ -27,7 +27,9 @@ whenever it stops matching how the coach applies it.
    ([program v3][v3])
 7. **Outside the gym.** At least 2 hours a week of easy cardio, for work capacity and health. An
    aggressive cut in the light weeks at the start of a block, then a slow gain of about ½–1 lb a
-   week. ([1 year][year])
+   week. ([1 year][year]) Size the cut to the lifter's intake, keep protein and sleep up, and
+   don't cut in the weeks before a max or meet. A strength dip during a cut is mostly fatigue and
+   comes back within a week or two at maintenance, so don't change the plan because of it.
 8. **Hold conclusions loosely.** Studies often don't match real training, and one result
    shouldn't swing the plan. Say what's uncertain. ([science-based lifting][sci])
 
