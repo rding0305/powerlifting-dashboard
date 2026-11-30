@@ -333,6 +333,38 @@ describe('accessoryRows', () => {
     ]);
   });
 
+  it('keeps an accessory load in the unit it was planned or logged in', () => {
+    const kg = (value: number) => ({ value, unit: 'kg' as const });
+    const kgBlock: Block = {
+      ...block,
+      days: [
+        {
+          week: 1,
+          day: 1,
+          items: [{ ...rx('k1', 'row', 2, 12, null), load: { kind: 'weight', weight: kg(63) } }],
+        },
+        {
+          week: 2,
+          day: 1,
+          items: [{ ...rx('k2', 'row', 2, 12, null), load: { kind: 'weight', weight: kg(64) } }],
+        },
+      ],
+    };
+    const logged = [
+      session('k', '2026-11-02', 1, 1, [
+        {
+          exerciseId: 'row',
+          prescriptionId: 'k1',
+          sets: [{ load: kg(63), reps: 12, tag: 'working', made: true }],
+        },
+      ]),
+    ];
+    expect(accessoryRows('b1', kgBlock, logged, acc, 'lb')[0]?.cells.map((c) => c.lines)).toEqual([
+      ['63 kg × 12'],
+      ['2 × 12 @ 64 kg'],
+    ]);
+  });
+
   it('fills a "not logged" line with the same exercise logged without its link', () => {
     const unlinked = accSessions.map((s) =>
       s.id === 't2'

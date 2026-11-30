@@ -350,7 +350,7 @@ function PlannedDayCard({
               <span className="scoreboard text-lead">{setsText(e.sets, unit)}</span>
               <span className="text-small text-iron-2">
                 Instead of {exercises.get(p.exerciseId)?.name ?? 'the planned exercise'} (
-                {prescriptionText(p, unit)})
+                {prescriptionText(p)})
               </span>
               {i === 0 && logged && sets.length === 0 && (
                 <SwapPlanControl
@@ -379,12 +379,10 @@ function PlannedDayCard({
                   // What was done leads; the plan it followed sits under it.
                   <>
                     <span className="scoreboard text-lead">{setsText(sets, unit)}</span>
-                    <span className="text-small text-iron-2">
-                      Planned: {prescriptionText(p, unit)}
-                    </span>
+                    <span className="text-small text-iron-2">Planned: {prescriptionText(p)}</span>
                   </>
                 ) : (
-                  <span className="scoreboard text-lead">{prescriptionText(p, unit)}</span>
+                  <span className="scoreboard text-lead">{prescriptionText(p)}</span>
                 )}
                 {p.note && <span className="text-small text-iron-2">{p.note}</span>}
                 {logged ? (

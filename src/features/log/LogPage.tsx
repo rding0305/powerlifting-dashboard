@@ -11,6 +11,7 @@ import { ApiError } from '../../app/api';
 import { useAthlete } from '../../app/athleteContext';
 import { useAppData, useData } from '../../app/dataContext';
 import { NumberInput } from '../../app/NumberInput';
+import { Segmented } from '../../app/Segmented';
 import { Button, Page, Problem } from '../../app/ui';
 import { addDays } from '../../lib/days';
 import { formatDay, isIsoDate, todayIn } from '../../lib/dates';
@@ -23,6 +24,7 @@ import {
   swapEntry,
   toSession,
   withPlan,
+  withUnit,
   type Draft,
   type DraftEntry,
   type DraftSet,
@@ -34,6 +36,10 @@ import { lastTime, prescriptionText, setsText, type PlannedRef } from '../../lib
 const field =
   'block min-h-11 w-full rounded-md border border-iron-2 bg-surface px-3 text-body text-iron tabular';
 const RPE_CHOICES = Array.from({ length: 21 }, (_, i) => i / 2);
+const UNITS = [
+  ['lb', 'lb'],
+  ['kg', 'kg'],
+] as const;
 
 function readDraft(key: string): Draft | null {
   try {
@@ -315,7 +321,9 @@ function LogEditor({
             onClick={() => {
               const ex = data.exercises.find((e) => e.id === adding);
               if (!ex) return;
-              update({ ...draft, entries: [...draft.entries, newEntry(ex, unit)] });
+              const last = lastTime(data.sessions, draft.athleteId, ex.id, draft.date);
+              const lastUnit = last?.sets.findLast((s) => s.load)?.load?.unit;
+              update({ ...draft, entries: [...draft.entries, newEntry(ex, unit, lastUnit)] });
               setAdding('');
             }}
           >
@@ -554,7 +562,7 @@ function EntryCard({
               Instead of {plannedName ?? 'the planned exercise'}
             </p>
           )}
-          {entry.planned && <p className="scoreboard">{prescriptionText(entry.planned, unit)}</p>}
+          {entry.planned && <p className="scoreboard">{prescriptionText(entry.planned)}</p>}
           <p className="text-small text-iron-2">
             {last ? `Last time: ${setsText(last.sets, unit)}` : 'No earlier sets'}
           </p>
@@ -651,6 +659,9 @@ function EntryCard({
               onChange={(patch) => {
                 setAt(i, patch);
               }}
+              onUnit={(u) => {
+                onChange((e) => withUnit(e, i, u));
+              }}
             />
           ) : (
             <li
@@ -703,11 +714,13 @@ function ActiveSet({
   set,
   barbell,
   onChange,
+  onUnit,
 }: {
   index: number;
   set: DraftSet;
   barbell: boolean;
   onChange: (patch: Partial<DraftSet>) => void;
+  onUnit: (unit: DraftSet['unit']) => void;
 }) {
   const ids = { load: useId(), reps: useId(), rpe: useId(), time: useId(), missed: useId() };
   const [big, small] = set.unit === 'kg' ? [2.5, 1.25] : [5, 2.5];
@@ -733,21 +746,30 @@ function ActiveSet({
           />
           {barbell && set.load !== null && <PlateStrip load={set.load} unit={set.unit} />}
         </div>
-        <div className="flex gap-1">
-          {[-big, -small, small, big].map((by) => (
-            <Button
-              key={by}
-              kind="quiet"
-              className="border border-hairline"
-              aria-label={`${by > 0 ? 'Add' : 'Take off'} ${String(Math.abs(by))} ${set.unit}`}
-              onClick={() => {
-                bump(by);
-              }}
-            >
-              {by > 0 ? '+' : '−'}
-              {Math.abs(by)}
-            </Button>
-          ))}
+        <div className="flex flex-col items-end gap-2">
+          {/* Some machines read only kg, some only lb: the number stays, only its unit changes. */}
+          <Segmented
+            label={`Unit for set ${String(index + 1)}`}
+            options={UNITS}
+            value={set.unit}
+            onChange={onUnit}
+          />
+          <div className="flex gap-1">
+            {[-big, -small, small, big].map((by) => (
+              <Button
+                key={by}
+                kind="quiet"
+                className="border border-hairline"
+                aria-label={`${by > 0 ? 'Add' : 'Take off'} ${String(Math.abs(by))} ${set.unit}`}
+                onClick={() => {
+                  bump(by);
+                }}
+              >
+                {by > 0 ? '+' : '−'}
+                {Math.abs(by)}
+              </Button>
+            ))}
+          </div>
         </div>
       </div>
       <div className="grid grid-cols-3 gap-2">

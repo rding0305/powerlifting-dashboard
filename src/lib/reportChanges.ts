@@ -266,7 +266,7 @@ export function describeChange(
   if (before.kind !== 'day' || after.kind !== 'day') return null;
   const text = (p: Prescription | undefined) =>
     p
-      ? `${ctx.exercises.get(p.exerciseId)?.name ?? 'Exercise'} ${prescriptionText(p, ctx.unit)}${
+      ? `${ctx.exercises.get(p.exerciseId)?.name ?? 'Exercise'} ${prescriptionText(p)}${
           p.tag === 'working' ? '' : ` (${p.tag})`
         }${p.note ? `: ${p.note}` : ''}`
       : '';

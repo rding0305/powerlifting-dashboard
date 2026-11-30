@@ -36,7 +36,7 @@ import {
   weekCompliance,
   type Exercises,
 } from './training.js';
-import { fromKg, toKg } from './units.js';
+import { enteredText, fromKg, toKg } from './units.js';
 
 export interface Rec<T> {
   id: string;
@@ -121,7 +121,11 @@ function context(input: FactsInput) {
 
   const quote = (s: Session, exerciseId: string, set: LoggedSet) =>
     `${s.date} ${exName(exerciseId)}: ${
-      set.load ? `${String(w(toKg(set.load)))} ${unit}` : 'bodyweight'
+      !set.load
+        ? 'bodyweight'
+        : set.load.unit === unit
+          ? `${String(w(toKg(set.load)))} ${unit}`
+          : enteredText(set.load, unit)
     } × ${String(set.reps)}${set.rpe === undefined ? '' : ` @ RPE ${String(set.rpe)}`}${
       set.repTime === undefined ? '' : `, ${String(set.repTime)} s`
     } (${set.tag}${set.made ? '' : ', missed'})`;
@@ -139,6 +143,8 @@ function context(input: FactsInput) {
           lift: ex?.lift ?? null,
           tag: set.tag,
           load: set.load ? w(toKg(set.load)) : null,
+          /** "64 kg": how a set in the other unit (a kg-only machine) was entered; else null. */
+          entered: set.load && set.load.unit !== unit ? enteredText(set.load, unit) : null,
           reps: set.reps,
           rpe: set.rpe ?? null,
           repTime: set.repTime ?? null,
@@ -291,7 +297,7 @@ function context(input: FactsInput) {
         items: d.items.map((p) => ({
           prescriptionId: p.id,
           exercise: exName(p.exerciseId),
-          text: prescriptionText(p, unit),
+          text: prescriptionText(p),
           sets: p.sets,
           reps: p.reps,
           load: p.load,

@@ -5,7 +5,17 @@ All notable changes to this project are recorded here, in
 
 ## 2026-11-29
 
+### Added
+
+- Log switches each set between lb and kg as you enter it (some machines read only kg, some only
+  lb). The number stays as typed, and the sets after it that aren't done yet follow the switch. An
+  exercise added in Log starts in the unit it was last logged in.
+
 ### Changed
+
+- Loads show in the unit they were entered in, on Log, Today and the block page: a kg machine
+  reads "64 kg × 12", not "141 × 12". Estimates, maxes and charts stay in the athlete's unit, and
+  reports quote such a set as entered.
 
 - Reports read a cut better: the coach's philosophy (point 7) now says to size a cut to the
   lifter's intake, not to cut before a max or meet, and to read a strength dip during a cut as

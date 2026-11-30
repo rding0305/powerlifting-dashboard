@@ -3,10 +3,12 @@ import {
   draftFromPlan,
   draftFromSession,
   draftStorageKey,
+  newEntry,
   nextSet,
   swapEntry,
   toSession,
   withPlan,
+  withUnit,
 } from './logDraft.js';
 import { sessionSchema, type Block, type Session } from './schemas.js';
 import type { PlannedRef } from './today.js';
@@ -279,6 +281,43 @@ describe('editing and keys', () => {
       repTime: null,
       done: false,
     });
+  });
+
+  it('switches a set’s unit and the sets after it not done yet, keeping every number', () => {
+    const d = draftFromPlan('a', '2026-11-26', ref, 'lb');
+    const entry = must(d.entries[0]);
+    entry.sets[0] = { ...must(entry.sets[0]), unit: 'lb', done: true };
+    entry.sets[1] = { ...must(entry.sets[1]), unit: 'lb' };
+    entry.sets[2] = { ...must(entry.sets[2]), unit: 'lb' };
+    const out = withUnit(entry, 1, 'kg');
+    expect(out.sets.map((s) => [s.load, s.unit])).toEqual([
+      [120, 'lb'],
+      [120, 'kg'],
+      [120, 'kg'],
+    ]);
+    // A done set after it keeps its own unit.
+    entry.sets[2] = { ...must(entry.sets[2]), done: true };
+    expect(withUnit(entry, 1, 'kg').sets[2]?.unit).toBe('lb');
+  });
+
+  it('starts an added exercise in the unit it was last logged in', () => {
+    const machine = {
+      id: 'abd',
+      data: {
+        name: 'Hip Abduction',
+        aliases: [],
+        role: 'accessory' as const,
+        primary: [],
+        secondary: [],
+        loadType: 'machine' as const,
+        defaultUnit: 'lb' as const,
+      },
+    };
+    expect(newEntry(machine, 'lb', 'kg').sets[0]?.unit).toBe('kg');
+    expect(newEntry(machine, 'kg').sets[0]?.unit).toBe('lb');
+    expect(
+      newEntry({ ...machine, data: { ...machine.data, loadType: 'barbell' } }, 'kg').sets[0]?.unit,
+    ).toBe('kg');
   });
 
   it('keys drafts per athlete, day and planned day', () => {

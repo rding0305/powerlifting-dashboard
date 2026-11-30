@@ -114,34 +114,55 @@ describe('looking back', () => {
 describe('text', () => {
   it('describes a prescription in the athlete unit', () => {
     expect(
-      prescriptionText(
-        {
-          id: 'p',
-          exerciseId: 'e',
-          sets: 3,
-          reps: { kind: 'fixed', n: 4 },
-          load: { kind: 'weight', weight: lb(272.5) },
-          rpe: { min: 6, max: 7 },
-          tag: 'working',
-        },
+      prescriptionText({
+        id: 'p',
+        exerciseId: 'e',
+        sets: 3,
+        reps: { kind: 'fixed', n: 4 },
+        load: { kind: 'weight', weight: lb(272.5) },
+        rpe: { min: 6, max: 7 },
+        tag: 'working',
+      }),
+    ).toBe('3 × 4 @ 272.5 lb · RPE 6–7');
+  });
+
+  it('keeps a load in the unit it was planned in (a kg machine stays in kg)', () => {
+    expect(
+      prescriptionText({
+        id: 'p',
+        exerciseId: 'e',
+        sets: 2,
+        reps: { kind: 'fixed', n: 12 },
+        load: { kind: 'weight', weight: { value: 64, unit: 'kg' } },
+        tag: 'working',
+      }),
+    ).toBe('2 × 12 @ 64 kg');
+  });
+
+  it('shows each logged set in the unit it was entered in', () => {
+    expect(
+      setsText(
+        [
+          { load: lb(415), reps: 1, tag: 'top', made: true },
+          { load: { value: 64, unit: 'kg' }, reps: 12, tag: 'working', made: true },
+          { load: { value: 64, unit: 'kg' }, reps: 12, tag: 'working', made: true },
+          { load: lb(64), reps: 12, tag: 'working', made: true },
+        ],
         'lb',
       ),
-    ).toBe('3 × 4 @ 272.5 lb · RPE 6–7');
+    ).toBe('415 × 1, 64 kg × 12 × 2, 64 × 12');
   });
 
   it('lists each set’s reps when sets have their own', () => {
     expect(
-      prescriptionText(
-        {
-          id: 'p',
-          exerciseId: 'e',
-          sets: 2,
-          reps: { kind: 'perSet', each: [9, 8] },
-          load: { kind: 'weight', weight: lb(60) },
-          tag: 'working',
-        },
-        'lb',
-      ),
+      prescriptionText({
+        id: 'p',
+        exerciseId: 'e',
+        sets: 2,
+        reps: { kind: 'perSet', each: [9, 8] },
+        load: { kind: 'weight', weight: lb(60) },
+        tag: 'working',
+      }),
     ).toBe('9, 8 @ 60 lb');
   });
 

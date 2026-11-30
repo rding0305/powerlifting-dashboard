@@ -237,6 +237,35 @@ describe('weeklyFacts', () => {
     });
   });
 
+  it('quotes a set entered in the other unit as entered, with the converted load beside it', () => {
+    const kgCurl = sessions.map((s) =>
+      s.id === 's-w3'
+        ? {
+            ...s,
+            data: {
+              ...s.data,
+              entries: s.data.entries.map((e) =>
+                e.exerciseId === 'curl'
+                  ? {
+                      ...e,
+                      sets: e.sets.map((x) => ({ ...x, load: { value: 64, unit: 'kg' as const } })),
+                    }
+                  : e,
+              ),
+            },
+          }
+        : s,
+    );
+    const g = weeklyFacts(input({ sessions: kgCurl }));
+    expect(g.log[5]).toMatchObject({
+      load: 141.1,
+      entered: '64 kg',
+      quote: '2026-11-16 Curl: 64 kg × 12 @ RPE 9 (working)',
+    });
+    // A set in the athlete's unit has no separate entered form.
+    expect(g.log[4]).toMatchObject({ load: 365, entered: null });
+  });
+
   it('reads the last report’s steps, decisions and answers', () => {
     const last: ReportRecord = {
       athleteId: 'a1',

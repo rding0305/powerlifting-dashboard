@@ -7,7 +7,7 @@
 import type { Unit } from './commonSchemas.js';
 import type { Block, Exercise, LoggedSet, PlannedDay, Prescription, Session } from './schemas.js';
 import { setGroups, setsRepsText, type Rec } from './today.js';
-import { fromKg, toKg } from './units.js';
+import { enteredText, fromKg, toKg } from './units.js';
 
 export type CellStatus = 'done' | 'skipped' | 'missed' | 'next' | 'planned';
 
@@ -34,7 +34,7 @@ function setsReps(p: Prescription): string {
 
 /** "1 @ 305", "6 × 2 @ 270", "4 singles, work up", "2 × 8" or "9, 8 @ 60". */
 function compact(p: Prescription, unit: Unit): string {
-  const load = p.load.kind === 'weight' ? ` @ ${String(inUnit(p.load.weight, unit))}` : '';
+  const load = p.load.kind === 'weight' ? ` @ ${enteredText(p.load.weight, unit)}` : '';
   if (p.reps.kind === 'fixed' && p.reps.n === 1 && p.load.kind !== 'weight' && p.sets > 1) {
     return `${String(p.sets)} singles, work up`;
   }
@@ -183,6 +183,7 @@ export function liftRows(
           cell = { week: d.week, load: heaviest, detail: doneText(work), planned: false };
         }
       } else {
+        // Converted, unlike the text views: these cells compare loads week to week.
         const load = p.load.kind === 'weight' ? inUnit(p.load.weight, unit) : null;
         cell = {
           week: d.week,
@@ -216,7 +217,7 @@ export function liftRows(
 function accessoryPlan(p: Prescription, unit: Unit): string {
   const load =
     p.load.kind === 'weight'
-      ? ` @ ${String(inUnit(p.load.weight, unit))}`
+      ? ` @ ${enteredText(p.load.weight, unit)}`
       : p.load.kind === 'percent'
         ? ` @ ${String(p.load.percent)}%`
         : '';

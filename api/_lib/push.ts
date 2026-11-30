@@ -120,7 +120,7 @@ export async function sendReminders(
   const result: RemindResult = { people: 0, sent: 0, gone: 0, failed: 0 };
   for (const athlete of athletes) {
     if (!athlete.data.reminders || athlete.data.archived) continue;
-    const reminder = reminderFor(blocks, sessions, names, athlete.id, today, athlete.data.unit);
+    const reminder = reminderFor(blocks, sessions, names, athlete.id, today);
     if (!reminder) continue;
     result.people += 1;
     const payload = JSON.stringify(reminder);

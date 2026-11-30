@@ -206,8 +206,27 @@ export function nextSet(entry: DraftEntry, unit: Unit): DraftSet {
       };
 }
 
-export function newEntry(exercise: { id: string; data: Exercise }, unit: Unit): DraftEntry {
-  const u = exercise.data.loadType === 'machine' ? exercise.data.defaultUnit : unit;
+/**
+ * Set `i` in `unit`, and the sets after it not done yet (the same machine reads the same unit).
+ * Numbers stay as typed: the machine shows 64, so 64 is what was lifted, in its unit.
+ */
+export function withUnit(entry: DraftEntry, i: number, unit: Unit): DraftEntry {
+  return {
+    ...entry,
+    sets: entry.sets.map((s, j) => (j === i || (j > i && !s.done) ? { ...s, unit } : s)),
+  };
+}
+
+/**
+ * An exercise added in Log, in the unit it was last logged in (the machine hasn't changed), else
+ * a machine's default unit, else the athlete's.
+ */
+export function newEntry(
+  exercise: { id: string; data: Exercise },
+  unit: Unit,
+  lastUnit?: Unit,
+): DraftEntry {
+  const u = lastUnit ?? (exercise.data.loadType === 'machine' ? exercise.data.defaultUnit : unit);
   return {
     key: key(),
     exerciseId: exercise.id,

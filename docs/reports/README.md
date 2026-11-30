@@ -45,7 +45,9 @@ review it on **Review**. The manual steps below do the same by hand.
   already in the facts: the upload check only accepts numbers it can find there (rounded to 0, 1 or
   2 decimals). Small whole numbers (0–12) always pass, and so do the values your own changes set.
 - **The athlete's unit.** Weights in the facts are already in `athlete.unit` (lb or kg). Write them
-  with the unit: "315 lb". Percentages are already 0–100: "79.6%".
+  with the unit: "315 lb". A set entered in the other unit (a kg-only machine) also has
+  `entered` ("64 kg"); when you name that set's load, write it as entered, since that is what the
+  machine shows. Percentages are already 0–100: "79.6%".
 - **Measurement facts.** RPE 10 means no reps in reserve. Speed (rep time) is compared only within
   one lifter and one lift. Never predict a max from speed. Rep-time differences under
   `repTimeNoiseSeconds` (0.05 s) are noise: say "about the same". An e1RM marked `rpe` or `amrap`

@@ -616,7 +616,7 @@ function DayCard({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="font-semibold">{names.get(p.exerciseId) ?? 'Unknown exercise'}</p>
-                  <p className="scoreboard">{prescriptionText(p, unit)}</p>
+                  <p className="scoreboard">{prescriptionText(p)}</p>
                   {p.note && <p className="text-small text-iron-2">{p.note}</p>}
                   <LastLogged text={lastFor(p.exerciseId)} />
                 </div>

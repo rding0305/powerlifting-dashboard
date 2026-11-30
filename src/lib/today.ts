@@ -12,7 +12,7 @@ import type {
   Session,
   SkipReason,
 } from './schemas.js';
-import { formatWeight } from './units.js';
+import { enteredText } from './units.js';
 
 export interface Rec<T> {
   id: string;
@@ -156,11 +156,11 @@ export function setsRepsText(p: Pick<Prescription, 'sets' | 'reps'>): string {
   return p.reps.kind === 'perSet' ? repsText(p.reps) : `${String(p.sets)} × ${repsText(p.reps)}`;
 }
 
-/** "3 × 4 @ 272.5 lb" for a prescription, in the athlete's unit. */
-export function prescriptionText(p: Prescription, unit: Unit): string {
+/** "3 × 4 @ 272.5 lb" for a prescription, in the unit it was planned in. */
+export function prescriptionText(p: Prescription): string {
   const load =
     p.load.kind === 'weight'
-      ? ` @ ${formatWeight(p.load.weight, unit)}`
+      ? ` @ ${String(p.load.weight.value)} ${p.load.weight.unit}`
       : p.load.kind === 'percent'
         ? ` @ ${String(p.load.percent)}%`
         : '';
@@ -171,13 +171,14 @@ export function prescriptionText(p: Prescription, unit: Unit): string {
 }
 
 /**
- * ["50 × 10", "55 × 10 × 2", "245 × 1 missed"]: sets grouped by load, reps and whether they were
- * made, in set order. A missed set says so, so it never reads as lifted.
+ * ["50 × 10", "64 kg × 10 × 2", "245 × 1 missed"]: sets grouped by load, reps and whether they
+ * were made, in set order. A load entered in the other unit keeps it; a missed set says so, so it
+ * never reads as lifted.
  */
 export function setGroups(sets: readonly LoggedSet[], unit: Unit): string[] {
   const groups: { load: string; reps: number; made: boolean; count: number }[] = [];
   for (const s of sets) {
-    const load = s.load ? formatWeight(s.load, unit).replace(` ${unit}`, '') : 'BW';
+    const load = s.load ? enteredText(s.load, unit) : 'BW';
     const last = groups[groups.length - 1];
     if (last?.load === load && last.reps === s.reps && last.made === s.made) last.count += 1;
     else groups.push({ load, reps: s.reps, made: s.made, count: 1 });

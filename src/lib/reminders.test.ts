@@ -45,9 +45,7 @@ const logged = (date: string, planned?: Session['planned']) => ({
 
 describe('reminderFor', () => {
   it('names the day and its first exercise, and opens Today', () => {
-    expect(
-      reminderFor([{ id: 'b', data: block() }], [], exercises, 'k', '2026-11-30', 'lb'),
-    ).toEqual({
+    expect(reminderFor([{ id: 'b', data: block() }], [], exercises, 'k', '2026-11-30')).toEqual({
       title: 'Workout today: Mesocycle 1, week 1 day 1',
       body: 'Squat 1 × 1 @ 150 lb, then 1 more.',
       url: '/today',
@@ -56,7 +54,7 @@ describe('reminderFor', () => {
 
   it('stays quiet on a rest day, a skipped day, or a day already logged', () => {
     const blocks = [{ id: 'b', data: block() }];
-    expect(reminderFor(blocks, [], exercises, 'k', '2026-12-01', 'lb')).toBeNull();
+    expect(reminderFor(blocks, [], exercises, 'k', '2026-12-01')).toBeNull();
     expect(
       reminderFor(
         [{ id: 'b', data: block({ skipped: { reason: 'travel' } }) }],
@@ -64,7 +62,6 @@ describe('reminderFor', () => {
         exercises,
         'k',
         '2026-11-30',
-        'lb',
       ),
     ).toBeNull();
     expect(
@@ -74,13 +71,10 @@ describe('reminderFor', () => {
         exercises,
         'k',
         '2026-11-30',
-        'lb',
       ),
     ).toBeNull();
-    expect(
-      reminderFor(blocks, [logged('2026-11-30')], exercises, 'k', '2026-11-30', 'lb'),
-    ).toBeNull();
+    expect(reminderFor(blocks, [logged('2026-11-30')], exercises, 'k', '2026-11-30')).toBeNull();
     // Someone else's plan is not this person's.
-    expect(reminderFor(blocks, [], exercises, 'r', '2026-11-30', 'lb')).toBeNull();
+    expect(reminderFor(blocks, [], exercises, 'r', '2026-11-30')).toBeNull();
   });
 });

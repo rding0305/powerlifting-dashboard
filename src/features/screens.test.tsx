@@ -204,6 +204,50 @@ describe('Today and Log', () => {
     expect(screen.queryByRole('link', { name: 'Start session' })).toBeNull();
   });
 
+  it('switches a set between lb and kg as it is entered, keeping the number', async () => {
+    const calls = stubApi(withPlan);
+    window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+    render(<App />);
+    const user = userEvent.setup();
+    const units = await screen.findByRole('radiogroup', { name: 'Unit for set 1' });
+    expect(within(units).getByRole('radio', { name: 'lb' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await user.click(within(units).getByRole('radio', { name: 'kg' }));
+    expect(screen.getByLabelText('Load (kg)')).toHaveValue('275');
+    expect(within(units).getByRole('radio', { name: 'kg' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    // The steps follow the unit.
+    await user.click(screen.getByRole('button', { name: 'Add 2.5 kg' }));
+    await user.click(screen.getByRole('button', { name: 'Set 1 done' }));
+    // The planned set after it follows the switch, and can go back.
+    expect(screen.getByLabelText('Load (kg)')).toHaveValue('275');
+    const next = screen.getByRole('radiogroup', { name: 'Unit for set 2' });
+    await user.click(within(next).getByRole('radio', { name: 'lb' }));
+    expect(screen.getByLabelText('Load (lb)')).toHaveValue('275');
+    await user.click(screen.getByRole('button', { name: 'Set 2 done' }));
+    expect(screen.getByText(/1\. 277\.5 kg × 3/)).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Save session' }));
+    expect(calls.find((c) => c.path === '/api/edit/save')?.body).toMatchObject({
+      data: {
+        entries: [
+          {
+            sets: [
+              { load: { value: 277.5, unit: 'kg' }, reps: 3 },
+              { load: lb(275), reps: 3 },
+            ],
+          },
+        ],
+      },
+    });
+    // Today shows each set as entered.
+    expect(await screen.findByText('277.5 kg × 3, 275 × 3')).toBeVisible();
+  });
+
   it('shows a saved day as logged even when reloading after the save fails (weak signal)', async () => {
     stubApi(withPlan);
     const served = globalThis.fetch;
