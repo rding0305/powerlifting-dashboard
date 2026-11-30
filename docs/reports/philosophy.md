@@ -12,8 +12,8 @@ whenever it stops matching how the coach applies it.
    and tired reps practise the wrong pattern. ([sets][sets])
 3. **Intensity guide: 80% minus 2% per rep** (a double about 76%, a triple about 74%). A starting
    point, adjusted per lifter. ([WR squat][wr]) Load goes up slowly: about 5 lb a month on
-   working sets adds up to a big year. Prefer double progression (add reps over about 3 weeks,
-   then drop the reps and add 5 lb). Adding weight keeps the stimulus the same; it isn't what
+   one lift's working sets is about 100 lb a year on that lift's max. Prefer double progression
+   (add reps over about 3 weeks, then drop the reps and add 5 lb). Adding weight keeps the stimulus the same; it isn't what
    makes you stronger. If working weights climb faster than tested maxes, the work has drifted
    too heavy. ([overload][overload])
 4. **Volume.** Add sets until fatigue matches what used to work: usually 5–6 sets per session on a
