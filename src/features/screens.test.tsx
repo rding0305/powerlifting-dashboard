@@ -574,7 +574,7 @@ describe('Today and Log', () => {
     expect(screen.getByRole('heading', { name: 'Mesocycle 5, week 1 day 1' })).toBeVisible();
   });
 
-  it('shows what was done on a logged day, the plan under it, and exercises added', async () => {
+  it('shows what was done on a logged day, the plan under it, exercises added and the note', async () => {
     const pushdown = {
       id: 'pd',
       data: {
@@ -606,12 +606,14 @@ describe('Today and Log', () => {
               sets: [1, 2].map(() => ({ load: lb(30), reps: 12, tag: 'working', made: true })),
             },
           ],
+          notes: 'Felt quick off the floor',
           createdAt: `${today}T18:00:00.000Z`,
         },
       },
     ]);
     const { container } = render(<App />);
     const done = await screen.findByText('280 × 3 · 1.1s');
+    expect(screen.getByText('Felt quick off the floor')).toBeVisible();
     expect(done).toHaveClass('scoreboard');
     expect(screen.getByText('Planned: 2 × 3 @ 275 lb')).toBeVisible();
     const added = screen.getByText('One Arm Tricep Pushdown').closest('li');

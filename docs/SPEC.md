@@ -71,7 +71,8 @@ then uploaded, number-checked and reviewed on a Review tab.
   part 6: name tabs, Board tab, More in the header).
 - **Today:** the planned day; each exercise shows last week's numbers beside it. Once logged,
   each exercise shows what was done first with the plan under it, and exercises added in Log
-  are listed too. An exercise swapped in Log shows in its planned one's place ("Instead of …"),
+  are listed too, with the session's note (coach, 2026-12-01). An exercise swapped in Log shows
+  in its planned one's place ("Instead of …"),
   with "Fix this day's plan" (the plan was written wrong) and "Use from now on" (also that day
   number in later weeks not logged yet); a past day's plan never changes on its own
   (coach, 2026-11-28). A day not

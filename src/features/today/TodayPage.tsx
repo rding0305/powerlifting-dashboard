@@ -330,6 +330,9 @@ function PlannedDayCard({
           {block.name}, week {day.week} day {day.day}
         </h2>
         {logged && <p className="text-plate-green">Logged.</p>}
+        {logged?.data.notes && (
+          <p className="whitespace-pre-line text-iron-2">{logged.data.notes}</p>
+        )}
         {!logged && day.skipped && (
           <p className="text-iron-2">
             Skipped: {SKIP_LABEL[day.skipped.reason]}
