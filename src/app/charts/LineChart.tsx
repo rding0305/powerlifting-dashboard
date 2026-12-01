@@ -7,8 +7,8 @@
  * The readout sits above the plot, never over it, so it can't hide a line or a ring. It shows
  * the latest point until a date is tapped; tapping anywhere off the chart goes back to the latest.
  */
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { ticks, useWidth, xTickIndexes } from './useWidth';
+import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { ticks, useTapAway, useWidth, xTickIndexes } from './useWidth';
 
 export interface Series {
   id: string;
@@ -99,17 +99,9 @@ export function LineChart({
 
   // A tap anywhere off the chart puts the readout back on the latest point.
   const svgRef = useRef<SVGSVGElement>(null);
-  const tapped = active !== null;
-  useEffect(() => {
-    if (!tapped) return;
-    const away = (e: Event) => {
-      if (!(e.target instanceof Node) || !svgRef.current?.contains(e.target)) setActive(null);
-    };
-    document.addEventListener('pointerdown', away);
-    return () => {
-      document.removeEventListener('pointerdown', away);
-    };
-  }, [tapped]);
+  useTapAway(active !== null, svgRef, () => {
+    setActive(null);
+  });
 
   // End labels: the last value of each series, nudged apart so they never overlap.
   const ends = series

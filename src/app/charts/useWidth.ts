@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 
 /** The container's real width, so charts draw at it and text never scales. */
 export function useWidth() {
@@ -16,6 +16,31 @@ export function useWidth() {
     };
   }, []);
   return [ref, width] as const;
+}
+
+/**
+ * While a point is picked, a tap or click anywhere off the chart drops it. A phone never focuses
+ * the chart on a tap (see the charts' pointerdown), so blur alone can't close the readout there.
+ */
+export function useTapAway(
+  picked: boolean,
+  chart: RefObject<SVGSVGElement | null>,
+  drop: () => void,
+): void {
+  const dropRef = useRef(drop);
+  useEffect(() => {
+    dropRef.current = drop;
+  });
+  useEffect(() => {
+    if (!picked) return;
+    const away = (e: Event) => {
+      if (!(e.target instanceof Node) || !chart.current?.contains(e.target)) dropRef.current();
+    };
+    document.addEventListener('pointerdown', away);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+    };
+  }, [picked, chart]);
 }
 
 /** About four round tick values covering [lo, hi]. */

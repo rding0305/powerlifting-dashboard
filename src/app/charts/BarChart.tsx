@@ -1,10 +1,10 @@
 /**
  * Weekly bars for one series (working sets per week): thin rounded bars from zero and a table
- * view. Tap (or hover, or arrow keys) shows the nearest week's value in a box that stays up until
- * the next tap.
+ * view. The readout above the bars, never over them, shows the latest week until a bar is tapped
+ * (or hovered, or reached with the arrow keys); a tap off the chart goes back to the latest.
  */
-import { useId, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { SERIES_COLOR, ticks, useWidth } from './useWidth';
+import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { SERIES_COLOR, ticks, useTapAway, useWidth } from './useWidth';
 
 const M = { top: 10, right: 12, bottom: 24, left: 36 };
 const HEIGHT = 150;
@@ -64,20 +64,33 @@ export function BarChart({
     setActive(next);
     setSpoken(text(next));
   };
-  const tipLeft =
-    active === null
-      ? 0
-      : Math.min(Math.max(M.left + active * step + step / 2 - 72, 0), width - 144);
+  const svgRef = useRef<SVGSVGElement>(null);
+  useTapAway(active !== null, svgRef, () => {
+    setActive(null);
+  });
+  const shown = active ?? dates.length - 1;
   return (
     <figure aria-labelledby={headingId} className="flex flex-col gap-2">
       <figcaption id={headingId} className="font-semibold">
         {title}
       </figcaption>
-      <div ref={ref} className="relative w-full">
+      <div ref={ref} className="w-full">
+        {has && (
+          <div data-readout aria-hidden="true" className="text-small">
+            <p className="text-iron-2">
+              {active === null ? 'Latest: ' : ''}
+              {dateLabel(dates[shown] ?? '')}
+            </p>
+            <p className="font-semibold tabular-nums">
+              {values[shown] ?? 0} {unit}
+            </p>
+          </div>
+        )}
         {!has ? (
           <p className="text-iron-2">Nothing logged in this range.</p>
         ) : (
           <svg
+            ref={svgRef}
             width={width}
             height={HEIGHT}
             role="img"
@@ -159,18 +172,6 @@ export function BarChart({
               />
             )}
           </svg>
-        )}
-        {has && active !== null && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute top-0 w-36 rounded-md border border-hairline bg-surface p-2 text-small shadow-sm"
-            style={{ left: tipLeft }}
-          >
-            <p className="text-iron-2">{dateLabel(dates[active] ?? '')}</p>
-            <p className="font-semibold tabular-nums">
-              {values[active] ?? 0} {unit}
-            </p>
-          </div>
         )}
       </div>
       <p className="sr-only" aria-live="polite">

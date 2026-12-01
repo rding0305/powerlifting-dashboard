@@ -1,11 +1,11 @@
 /**
  * A small SVG scatter chart (load against rep time): up to two groups told apart by colour and
  * by shape (circle, square), an optional straight trend line per group, a legend, and a table
- * view. Tap (or hover, or arrow keys) shows the nearest point's values in a box that stays up
- * until the next tap.
+ * view. Tap (or hover, or arrow keys) shows the nearest point's values in the readout above the
+ * plot, never over it; a tap off the chart clears it.
  */
-import { useId, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { SERIES_COLOR, ticks, useWidth } from './useWidth';
+import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { SERIES_COLOR, ticks, useTapAway, useWidth } from './useWidth';
 
 export interface ScatterPoint {
   x: number;
@@ -125,9 +125,10 @@ export function ScatterChart({
   };
 
   const current = active === null ? null : (flat[active] ?? null);
-  const tipLeft = current ? Math.min(Math.max(x(current.p.x) - 84, 0), width - 176) : 0;
-  // Keep the box clear of the point: at the bottom for a high point, else at the top.
-  const tipAt = current && y(current.p.y) < HEIGHT / 2 ? { bottom: 0 } : { top: 0 };
+  const svgRef = useRef<SVGSVGElement>(null);
+  useTapAway(active !== null, svgRef, () => {
+    setActive(null);
+  });
 
   return (
     <figure aria-labelledby={headingId} className="flex flex-col gap-2">
@@ -150,11 +151,31 @@ export function ScatterChart({
           ))}
         </p>
       )}
-      <div ref={ref} className="relative w-full">
+      <div ref={ref} className="w-full">
+        {all.length > 0 && (
+          // Three lines tall whether or not a point is picked, so the chart never jumps.
+          <div data-readout aria-hidden="true" className="min-h-15 text-small">
+            {current ? (
+              <>
+                <p className="text-iron-2">
+                  {current.p.label}
+                  {groups.length > 1 ? `, ${current.g.label}` : ''}
+                </p>
+                <p className="font-semibold tabular-nums">
+                  {xText(current.p.x)} · {formatY(current.p.y)}
+                </p>
+                {current.p.note && <p className="text-iron-2">{current.p.note}</p>}
+              </>
+            ) : (
+              <p className="text-iron-2">Tap a point to read it.</p>
+            )}
+          </div>
+        )}
         {all.length === 0 ? (
           <p className="text-iron-2">{empty}</p>
         ) : (
           <svg
+            ref={svgRef}
             width={width}
             height={HEIGHT}
             role="img"
@@ -273,20 +294,6 @@ export function ScatterChart({
               />
             )}
           </svg>
-        )}
-        {current && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute w-44 rounded-md border border-hairline bg-surface p-2 text-small shadow-sm"
-            style={{ left: tipLeft, ...tipAt }}
-          >
-            <p className="text-iron-2">{current.p.label}</p>
-            <p className="font-semibold tabular-nums">
-              {xText(current.p.x)} · {formatY(current.p.y)}
-            </p>
-            {groups.length > 1 && <p className="text-iron-2">{current.g.label}</p>}
-            {current.p.note && <p className="text-iron-2">{current.p.note}</p>}
-          </div>
         )}
       </div>
       <p className="sr-only" aria-live="polite">
