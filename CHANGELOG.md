@@ -3,6 +3,17 @@
 All notable changes to this project are recorded here, in
 [Keep a Changelog](https://keepachangelog.com) format with date-based sections.
 
+## 2026-12-01
+
+### Changed
+
+- Log saves as you go: each set saves when it's marked done, any other change a moment later, and
+  leaving the screen saves too. Save session is now Finish session. With no signal the sets stay
+  on the phone and save when it's back. Delete session asks first.
+- The app saves sessions left unsaved on a phone when it opens, including ones logged on an
+  older version without pressing Save.
+- Log shows the plan's note on each exercise, as Today does.
+
 ## 2026-11-30
 
 ### Changed

@@ -1,11 +1,13 @@
 /**
- * Logging a session. Starts from the plan (or a saved session to edit), keeps the draft on this
- * phone until Save succeeds, and keeps the screen awake. The set being done gets the big load
+ * Logging a session. Starts from the plan (or a saved session to edit) and saves to the server as
+ * it goes: right away when a set is marked done, a moment after any other change, and on leaving.
+ * The phone keeps its own copy until Finish, so a save that fails for want of signal loses
+ * nothing and is tried again. Keeps the screen awake. The set being done gets the big load
  * readout and the plate strip; done sets collapse to one line.
  *
  * URL: /log?date=…&block=…&week=…&day=… (planned), /log?date=… (unplanned), /log?session=… (edit).
  */
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ApiError } from '../../app/api';
 import { useAthlete } from '../../app/athleteContext';
@@ -13,7 +15,7 @@ import { useAppData, useData } from '../../app/dataContext';
 import { NumberInput } from '../../app/NumberInput';
 import { Segmented } from '../../app/Segmented';
 import { Button, Page, Problem } from '../../app/ui';
-import { addDays } from '../../lib/days';
+import { leftoverPass, pruneOldDrafts, readDraft, writeDraft } from '../../app/draftStore';
 import { formatDay, isIsoDate, todayIn } from '../../lib/dates';
 import {
   draftFromPlan,
@@ -21,6 +23,8 @@ import {
   draftStorageKey,
   newEntry,
   nextSet,
+  phoneCopy,
+  sessionForPlanned,
   swapEntry,
   toSession,
   withPlan,
@@ -40,42 +44,6 @@ const UNITS = [
   ['lb', 'lb'],
   ['kg', 'kg'],
 ] as const;
-
-function readDraft(key: string): Draft | null {
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return null;
-    const value = JSON.parse(raw) as Partial<Draft> | null;
-    // A draft from an older version of the app, or a damaged one, is ignored, not trusted.
-    return value && Array.isArray(value.entries) && typeof value.date === 'string'
-      ? (value as Draft)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeDraft(key: string, draft: Draft | null): void {
-  try {
-    if (draft) window.localStorage.setItem(key, JSON.stringify(draft));
-    else window.localStorage.removeItem(key);
-  } catch {
-    // Storage blocked: the draft lives only as long as this screen.
-  }
-}
-
-/** Drafts for days more than two weeks ago were abandoned: don't keep training data around. */
-function pruneOldDrafts(today: string): void {
-  try {
-    const cutoff = addDays(today, -14);
-    for (const k of Object.keys(window.localStorage)) {
-      const date = /^draft:[^:]+:(\d{4}-\d{2}-\d{2}):/.exec(k)?.[1];
-      if (date && date < cutoff) window.localStorage.removeItem(k);
-    }
-  } catch {
-    // Storage blocked: nothing to prune.
-  }
-}
 
 /** Keep the screen on while logging (where the browser allows it). */
 function useWakeLock(): void {
@@ -107,9 +75,20 @@ export function LogPage() {
   const { selected } = useAthlete();
   const data = useAppData();
   const sessionId = params.get('session');
-  const editing = sessionId ? data.sessions.find((s) => s.id === sessionId) : undefined;
   // A planned day belongs to its block's athlete, whichever name tab is showing.
-  const plannedFor = data.blocks.find((b) => b.id === params.get('block'))?.data.athleteId;
+  const blockParam = params.get('block');
+  const plannedFor = data.blocks.find((b) => b.id === blockParam)?.data.athleteId;
+  // A planned day already saved opens its session, so it's never logged twice.
+  const savedPlanned =
+    !sessionId && blockParam && plannedFor
+      ? sessionForPlanned(data.sessions, plannedFor, {
+          blockId: blockParam,
+          week: Number(params.get('week')),
+          day: Number(params.get('day')),
+        })
+      : undefined;
+  const editId = sessionId ?? savedPlanned;
+  const editing = editId ? data.sessions.find((s) => s.id === editId) : undefined;
   const athleteId = editing?.data.athleteId ?? plannedFor ?? selected?.id;
   const athlete = data.athletes.find((a) => a.id === athleteId);
   const dateParam = params.get('date');
@@ -151,7 +130,16 @@ export function LogPage() {
       key={key}
       storageKey={key}
       // Every planned exercise shows, logged or not, so saving partway loses nothing.
-      initial={withPlan(readDraft(key) ?? initial, ref, unit)}
+      initial={withPlan(
+        phoneCopy(
+          readDraft(key),
+          editing,
+          unit,
+          (id) => data.exercises.find((e) => e.id === id)?.data.loadType === 'bodyweight',
+        ) ?? initial,
+        ref,
+        unit,
+      )}
       athleteName={athlete.data.name}
       unit={unit}
       plannedName={
@@ -184,6 +172,19 @@ function LogEditor({
   const [draft, setDraft] = useState<Draft>(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** How the last save went, shown under the session ("Saved", "Not saved yet: …"). */
+  const [saveNote, setSaveNote] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  // The newest draft, for saves that finish after more changes were made.
+  const latest = useRef(initial);
+  // Set by Finish, Discard and Delete: nothing more is saved from this screen.
+  const closed = useRef(false);
+  const running = useRef<Promise<void> | null>(null);
+  const again = useRef(false);
+  const timer = useRef<number | undefined>(undefined);
+  // Where the phone's copy is kept: an unplanned session moves to its own key once saved, so
+  // "Log an unplanned session" on the same day starts a new one.
+  const storedAt = useRef(storageKey);
   const ids = {
     add: useId(),
     notes: useId(),
@@ -212,41 +213,170 @@ function LogEditor({
   );
   const [adding, setAdding] = useState('');
 
-  const update = (next: Draft) => {
+  const keep = (next: Draft) => {
+    latest.current = next;
     setDraft(next);
-    writeDraft(storageKey, next);
+    const k = draftStorageKey(next);
+    writeDraft(k, next);
+    if (k !== storedAt.current) {
+      writeDraft(storedAt.current, null);
+      storedAt.current = k;
+    }
+  };
+  /** The session id the app-open pass gave this draft, if Log hasn't taken it yet. */
+  const adoptStoredId = () => {
+    const stored = readDraft(storedAt.current);
+    if (!latest.current.sessionId && stored?.sessionId) {
+      keep({ ...latest.current, sessionId: stored.sessionId });
+    }
+  };
+  const update = (next: Draft) => {
+    const prev = latest.current;
+    // A change built from an earlier render keeps the session id a save has made since.
+    const withId =
+      prev.sessionId && !next.sessionId ? { ...next, sessionId: prev.sessionId } : next;
+    keep({ ...withId, unsaved: true });
+    // A set just marked done saves now; typing waits for a pause.
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(
+      () => void autosave(),
+      doneCount(withId) > doneCount(prev) ? 0 : 1500,
+    );
   };
   const updateEntry = (k: string, fn: (e: DraftEntry) => DraftEntry) => {
     update({ ...draft, entries: draft.entries.map((e) => (e.key === k ? fn(e) : e)) });
   };
 
-  async function submit() {
-    setError(null);
+  /** The session to save, or why it can't be saved yet. */
+  function asSession(d: Draft) {
     const result = toSession(
-      draft,
+      d,
       unit,
       (id) => exercises.get(id)?.loadType === 'bodyweight',
       (id) => exercises.get(id)?.name,
     );
-    if (!result.ok) {
-      setError(result.reason);
-      return;
-    }
+    if (!result.ok) return result;
     // Checked here so a typo is caught before the round trip; the server checks again.
     const check = sessionSchema.safeParse({
       ...result.session,
       createdAt: new Date().toISOString(),
     });
-    if (!check.success) {
-      setError('Some numbers are out of range. Check loads, reps, RPE and rep times.');
+    return check.success
+      ? result
+      : {
+          ok: false as const,
+          reason: 'Some numbers are out of range. Check loads, reps, RPE and rep times.',
+        };
+  }
+
+  /**
+   * Save the newest draft if it has changes the server doesn't. One save runs at a time; a change
+   * made meanwhile is saved right after. A draft that can't be saved yet (a done set with no
+   * reps) waits: Finish says what's missing.
+   */
+  function autosave(): Promise<void> {
+    // Read through a call: the loop's own `again.current = false` would narrow it to false.
+    const changedSince = () => again.current;
+    if (running.current) {
+      again.current = true;
+      return running.current;
+    }
+    const run = (async () => {
+      // The app-open pass may be saving this very draft: wait, then take its session id.
+      await leftoverPass();
+      adoptStoredId();
+      do {
+        again.current = false;
+        const d = latest.current;
+        if (closed.current || d.unsaved !== true) break;
+        const result = asSession(d);
+        if (!result.ok) break;
+        setSaveNote('Saving…');
+        try {
+          const id = await save('session', d.sessionId, result.session);
+          const now = latest.current;
+          // Saved as it is now, unless it changed during the save (that change saves next).
+          keep(now === d ? { ...now, sessionId: id, unsaved: false } : { ...now, sessionId: id });
+          setSaveNote(now === d ? 'Saved' : 'Saving…');
+        } catch (e) {
+          // Status 0: the request never reached the server.
+          setSaveNote(
+            e instanceof ApiError && e.status !== 0
+              ? `Not saved: ${e.message}`
+              : 'Not saved yet: no connection. Your sets are kept on this phone and save when the signal is back.',
+          );
+          break;
+        }
+      } while (changedSince());
+    })();
+    running.current = run;
+    return run.finally(() => {
+      running.current = null;
+    });
+  }
+
+  // On opening: changes left unsaved last time (no signal) save now. A save is also tried when
+  // the phone comes back online, when the app goes to the background, and on leaving this screen.
+  // The newest autosave is used through a ref, so these listeners are added once.
+  const autosaveRef = useRef(autosave);
+  useEffect(() => {
+    autosaveRef.current = autosave;
+  });
+  useEffect(() => {
+    const now = () => {
+      window.clearTimeout(timer.current);
+      void autosaveRef.current();
+    };
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') now();
+    };
+    if (latest.current.unsaved === true) now();
+    document.addEventListener('visibilitychange', hidden);
+    window.addEventListener('online', now);
+    return () => {
+      document.removeEventListener('visibilitychange', hidden);
+      window.removeEventListener('online', now);
+      now();
+    };
+  }, []);
+
+  /** Stop saving from this screen, letting a save already under way finish first. */
+  async function close() {
+    closed.current = true;
+    window.clearTimeout(timer.current);
+    await running.current;
+    await leftoverPass();
+    adoptStoredId();
+  }
+
+  async function finish() {
+    setError(null);
+    const d = latest.current;
+    const result = asSession(d);
+    if (!result.ok) {
+      setError(result.reason);
       return;
     }
     setBusy(true);
+    await close();
+    const id = latest.current.sessionId;
+    // A change made while the last save finished may have left something missing.
+    const final = asSession(latest.current);
+    if (!final.ok) {
+      closed.current = false;
+      setError(final.reason);
+      setBusy(false);
+      return;
+    }
     try {
-      await save('session', draft.sessionId, result.session);
-      writeDraft(storageKey, null);
+      if (latest.current.unsaved === true || !id) {
+        await save('session', id, final.session);
+      }
+      writeDraft(storedAt.current, null);
       await navigate('/today');
     } catch (e) {
+      // Saving stays on for another try; the phone still has every set.
+      closed.current = false;
       setError(
         e instanceof ApiError
           ? e.message
@@ -257,14 +387,17 @@ function LogEditor({
     }
   }
 
-  async function deleteSession() {
-    if (!draft.sessionId) return;
+  /** Discard, or Delete session: a session already saved (even by autosave) is deleted. */
+  async function throwAway() {
     setBusy(true);
+    await close();
+    const id = latest.current.sessionId;
     try {
-      await remove('session', draft.sessionId);
-      writeDraft(storageKey, null);
+      if (id) await remove('session', id);
+      writeDraft(storedAt.current, null);
       await navigate('/today');
     } catch (e) {
+      closed.current = false;
       setError(e instanceof ApiError ? e.message : 'Deleting failed. Try again.');
       setBusy(false);
     }
@@ -461,29 +594,55 @@ function LogEditor({
       </section>
 
       <div role="alert">{error && <Problem>{error}</Problem>}</div>
+      <p role="status" className="text-small text-iron-2 empty:sr-only">
+        {saveNote}
+      </p>
       <div className="flex flex-wrap gap-2">
-        <Button disabled={busy} onClick={() => void submit()}>
-          {busy ? 'Saving…' : 'Save session'}
+        <Button disabled={busy} onClick={() => void finish()}>
+          {busy ? 'Saving…' : 'Finish session'}
         </Button>
-        <Button
-          kind="quiet"
-          disabled={busy}
-          onClick={() => {
-            writeDraft(storageKey, null);
-            void navigate('/today');
-          }}
-        >
-          Discard changes
-        </Button>
-        {draft.sessionId && (
-          <Button kind="subtle" disabled={busy} onClick={() => void deleteSession()}>
-            Delete session
+        {!draft.sessionId ? (
+          <Button kind="quiet" disabled={busy} onClick={() => void throwAway()}>
+            Discard
           </Button>
+        ) : (
+          !confirmDelete && (
+            <Button
+              kind="subtle"
+              disabled={busy}
+              onClick={() => {
+                setConfirmDelete(true);
+              }}
+            >
+              Delete session
+            </Button>
+          )
         )}
       </div>
+      {draft.sessionId && confirmDelete && (
+        <div className="flex flex-col gap-2 rounded-lg border border-plate-red p-4">
+          <p>Delete this session and every set in it for good?</p>
+          <div className="flex gap-2">
+            <Button disabled={busy} onClick={() => void throwAway()}>
+              Delete for good
+            </Button>
+            <Button
+              kind="quiet"
+              onClick={() => {
+                setConfirmDelete(false);
+              }}
+            >
+              Keep it
+            </Button>
+          </div>
+        </div>
+      )}
     </Page>
   );
 }
+
+const doneCount = (d: Draft) =>
+  d.entries.reduce((n, e) => n + e.sets.filter((s) => s.done).length, 0);
 
 /** Full class names, so Tailwind sees every colour it must generate. */
 const PLATE_BG: Record<Plate['color'], string> = {
@@ -563,6 +722,7 @@ function EntryCard({
             </p>
           )}
           {entry.planned && <p className="scoreboard">{prescriptionText(entry.planned)}</p>}
+          {entry.planned?.note && <p className="text-small text-iron-2">{entry.planned.note}</p>}
           <p className="text-small text-iron-2">
             {last ? `Last time: ${setsText(last.sets, unit)}` : 'No earlier sets'}
           </p>

@@ -1,7 +1,7 @@
 /**
  * Signed-in screens against a stubbed API: the name tabs, the bottom tabs and More → Athletes.
  */
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../app/App';
@@ -180,8 +180,8 @@ describe('Today and Log', () => {
     const keys = Object.keys(window.localStorage).filter((k) => k.startsWith('draft:'));
     expect(keys).toHaveLength(1);
 
-    await user.click(screen.getByRole('button', { name: 'Save session' }));
-    const save = calls.find((c) => c.path === '/api/edit/save');
+    await user.click(screen.getByRole('button', { name: 'Finish session' }));
+    const save = calls.findLast((c) => c.path === '/api/edit/save');
     expect(save?.body).toMatchObject({
       kind: 'session',
       data: {
@@ -202,6 +202,155 @@ describe('Today and Log', () => {
     expect(await screen.findByRole('link', { name: 'Edit this session' })).toBeVisible();
     expect(screen.getByText('280 × 3 · 1.1s')).toBeVisible();
     expect(screen.queryByRole('link', { name: 'Start session' })).toBeNull();
+  });
+
+  it('saves each set as it is marked done, so leaving without Finish loses nothing', async () => {
+    const calls = stubApi(withPlan);
+    window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Set 1 done' }));
+    expect(await screen.findByText('Saved')).toBeVisible();
+    const saves = () => calls.filter((c) => c.path === '/api/edit/save');
+    expect(saves()).toHaveLength(1);
+    expect(saves()[0]?.body).toMatchObject({
+      kind: 'session',
+      data: { entries: [{ prescriptionId: 'rx1', sets: [{ load: lb(275), reps: 3 }] }] },
+    });
+    // From here on it's deleted, not just left, and only after asking.
+    await user.click(screen.getByRole('button', { name: 'Delete session' }));
+    expect(screen.getByText('Delete this session and every set in it for good?')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Keep it' }));
+
+    // Leave for Today without pressing Finish: the day is logged.
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Today' }),
+    );
+    expect(await screen.findByText('275 × 3')).toBeVisible();
+
+    // Coming back finds the set not done yet, and the next save updates the same session.
+    await user.click(screen.getByRole('link', { name: 'Edit this session' }));
+    await user.click(await screen.findByRole('button', { name: 'Set 2 done' }));
+    await waitFor(() => {
+      expect(saves()).toHaveLength(2);
+    });
+    expect(saves()[1]?.body).toMatchObject({
+      id: 'new-id',
+      data: { entries: [{ sets: [{ reps: 3 }, { reps: 3 }] }] },
+    });
+  });
+
+  it('starts a new unplanned session after leaving one without Finish', async () => {
+    const calls = stubApi(withPlan);
+    window.history.pushState({}, '', `/log?date=${today}`);
+    render(<App />);
+    const user = userEvent.setup();
+    await user.selectOptions(
+      await screen.findByRole('combobox', { name: 'Add an exercise' }),
+      'Squat',
+    );
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    await user.type(screen.getByLabelText('Load (lb)'), '135');
+    await user.type(screen.getByLabelText('Reps'), '5');
+    await user.click(screen.getByRole('button', { name: 'Set 1 done' }));
+    expect(await screen.findByText('Saved')).toBeVisible();
+    // Kept under the saved session's own key, not the one a new unplanned session opens.
+    expect(window.localStorage.getItem(`draft:a1:${today}:new-id`)).not.toBeNull();
+    expect(window.localStorage.getItem(`draft:a1:${today}:unplanned`)).toBeNull();
+
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Today' }),
+    );
+    await user.click(await screen.findByRole('link', { name: 'Log an unplanned session' }));
+    expect(await screen.findByRole('heading', { name: 'Unplanned session' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Squat' })).toBeNull();
+    expect(calls.filter((c) => c.path === '/api/edit/save')).toHaveLength(1);
+  });
+
+  it('shows the plan’s note on each exercise while logging', async () => {
+    const noted = structuredClone(withPlan);
+    const item = noted.blocks[0]?.data.days[0]?.items[0];
+    if (item) Object.assign(item, { note: 'Pause each rep 1 s' });
+    stubApi(noted);
+    window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+    render(<App />);
+    expect(await screen.findByText('Pause each rep 1 s')).toBeVisible();
+  });
+
+  it('keeps sets on the phone with no signal, and saves them when it’s back', async () => {
+    const calls = stubApi(withPlan);
+    const served = globalThis.fetch;
+    let offline = true;
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+      offline && path.startsWith('/api/edit/save')
+        ? Promise.reject(new TypeError('Load failed'))
+        : served(path, init),
+    );
+    window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Set 1 done' }));
+    expect(await screen.findByText(/^Not saved yet: no connection/)).toBeVisible();
+    const kept = Object.keys(window.localStorage).find((k) => k.startsWith('draft:'));
+    expect(JSON.parse(window.localStorage.getItem(kept ?? '') ?? '{}')).toMatchObject({
+      unsaved: true,
+    });
+
+    offline = false;
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(await screen.findByText('Saved')).toBeVisible();
+    expect(calls.filter((c) => c.path === '/api/edit/save')).toHaveLength(1);
+  });
+
+  it('saves a session left unsaved on the phone when the app opens', async () => {
+    const calls = stubApi(withPlan);
+    // As an older version kept it: never saved, no marker.
+    const left = {
+      athleteId: 'a1',
+      date: today,
+      planned: { blockId: 'b1', week: 1, day: 1 },
+      type: 'normal',
+      entries: [
+        {
+          key: 'e1',
+          exerciseId: 'sq',
+          prescriptionId: 'rx1',
+          sets: [
+            {
+              load: 285,
+              unit: 'lb',
+              reps: 3,
+              rpe: 8,
+              repTime: null,
+              tag: 'working',
+              made: true,
+              done: true,
+            },
+          ],
+          note: '',
+        },
+      ],
+      notes: '',
+      bodyweight: null,
+      pain: null,
+      cardioMinutes: null,
+    };
+    const key = `draft:a1:${today}:b1-1-1`;
+    window.localStorage.setItem(key, JSON.stringify(left));
+    render(<App />);
+    expect(await screen.findByText(/^285 × 3/)).toBeVisible();
+    expect(calls.filter((c) => c.path === '/api/edit/save')).toHaveLength(1);
+    expect(calls.find((c) => c.path === '/api/edit/save')?.body).toMatchObject({
+      kind: 'session',
+      data: { planned: { blockId: 'b1', week: 1, day: 1 }, entries: [{ prescriptionId: 'rx1' }] },
+    });
+    // Marked saved, so the next opening leaves it alone.
+    expect(JSON.parse(window.localStorage.getItem(key) ?? '{}')).toMatchObject({
+      sessionId: 'new-id',
+      unsaved: false,
+    });
   });
 
   it('switches a set between lb and kg as it is entered, keeping the number', async () => {
@@ -231,8 +380,8 @@ describe('Today and Log', () => {
     await user.click(screen.getByRole('button', { name: 'Set 2 done' }));
     expect(screen.getByText(/1\. 277\.5 kg × 3/)).toBeVisible();
 
-    await user.click(screen.getByRole('button', { name: 'Save session' }));
-    expect(calls.find((c) => c.path === '/api/edit/save')?.body).toMatchObject({
+    await user.click(screen.getByRole('button', { name: 'Finish session' }));
+    expect(calls.findLast((c) => c.path === '/api/edit/save')?.body).toMatchObject({
       data: {
         entries: [
           {
@@ -264,7 +413,7 @@ describe('Today and Log', () => {
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText('Rep time (s)'), '1.2');
     await user.click(screen.getByRole('button', { name: 'Set 1 done' }));
-    await user.click(screen.getByRole('button', { name: 'Save session' }));
+    await user.click(screen.getByRole('button', { name: 'Finish session' }));
     expect(await screen.findByRole('link', { name: 'Edit this session' })).toBeVisible();
     expect(screen.getByText('275 × 3 · 1.2s')).toBeVisible();
   });
@@ -295,7 +444,7 @@ describe('Today and Log', () => {
     window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
     render(<App />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Save session' }));
+    await user.click(await screen.findByRole('button', { name: 'Finish session' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Mark at least one set done');
   });
 
@@ -307,7 +456,7 @@ describe('Today and Log', () => {
     await user.clear(await screen.findByLabelText('Load (lb)'));
     await user.click(screen.getByRole('button', { name: 'Set 1 done' }));
     expect(screen.getByText(/^1\. no weight × 3/)).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Save session' }));
+    await user.click(screen.getByRole('button', { name: 'Finish session' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Squat, set 1 has no weight. Tap Edit on it and type the weight.',
     );
@@ -535,8 +684,8 @@ describe('Today and Log', () => {
       expect(screen.getByText('Instead of Tricep Extension')).toBeVisible();
       await user.type(screen.getByLabelText('Reps'), '15');
       await user.click(screen.getByRole('button', { name: 'Set 1 done' }));
-      await user.click(screen.getByRole('button', { name: 'Save session' }));
-      const save = calls.find((c) => c.path === '/api/edit/save');
+      await user.click(screen.getByRole('button', { name: 'Finish session' }));
+      const save = calls.findLast((c) => c.path === '/api/edit/save');
       expect(save?.body).toMatchObject({
         kind: 'session',
         data: { entries: [{ exerciseId: 'pd', replaces: 'e1', sets: [{ reps: 15 }] }] },
@@ -664,8 +813,8 @@ describe('Today and Log', () => {
     const user = userEvent.setup();
     await user.selectOptions(sleeves, 'none');
     await user.click(screen.getByRole('button', { name: 'Set 1 done' }));
-    await user.click(screen.getByRole('button', { name: 'Save session' }));
-    expect(calls.find((c) => c.path === '/api/edit/save')?.body).toMatchObject({
+    await user.click(screen.getByRole('button', { name: 'Finish session' }));
+    expect(calls.findLast((c) => c.path === '/api/edit/save')?.body).toMatchObject({
       data: { gear: { sleeves: 'none', belt: true } },
     });
   });

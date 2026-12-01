@@ -78,8 +78,11 @@ then uploaded, number-checked and reviewed on a Review tab.
   logged can be skipped with a reason, and the skip undone; skipped days show as skipped, not
   missed, on Today and in Plan. A day not logged can also be moved to another date: only that
   day moves, never onto a date that already has a planned day, and a skip comes off it.
-- **Log:** prefilled sets, load steppers, reps, RPE chips, rep time, set done; screen stays awake;
-  the draft is kept on the phone until Save succeeds. A planned exercise with no set done can be
+- **Log:** prefilled sets, load steppers, reps, RPE chips, rep time, set done; screen stays awake.
+  The session saves as it's logged: when a set is marked done, after a pause in any other change,
+  and on leaving. The phone keeps its own copy until Finish, so a save with no signal is tried
+  again, and the app saves any session left on a phone when it opens. Each exercise shows the
+  plan's note (coach, 2026-12-01). A planned exercise with no set done can be
   swapped for another; the swap keeps its place and planned sets and is saved as done instead of
   that plan line, not as the plan (coach, 2026-11-28).
 - **Plan:** blocks as week × day grids; copy week with progression; add or remove a week (later

@@ -3,8 +3,11 @@ import {
   draftFromPlan,
   draftFromSession,
   draftStorageKey,
+  leftoverAction,
   newEntry,
   nextSet,
+  phoneCopy,
+  sessionForPlanned,
   swapEntry,
   toSession,
   withPlan,
@@ -329,6 +332,49 @@ describe('editing and keys', () => {
       }),
     ).toBe('draft:a:2026-11-26:b-1-2');
   });
+
+  it('keeps one key for a planned day, whether new or already saved', () => {
+    const planned = { blockId: 'b', week: 1, day: 2 };
+    const day = { athleteId: 'a', date: '2026-11-26', planned };
+    expect(draftStorageKey({ ...day, sessionId: 's1' })).toBe(draftStorageKey(day));
+    // An unplanned session is keyed by its id once saved.
+    expect(draftStorageKey({ athleteId: 'a', date: '2026-11-26', sessionId: 's1' })).toBe(
+      'draft:a:2026-11-26:s1',
+    );
+  });
+});
+
+describe('drafts left on a phone', () => {
+  const planned = { blockId: 'b', week: 1, day: 2 };
+  const draft = (extra: object = {}) => ({
+    ...draftFromPlan('a', '2026-11-26', ref, 'lb'),
+    planned,
+    ...extra,
+  });
+  const saved = [{ id: 's1', data: { athleteId: 'a', planned } }];
+
+  it('saves a draft never sent (older versions kept it until Save was pressed)', () => {
+    expect(leftoverAction(draft(), [])).toBe('create');
+    expect(leftoverAction(draft({ unsaved: true }), [])).toBe('create');
+  });
+
+  it('updates the session of a draft with changes the server doesn’t have', () => {
+    expect(leftoverAction(draft({ sessionId: 's1', unsaved: true }), saved)).toBe('update');
+  });
+
+  it('leaves a draft whose changes were saved, or whose session was deleted', () => {
+    expect(leftoverAction(draft({ sessionId: 's1', unsaved: false }), saved)).toBeNull();
+    expect(leftoverAction(draft({ sessionId: 'gone', unsaved: true }), saved)).toBeNull();
+  });
+
+  it('never logs a planned day twice', () => {
+    expect(leftoverAction(draft({ unsaved: true }), saved)).toBeNull();
+    expect(sessionForPlanned(saved, 'a', planned)).toBe('s1');
+    // Another athlete's session, or another day, doesn't count.
+    expect(sessionForPlanned(saved, 'other', planned)).toBeUndefined();
+    expect(sessionForPlanned(saved, 'a', { ...planned, day: 3 })).toBeUndefined();
+    expect(sessionForPlanned(saved, 'a', undefined)).toBeUndefined();
+  });
 });
 
 describe('swaps', () => {
@@ -448,5 +494,49 @@ describe('swaps', () => {
     );
     expect(must(d.entries[1])).toMatchObject({ exerciseId: 'push', prescriptionId: 'rx2' });
     expect(must(d.entries[1]).replaces).toBeUndefined();
+  });
+});
+
+describe('opening a day: the phone’s copy or the server’s', () => {
+  const noBw = () => false;
+  const done = () => {
+    const d = draftFromPlan('a', '2026-11-26', ref, 'lb');
+    must(d.entries[0]).sets.forEach((s, i) => (s.done = i === 0));
+    return d;
+  };
+  const savedAs = (d: ReturnType<typeof done>) => {
+    const r = toSession(d, 'lb', noBw);
+    if (!r.ok) throw new Error(r.reason);
+    return { id: 's1', data: { ...r.session, createdAt: '2026-11-26T12:00:00Z' } };
+  };
+
+  it('opens the phone’s copy when nothing is saved yet', () => {
+    const d = done();
+    expect(phoneCopy(d, undefined, 'lb', noBw)).toBe(d);
+    expect(phoneCopy(null, undefined, 'lb', noBw)).toBeNull();
+  });
+
+  it('opens the phone’s copy when it has changes, or the same sets (it keeps sets not done)', () => {
+    const d = done();
+    const saved = savedAs(d);
+    expect(phoneCopy({ ...d, sessionId: 's1', unsaved: false }, saved, 'lb', noBw)).not.toBeNull();
+    const changed = { ...d, sessionId: 's1', notes: 'heavy', unsaved: true };
+    expect(phoneCopy(changed, saved, 'lb', noBw)).toBe(changed);
+  });
+
+  it('opens the server’s copy when it was edited elsewhere since', () => {
+    const d = done();
+    const saved = savedAs({ ...d, notes: 'fixed by the coach' });
+    expect(phoneCopy({ ...d, sessionId: 's1', unsaved: false }, saved, 'lb', noBw)).toBeNull();
+  });
+
+  it('never opens a copy that would log the day a second time', () => {
+    const d = done();
+    expect(phoneCopy(d, savedAs(d), 'lb', noBw)).toBeNull();
+  });
+
+  it('opens a copy whose session was deleted elsewhere as new', () => {
+    const out = phoneCopy({ ...done(), sessionId: 'gone', unsaved: false }, undefined, 'lb', noBw);
+    expect(out?.sessionId).toBeUndefined();
   });
 });

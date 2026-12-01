@@ -12,6 +12,7 @@ import { AppShell } from './AppShell';
 import { AthleteProvider } from './AthleteProvider';
 import { useData } from './dataContext';
 import { DataProvider } from './DataProvider';
+import { LeftoverDrafts } from './LeftoverDrafts';
 import { SessionProvider } from './session';
 import { useSession } from './sessionContext';
 import { Button, Problem } from './ui';
@@ -52,6 +53,7 @@ function Loaded() {
   }
   return (
     <AthleteProvider>
+      <LeftoverDrafts />
       <Routes>
         <Route element={<AppShell />}>
           <Route index element={<Navigate to="/today" replace />} />

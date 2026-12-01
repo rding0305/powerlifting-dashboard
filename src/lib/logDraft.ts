@@ -1,7 +1,7 @@
 /**
- * A session being logged. It starts from the plan (sets prefilled), is kept on the phone until
- * Save succeeds (a basement gym may have no signal), and becomes a Session when saved: only sets
- * marked done are logged.
+ * A session being logged. It starts from the plan (sets prefilled), saves to the server as sets
+ * are done, and is also kept on the phone (a basement gym may have no signal) until it's
+ * finished. Only sets marked done are logged.
  */
 import type { Unit } from './commonSchemas.js';
 import type { Exercise, Gear, LoggedSet, Prescription, Session, SetTag } from './schemas.js';
@@ -44,6 +44,11 @@ export interface Draft {
   cardioMinutes: number | null;
   /** Absent on drafts saved by older versions of the app. */
   gear?: Gear;
+  /**
+   * True when the phone has changes the server doesn't have yet, false once they're saved.
+   * Absent on a draft no one has changed, and on drafts kept by older versions of the app.
+   */
+  unsaved?: boolean;
 }
 
 let counter = 0;
@@ -347,14 +352,85 @@ export function toSession(
   };
 }
 
-/** Where a draft is kept on this device. */
+/**
+ * Where a draft is kept on this device. A planned day keeps one key whether it's opened from the
+ * plan or as its saved session, so leaving partway and coming back finds the same sets.
+ */
 export function draftStorageKey(
   d: Pick<Draft, 'athleteId' | 'date' | 'planned' | 'sessionId'>,
 ): string {
-  const what =
-    d.sessionId ??
-    (d.planned
-      ? `${d.planned.blockId}-${String(d.planned.week)}-${String(d.planned.day)}`
-      : 'unplanned');
+  const what = d.planned
+    ? `${d.planned.blockId}-${String(d.planned.week)}-${String(d.planned.day)}`
+    : (d.sessionId ?? 'unplanned');
   return `draft:${d.athleteId}:${d.date}:${what}`;
+}
+
+const samePlanned = (a: Draft['planned'], b: Draft['planned']) =>
+  a !== undefined && a.blockId === b?.blockId && a.week === b.week && a.day === b.day;
+
+/**
+ * The saved session a planned day already has (the same athlete's), so opening the day again, or
+ * a draft of it left on a phone, never makes a second one.
+ */
+export function sessionForPlanned(
+  sessions: readonly { id: string; data: Pick<Session, 'athleteId' | 'planned'> }[],
+  athleteId: string,
+  planned: Draft['planned'],
+): string | undefined {
+  return sessions.find(
+    (s) => s.data.athleteId === athleteId && samePlanned(s.data.planned, planned),
+  )?.id;
+}
+
+/**
+ * What to do with a draft left on a phone when the app opens: save it as a new session, update
+ * its session, or leave it. A draft whose changes were saved, whose session was deleted, or whose
+ * planned day was logged some other way is left alone (it's dropped two weeks after its date).
+ */
+export function leftoverAction(
+  d: Draft,
+  sessions: readonly { id: string; data: Pick<Session, 'athleteId' | 'planned'> }[],
+): 'create' | 'update' | null {
+  if (d.unsaved === false) return null;
+  if (d.sessionId) return sessions.some((s) => s.id === d.sessionId) ? 'update' : null;
+  if (d.planned && sessionForPlanned(sessions, d.athleteId, d.planned)) return null;
+  return 'create';
+}
+
+/** JSON with keys sorted, so two copies of a session compare by content. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_k, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)))
+      : v,
+  );
+}
+
+/**
+ * The phone's copy of a day to open in Log, or null to open the server's session instead. The
+ * phone's copy wins when it has changes the server doesn't, or holds the same sets (it also keeps
+ * sets not done yet). A copy that never reached the server, or is older than the server's (edited
+ * on another phone), gives way, so a day is never logged twice and a newer edit never lost. A
+ * copy whose session was deleted elsewhere opens as new.
+ */
+export function phoneCopy(
+  stored: Draft | null,
+  saved: { id: string; data: Session } | undefined,
+  unit: Unit,
+  bodyweightLoad: (exerciseId: string) => boolean,
+): Draft | null {
+  if (!stored) return null;
+  if (!saved) {
+    if (!stored.sessionId) return stored;
+    const fresh = { ...stored };
+    delete fresh.sessionId;
+    return fresh;
+  }
+  if (stored.sessionId !== saved.id) return null;
+  if (stored.unsaved === true) return stored;
+  const mine = toSession(stored, unit, bodyweightLoad);
+  if (!mine.ok) return null;
+  const theirs: Partial<Session> = { ...saved.data };
+  delete theirs.createdAt;
+  return canonical(mine.session) === canonical(theirs) ? stored : null;
 }
