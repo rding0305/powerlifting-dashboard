@@ -3,6 +3,14 @@
 All notable changes to this project are recorded here, in
 [Keep a Changelog](https://keepachangelog.com) format with date-based sections.
 
+## 2026-11-30
+
+### Changed
+
+- CI uses fewer Actions minutes: one job instead of three (gitleaks and actionlint are steps in the
+  check job), and Dependabot's branches are checked once, by their pull request (each was checked
+  twice).
+
 ## 2026-11-29
 
 ### Added

@@ -1,6 +1,6 @@
 # Powerlifting dashboard
 
-Last updated: 2026-11-27 5:40 PM EST
+Last updated: 2026-11-30 8:18 PM EST
 
 [![check](https://github.com/rding0305/powerlifting-dashboard/actions/workflows/check.yml/badge.svg)](https://github.com/rding0305/powerlifting-dashboard/actions/workflows/check.yml)
 
@@ -88,9 +88,11 @@ it added; nothing is duplicated.
 
 ## CI
 
-`.github/workflows/check.yml` runs on every push: the full check (with a throwaway MongoDB once the
-store exists), `npm audit` at any severity, registry signatures, gitleaks over the full history,
-and actionlint. Every push to `main` deploys to production on Vercel, so anything not ready goes
+`.github/workflows/check.yml` runs on every push (Dependabot's branches on their pull request
+only): the full check (with a throwaway MongoDB once the store exists), `npm audit` at any
+severity, registry signatures, gitleaks over the full history, and actionlint. It is one job, since
+Actions bills each job rounded up to a whole minute and the account's private repos share 2,000
+free minutes a month. Every push to `main` deploys to production on Vercel, so anything not ready goes
 on a branch.
 
 `main` is not protected: branch protection and rulesets need GitHub Pro on a private repo.
