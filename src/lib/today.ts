@@ -170,31 +170,61 @@ export function prescriptionText(p: Prescription): string {
   return `${setsRepsText(p)}${load}${rpe}`;
 }
 
-/**
- * ["50 × 10", "64 kg × 10 × 2", "245 × 1 missed"]: sets grouped by load, reps and whether they
- * were made, in set order. A load entered in the other unit keeps it; a missed set says so, so it
- * never reads as lifted.
- */
-export function setGroups(sets: readonly LoggedSet[], unit: Unit): string[] {
-  const groups: { load: string; reps: number; made: boolean; count: number }[] = [];
+interface SetGroup {
+  load: string;
+  reps: number;
+  made: boolean;
+  sets: LoggedSet[];
+}
+
+/** Sets in a row with the same load, reps and outcome, in set order. */
+function groupSets(sets: readonly LoggedSet[], unit: Unit): SetGroup[] {
+  const groups: SetGroup[] = [];
   for (const s of sets) {
     const load = s.load ? enteredText(s.load, unit) : 'BW';
     const last = groups[groups.length - 1];
-    if (last?.load === load && last.reps === s.reps && last.made === s.made) last.count += 1;
-    else groups.push({ load, reps: s.reps, made: s.made, count: 1 });
+    if (last?.load === load && last.reps === s.reps && last.made === s.made) last.sets.push(s);
+    else groups.push({ load, reps: s.reps, made: s.made, sets: [s] });
   }
-  return groups.map(
-    (g) =>
-      `${g.load} × ${String(g.reps)}${g.count > 1 ? ` × ${String(g.count)}` : ''}${g.made ? '' : ' missed'}`,
-  );
+  return groups;
 }
 
-/** "267.5 × 4 × 3 · 1.2, 1.17s": sets grouped by load and reps, then every timed set's rep time. */
+/**
+ * "3 × 4 @ 145 · RPE 7, 7.5, 8", read like the plan. RPE is one number when every set had the
+ * same, else each set's ("–" for a set without one). A missed set says so, so it never reads as
+ * lifted; a load entered in the other unit keeps it.
+ */
+function groupText(g: SetGroup, withTimes: boolean): string {
+  let text = `${String(g.sets.length)} × ${String(g.reps)} @ ${g.load}${g.made ? '' : ' missed'}`;
+  const rpes = g.sets.map((s) => s.rpe);
+  if (rpes.some((r) => r !== undefined)) {
+    text += ` · RPE ${
+      rpes.every((r) => r === rpes[0])
+        ? String(rpes[0])
+        : rpes.map((r) => (r === undefined ? '–' : String(r))).join(', ')
+    }`;
+  }
+  if (withTimes) {
+    // Every timed set's rep time, in set order (untimed sets are left out).
+    const times = g.sets.flatMap((s) => (s.repTime === undefined ? [] : [String(s.repTime)]));
+    if (times.length > 0) text += ` · ${times.join(', ')}s`;
+  }
+  return text;
+}
+
+/** ["1 × 1 @ 165 · RPE 7", "3 × 4 @ 145 · RPE 8"]: one line per group, without rep times. */
+export function setGroups(sets: readonly LoggedSet[], unit: Unit): string[] {
+  return groupSets(sets, unit).map((g) => groupText(g, false));
+}
+
+/** One line per group with its rep times: "1 × 1 @ 300 · RPE 8 · 1.2s". */
+export function setLines(sets: readonly LoggedSet[], unit: Unit): string[] {
+  return groupSets(sets, unit).map((g) => groupText(g, true));
+}
+
+/** The lines on one line: "1 × 1 @ 300 · 1.2s; 2 × 4 @ 267.5 · 1.17s". */
 export function setsText(sets: readonly LoggedSet[], unit: Unit): string {
-  const body = setGroups(sets, unit).join(', ');
-  // Every timed set's rep time, in set order (untimed sets are left out).
-  const times = sets.flatMap((s) => (s.repTime === undefined ? [] : [String(s.repTime)]));
-  return times.length > 0 ? `${body} · ${times.join(', ')}s` : body;
+  return setLines(sets, unit).join('; ');
 }
 
 interface Found {

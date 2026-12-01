@@ -17,17 +17,20 @@ import { moveDay, skipDay, swapExercise, swapTargets, type SwapScope } from '../
 import {
   SKIP_REASONS,
   type Exercise,
+  type LoggedSet,
   type Prescription,
   type Session,
   type Skip,
   type SkipReason,
 } from '../../lib/schemas';
+import type { Unit } from '../../lib/commonSchemas';
 import {
   lastTime,
   loggedFor,
   nextPlanned,
   plannedOn,
   prescriptionText,
+  setLines,
   setsText,
   SKIP_LABEL,
   weekStrip,
@@ -282,6 +285,19 @@ function AppHealth() {
   );
 }
 
+/** What was done, one line per load ("3 × 4 @ 145 · RPE 8"), read like the plan. */
+function Done({ sets, unit }: { sets: readonly LoggedSet[]; unit: Unit }) {
+  return (
+    <span className="flex flex-col text-lead">
+      {setLines(sets, unit).map((line, i) => (
+        <span key={i} className="scoreboard">
+          {line}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function PlannedDayCard({
   refDay,
   athleteId,
@@ -350,7 +366,7 @@ function PlannedDayCard({
               <span className="font-semibold">
                 {exercises.get(e.exerciseId)?.name ?? 'Unknown exercise'}
               </span>
-              <span className="scoreboard text-lead">{setsText(e.sets, unit)}</span>
+              <Done sets={e.sets} unit={unit} />
               <span className="text-small text-iron-2">
                 Instead of {exercises.get(p.exerciseId)?.name ?? 'the planned exercise'} (
                 {prescriptionText(p)})
@@ -381,7 +397,7 @@ function PlannedDayCard({
                 {logged && sets.length > 0 ? (
                   // What was done leads; the plan it followed sits under it.
                   <>
-                    <span className="scoreboard text-lead">{setsText(sets, unit)}</span>
+                    <Done sets={sets} unit={unit} />
                     <span className="text-small text-iron-2">Planned: {prescriptionText(p)}</span>
                   </>
                 ) : (
@@ -405,7 +421,7 @@ function PlannedDayCard({
             <span className="font-semibold">
               {exercises.get(e.exerciseId)?.name ?? 'Unknown exercise'}
             </span>
-            <span className="scoreboard text-lead">{setsText(e.sets, unit)}</span>
+            <Done sets={e.sets} unit={unit} />
             <span className="text-small text-iron-2">Added in this session, not in the plan</span>
           </li>
         ))}

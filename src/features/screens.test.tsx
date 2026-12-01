@@ -200,7 +200,7 @@ describe('Today and Log', () => {
     expect(Object.keys(window.localStorage).filter((k) => k.startsWith('draft:'))).toHaveLength(0);
     // Back on Today, the day shows as logged with its sets, not "Start session" again.
     expect(await screen.findByRole('link', { name: 'Edit this session' })).toBeVisible();
-    expect(screen.getByText('280 × 3 · 1.1s')).toBeVisible();
+    expect(screen.getByText('1 × 3 @ 280 · 1.1s')).toBeVisible();
     expect(screen.queryByRole('link', { name: 'Start session' })).toBeNull();
   });
 
@@ -226,7 +226,7 @@ describe('Today and Log', () => {
     await user.click(
       within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Today' }),
     );
-    expect(await screen.findByText('275 × 3')).toBeVisible();
+    expect(await screen.findByText('1 × 3 @ 275')).toBeVisible();
 
     // Coming back finds the set not done yet, and the next save updates the same session.
     await user.click(screen.getByRole('link', { name: 'Edit this session' }));
@@ -340,7 +340,7 @@ describe('Today and Log', () => {
     const key = `draft:a1:${today}:b1-1-1`;
     window.localStorage.setItem(key, JSON.stringify(left));
     render(<App />);
-    expect(await screen.findByText(/^285 × 3/)).toBeVisible();
+    expect(await screen.findByText(/^1 × 3 @ 285/)).toBeVisible();
     expect(calls.filter((c) => c.path === '/api/edit/save')).toHaveLength(1);
     expect(calls.find((c) => c.path === '/api/edit/save')?.body).toMatchObject({
       kind: 'session',
@@ -394,7 +394,8 @@ describe('Today and Log', () => {
       },
     });
     // Today shows each set as entered.
-    expect(await screen.findByText('277.5 kg × 3, 275 × 3')).toBeVisible();
+    expect(await screen.findByText('1 × 3 @ 277.5 kg')).toBeVisible();
+    expect(screen.getByText('1 × 3 @ 275')).toBeVisible();
   });
 
   it('shows a saved day as logged even when reloading after the save fails (weak signal)', async () => {
@@ -415,7 +416,7 @@ describe('Today and Log', () => {
     await user.click(screen.getByRole('button', { name: 'Set 1 done' }));
     await user.click(screen.getByRole('button', { name: 'Finish session' }));
     expect(await screen.findByRole('link', { name: 'Edit this session' })).toBeVisible();
-    expect(screen.getByText('275 × 3 · 1.2s')).toBeVisible();
+    expect(screen.getByText('1 × 3 @ 275 · 1.2s')).toBeVisible();
   });
 
   it('editing a session saved partway brings back the planned exercises not logged yet', async () => {
@@ -612,13 +613,13 @@ describe('Today and Log', () => {
       },
     ]);
     const { container } = render(<App />);
-    const done = await screen.findByText('280 × 3 · 1.1s');
+    const done = await screen.findByText('1 × 3 @ 280 · 1.1s');
     expect(screen.getByText('Felt quick off the floor')).toBeVisible();
     expect(done).toHaveClass('scoreboard');
     expect(screen.getByText('Planned: 2 × 3 @ 275 lb')).toBeVisible();
     const added = screen.getByText('One Arm Tricep Pushdown').closest('li');
     if (!added) throw new Error('The added exercise has no row.');
-    expect(within(added).getByText('30 × 12 × 2')).toHaveClass('scoreboard');
+    expect(within(added).getByText('2 × 12 @ 30')).toHaveClass('scoreboard');
     expect(within(added).getByText('Added in this session, not in the plan')).toBeVisible();
     await expectNoAxeViolations(container);
     expect(screen.getByRole('link', { name: 'Edit this session' })).toHaveAttribute(
@@ -717,7 +718,7 @@ describe('Today and Log', () => {
       const { container } = render(<App />);
       const row = (await screen.findByText('One Arm Tricep Pushdown')).closest('li');
       if (!row) throw new Error('The swap has no row.');
-      expect(within(row).getByText('30 × 12')).toHaveClass('scoreboard');
+      expect(within(row).getByText('1 × 12 @ 30')).toHaveClass('scoreboard');
       expect(
         within(row).getByText('Instead of Tricep Extension (1 × AMRAP @ 40 lb)'),
       ).toBeVisible();

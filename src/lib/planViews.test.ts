@@ -299,7 +299,7 @@ describe('accessoryRows', () => {
     expect(rows[2]?.cells).toEqual([
       {
         week: 2,
-        lines: ['BW × 8'],
+        lines: ['1 × 8 @ BW'],
         planned: false,
         missed: false,
         swappedFor: null,
@@ -309,18 +309,18 @@ describe('accessoryRows', () => {
     expect(rows[0]?.cells).toEqual([
       {
         week: 1,
-        lines: ['50 × 10', '55 × 10', '60 × 8'],
+        lines: ['1 × 10 @ 50', '1 × 10 @ 55', '1 × 8 @ 60'],
         planned: false,
         missed: false,
         swappedFor: null,
       },
-      { week: 2, lines: ['55 × 10 × 3'], planned: false, missed: false, swappedFor: null },
+      { week: 2, lines: ['3 × 10 @ 55'], planned: false, missed: false, swappedFor: null },
       { week: 3, lines: ['3 × 10 @ 60'], planned: true, missed: false, swappedFor: null },
     ]);
     // A swap shows what was done instead.
     expect(rows[1]?.cells[1]).toEqual({
       week: 2,
-      lines: ['30 × 10 × 2'],
+      lines: ['2 × 10 @ 30'],
       planned: false,
       missed: false,
       swappedFor: 'Pull-up',
@@ -360,7 +360,7 @@ describe('accessoryRows', () => {
       ]),
     ];
     expect(accessoryRows('b1', kgBlock, logged, acc, 'lb')[0]?.cells.map((c) => c.lines)).toEqual([
-      ['63 kg × 12'],
+      ['1 × 12 @ 63 kg'],
       ['2 × 12 @ 64 kg'],
     ]);
   });
@@ -376,7 +376,7 @@ describe('accessoryRows', () => {
     );
     const rows = accessoryRows('b1', accBlock, unlinked, acc, 'lb');
     expect(rows.find((r) => r.key === '2:row')?.cells[0]).toMatchObject({
-      lines: ['60 × 9'],
+      lines: ['1 × 9 @ 60'],
       planned: false,
       added: true,
     });

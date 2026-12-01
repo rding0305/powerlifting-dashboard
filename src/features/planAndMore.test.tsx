@@ -387,12 +387,12 @@ describe('Block editor safeguards', () => {
     expect(await screen.findByRole('button', { name: 'Week 1' })).toBeVisible();
     expect(screen.queryByText(/Last logged/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Week 2' }));
-    expect(screen.getByText('Last logged, week 1 day 1: 275 × 4 × 3')).toBeVisible();
+    expect(screen.getByText('Last logged, week 1 day 1: 3 × 4 @ 275')).toBeVisible();
     await expectNoAxeViolations(container);
     // Still there while the exercise is being edited.
     await user.click(screen.getByRole('button', { name: 'Edit' }));
     expect(screen.getByLabelText('Exercise')).toBeVisible();
-    expect(screen.getByText('Last logged, week 1 day 1: 275 × 4 × 3')).toBeVisible();
+    expect(screen.getByText('Last logged, week 1 day 1: 3 × 4 @ 275')).toBeVisible();
   });
 
   it('reads accessories across the weeks in Lifts, every logged set', async () => {
@@ -468,9 +468,9 @@ describe('Block editor safeguards', () => {
     const { container } = render(<App />);
     const table = await screen.findByRole('table', { name: 'Day 1 accessories' });
     const row = within(table).getByRole('row', { name: /Lat Pulldown/ });
-    expect(row).toHaveTextContent('100 × 12');
-    expect(row).toHaveTextContent('110 × 10');
-    expect(row).toHaveTextContent('120 × 8');
+    expect(row).toHaveTextContent('1 × 12 @ 100');
+    expect(row).toHaveTextContent('1 × 10 @ 110');
+    expect(row).toHaveTextContent('1 × 8 @ 120');
     // Week 2 isn't logged yet: its plan, in grey.
     expect(row).toHaveTextContent('3 × 10 @ 115');
     await expectNoAxeViolations(container);

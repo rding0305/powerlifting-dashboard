@@ -14,6 +14,9 @@ All notable changes to this project are recorded here, in
   older version without pressing Save.
 - Log shows the plan's note on each exercise, as Today does.
 - Today shows a logged session's note under "Logged."
+- Logged sets read like the plan, sets × reps @ load, with RPE: "3 × 4 @ 145 · RPE 7, 7.5, 8"
+  (was "145 × 4 × 3", which read like 4 sets of 3). Today puts each load on its own line; Last
+  time, Last logged and the plan grid use the same wording.
 - CI no longer runs on pushes, to save Actions minutes: `npm run check` before each commit is the
   gate. It runs on pull requests, on the 1st of each month (secret scan and audit over what was
   pushed), and on demand with `gh workflow run check.yml`.

@@ -7,6 +7,7 @@ import {
   nextPlanned,
   plannedOn,
   prescriptionText,
+  setLines,
   setsText,
   weekStrip,
 } from './today.js';
@@ -150,7 +151,7 @@ describe('text', () => {
         ],
         'lb',
       ),
-    ).toBe('415 × 1, 64 kg × 12 × 2, 64 × 12');
+    ).toBe('1 × 1 @ 415; 2 × 12 @ 64 kg; 1 × 12 @ 64');
   });
 
   it('lists each set’s reps when sets have their own', () => {
@@ -166,7 +167,7 @@ describe('text', () => {
     ).toBe('9, 8 @ 60 lb');
   });
 
-  it('groups logged sets and ends with every rep time, in set order', () => {
+  it('reads logged sets like the plan, sets × reps @ load, each group with its rep times', () => {
     expect(
       setsText(
         [
@@ -176,9 +177,12 @@ describe('text', () => {
         ],
         'lb',
       ),
-    ).toBe('300 × 1, 267.5 × 4 × 2 · 1.2, 1.17s');
+    ).toBe('1 × 1 @ 300 · 1.2s; 2 × 4 @ 267.5 · 1.17s');
     expect(setsText([{ load: lb(245), reps: 2, tag: 'working', made: true }], 'lb')).toBe(
-      '245 × 2',
+      '1 × 2 @ 245',
+    );
+    expect(setsText([{ load: null, reps: 8, tag: 'working', made: true }], 'lb')).toBe(
+      '1 × 8 @ BW',
     );
   });
 
@@ -193,7 +197,27 @@ describe('text', () => {
         ],
         'lb',
       ),
-    ).toBe('235 × 1, 245 × 1 missed, 205 × 2, 205 × 2 missed · 1.548s');
+    ).toBe('1 × 1 @ 235 · 1.548s; 1 × 1 @ 245 missed; 1 × 2 @ 205; 1 × 2 @ 205 missed');
+  });
+
+  it('shows RPE: one number when every set in a group had it, else each set’s', () => {
+    const set = (rpe?: number, repTime?: number) => ({
+      load: lb(145),
+      reps: 4,
+      tag: 'working' as const,
+      made: true,
+      ...(rpe === undefined ? {} : { rpe }),
+      ...(repTime === undefined ? {} : { repTime }),
+    });
+    expect(setsText([set(8), set(8), set(8)], 'lb')).toBe('3 × 4 @ 145 · RPE 8');
+    expect(setsText([set(7), set(7.5), set(8)], 'lb')).toBe('3 × 4 @ 145 · RPE 7, 7.5, 8');
+    expect(setsText([set(7), set(), set(8)], 'lb')).toBe('3 × 4 @ 145 · RPE 7, –, 8');
+    expect(setsText([set(), set()], 'lb')).toBe('2 × 4 @ 145');
+    expect(setsText([set(7, 1.1)], 'lb')).toBe('1 × 4 @ 145 · RPE 7 · 1.1s');
+    expect(setLines([set(7), { ...set(9), load: lb(165), reps: 1 }], 'lb')).toEqual([
+      '1 × 4 @ 145 · RPE 7',
+      '1 × 1 @ 165 · RPE 9',
+    ]);
   });
 });
 
