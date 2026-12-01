@@ -13,6 +13,9 @@ All notable changes to this project are recorded here, in
 - The app saves sessions left unsaved on a phone when it opens, including ones logged on an
   older version without pressing Save.
 - Log shows the plan's note on each exercise, as Today does.
+- CI no longer runs on pushes, to save Actions minutes: `npm run check` before each commit is the
+  gate. It runs on pull requests, on the 1st of each month (secret scan and audit over what was
+  pushed), and on demand with `gh workflow run check.yml`.
 
 ## 2026-11-30
 

@@ -1,13 +1,16 @@
 name: check
 
 # Minutes: the 2,000 free Actions minutes a month are shared by all of the account's private repos,
-# and each job is billed rounded up to a whole minute. So everything runs as one job, and
-# Dependabot's branches are checked by their pull request's run only, not by a push run as well.
-# Markdown-only pushes still run here, because format:check covers Markdown.
+# and each job is billed rounded up to a whole minute. So this is one job, and it doesn't run on
+# pushes: `npm run check` runs locally before every commit (CLAUDE.md), and Vercel's own build
+# stops a broken build going live. It runs on pull requests (Dependabot's), on the 1st of each
+# month so the secret scan and audit still cover what was pushed, and on demand:
+# `gh workflow run check.yml`.
 on:
-  push:
-    branches-ignore: ['dependabot/**']
   pull_request:
+  schedule:
+    - cron: '17 12 1 * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
