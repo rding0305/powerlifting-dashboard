@@ -36,3 +36,34 @@ export const SERIES_COLOR = {
   2: 'var(--series-2)',
   3: 'var(--series-3)',
 } as const;
+
+/** Room an x-axis date label needs from its neighbour so two never run together. */
+const TICK_GAP = 72;
+
+/**
+ * Up to four x-axis labels, spaced evenly in time (not by point count, which bunches them where
+ * points are dense), each at the date nearest its place. A label too close to one already kept is
+ * dropped; the first and last dates always keep theirs (a middle one is only kept with
+ * room on both sides).
+ */
+export function xTickIndexes(days: number[], x: (i: number) => number): number[] {
+  const n = days.length;
+  if (n <= 1) return [0];
+  const start = days[0] ?? 0;
+  const span = (days[n - 1] ?? 0) - start;
+  const near = (target: number) => {
+    let best = 0;
+    for (let i = 1; i < n; i += 1) {
+      if (Math.abs((days[i] ?? 0) - target) < Math.abs((days[best] ?? 0) - target)) best = i;
+    }
+    return best;
+  };
+  const middle = [1, 2].map((k) => near(start + (span * k) / 3));
+  const kept = [0];
+  for (const i of middle) {
+    const prev = kept[kept.length - 1] ?? 0;
+    if (i > prev && x(i) - x(prev) >= TICK_GAP && x(n - 1) - x(i) >= TICK_GAP) kept.push(i);
+  }
+  kept.push(n - 1);
+  return kept;
+}

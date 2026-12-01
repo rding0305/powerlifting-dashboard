@@ -21,6 +21,13 @@ All notable changes to this project are recorded here, in
   gate. It runs on pull requests, on the 1st of each month (secret scan and audit over what was
   pushed), and on demand with `gh workflow run check.yml`.
 
+### Fixed
+
+- Progress charts: the values for a tapped date sit above the chart, not over it, so they no
+  longer hide lines or tested-single rings. They show the latest date until a tap, and tapping
+  off the chart goes back to it. Tested singles show in the readout, rings draw above every
+  line, and date labels are spaced by time so two no longer run together ("SepDec 1").
+
 ## 2026-11-30
 
 ### Changed

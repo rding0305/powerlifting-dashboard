@@ -3,9 +3,12 @@
  * optional ring marker per point (tested singles), a crosshair that snaps to the nearest date
  * (pointer or arrow keys), direct end labels, a legend for two or more series, and a table view
  * with every value. Drawn at the container's real width so text never scales.
+ *
+ * The readout sits above the plot, never over it, so it can't hide a line or a ring. It shows
+ * the latest point until a date is tapped; tapping anywhere off the chart goes back to the latest.
  */
-import { useId, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { ticks, useWidth } from './useWidth';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { ticks, useWidth, xTickIndexes } from './useWidth';
 
 export interface Series {
   id: string;
@@ -82,15 +85,31 @@ export function LineChart({
   const hi = Math.max(rawHi + pad, ...yTicks);
   const y = (v: number) => M.top + plotH - ((v - lo) / (hi - lo || 1)) * plotH;
 
-  const xTickIdx = (() => {
-    if (dates.length <= 1) return [0];
-    const n = Math.min(4, dates.length);
-    return [
-      ...new Set(
-        Array.from({ length: n }, (_, k) => Math.round((k * (dates.length - 1)) / (n - 1))),
-      ),
-    ];
+  const xTickIdx = xTickIndexes(dates.map(dayNumber), x);
+
+  // The readout's point: the tapped date, else the latest with anything to show.
+  const latest = (() => {
+    for (let i = dates.length - 1; i >= 0; i -= 1) {
+      if (series.some((s) => (s.values[i] ?? null) !== null || (s.markers?.[i] ?? null) !== null))
+        return i;
+    }
+    return dates.length - 1;
   })();
+  const shown = active ?? latest;
+
+  // A tap anywhere off the chart puts the readout back on the latest point.
+  const svgRef = useRef<SVGSVGElement>(null);
+  const tapped = active !== null;
+  useEffect(() => {
+    if (!tapped) return;
+    const away = (e: Event) => {
+      if (!(e.target instanceof Node) || !svgRef.current?.contains(e.target)) setActive(null);
+    };
+    document.addEventListener('pointerdown', away);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+    };
+  }, [tapped]);
 
   // End labels: the last value of each series, nudged apart so they never overlap.
   const ends = series
@@ -136,13 +155,16 @@ export function LineChart({
       `${dateLabel(dates[next] ?? '')}: ${series
         .map((s) => {
           const v = s.values[next];
-          return `${s.label} ${v === null || v === undefined ? 'none' : format(v)}`;
+          const m = s.markers?.[next];
+          const ring =
+            m !== null && m !== undefined && markerLabel
+              ? `, ${markerLabel.toLowerCase()} ${format(m)}`
+              : '';
+          return `${s.label} ${v === null || v === undefined ? 'none' : format(v)}${ring}`;
         })
         .join(', ')}`,
     );
   };
-
-  const tipLeft = active === null ? 0 : Math.min(Math.max(x(active) - 80, 0), width - 168);
 
   return (
     <figure aria-labelledby={headingId} className="flex flex-col gap-2">
@@ -169,11 +191,42 @@ export function LineChart({
           )}
         </ul>
       )}
-      <div ref={ref} className="relative">
+      <div ref={ref}>
+        {hasData && (
+          <div data-readout aria-hidden="true" className="text-small">
+            <p className="text-iron-2">
+              {active === null ? 'Latest: ' : ''}
+              {dateLabel(dates[shown] ?? '')}
+            </p>
+            {series.map((s) => {
+              const v = s.values[shown];
+              const m = s.markers?.[shown];
+              return (
+                <p key={s.id} className="flex items-center gap-1.5">
+                  <span
+                    aria-hidden="true"
+                    className="h-0.5 w-3 shrink-0 rounded"
+                    style={{ background: COLOR[s.slot] }}
+                  />
+                  <span className="font-semibold tabular-nums">
+                    {v === null || v === undefined ? '–' : format(v)}
+                  </span>
+                  <span className="truncate text-iron-2">
+                    {s.label}
+                    {m !== null && m !== undefined && markerLabel
+                      ? `, ${markerLabel.toLowerCase()} ${format(m)}`
+                      : ''}
+                  </span>
+                </p>
+              );
+            })}
+          </div>
+        )}
         {!hasData ? (
           <p className="py-8 text-center text-iron-2">{empty}</p>
         ) : (
           <svg
+            ref={svgRef}
             width={width}
             height={HEIGHT}
             role="img"
@@ -260,22 +313,26 @@ export function LineChart({
                         strokeWidth="2"
                       />
                     ))}
-                  {s.markers?.map((m, i) =>
-                    m === null ? null : (
-                      <circle
-                        key={`m${String(i)}`}
-                        cx={x(i)}
-                        cy={y(m)}
-                        r="5"
-                        fill="var(--surface)"
-                        stroke={COLOR[s.slot]}
-                        strokeWidth="2"
-                      />
-                    ),
-                  )}
                 </g>
               );
             })}
+            {/* Rings go on top of every line, so another series can't draw over them. */}
+            {series.map((s) =>
+              s.markers?.map((m, i) =>
+                m === null ? null : (
+                  <circle
+                    key={`${s.id}-m${String(i)}`}
+                    data-marker={s.id}
+                    cx={x(i)}
+                    cy={y(m)}
+                    r="5"
+                    fill="var(--surface)"
+                    stroke={COLOR[s.slot]}
+                    strokeWidth="2"
+                  />
+                ),
+              ),
+            )}
             {ends.map((e) => (
               <g key={e.s.id}>
                 <line
@@ -302,37 +359,6 @@ export function LineChart({
               />
             )}
           </svg>
-        )}
-        {hasData && active !== null && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute top-0 w-42 rounded-md border border-hairline bg-surface p-2 text-small shadow-sm"
-            style={{ left: tipLeft }}
-          >
-            <p className="text-iron-2">{dateLabel(dates[active] ?? '')}</p>
-            {series.map((s) => {
-              const v = s.values[active];
-              const m = s.markers?.[active];
-              return (
-                <p key={s.id} className="flex items-center gap-1.5">
-                  <span
-                    aria-hidden="true"
-                    className="h-0.5 w-3 rounded"
-                    style={{ background: COLOR[s.slot] }}
-                  />
-                  <span className="font-semibold tabular-nums">
-                    {v === null || v === undefined ? '–' : format(v)}
-                  </span>
-                  <span className="truncate text-iron-2">{s.label}</span>
-                  {m !== null && m !== undefined && markerLabel ? (
-                    <span className="sr-only">
-                      , {markerLabel} {format(m)}
-                    </span>
-                  ) : null}
-                </p>
-              );
-            })}
-          </div>
         )}
       </div>
       <p className="sr-only" aria-live="polite">
