@@ -136,17 +136,44 @@ describe('sessionClimbs (stop when RPE climbs 1–2 at the same weight and reps)
           ],
         },
       ]),
+      exercises,
     );
     expect(climb).toMatchObject({ sets: 3, rpeClimb: 1, repTimeClimb: 0.15, fatigued: true });
   });
 
-  it('treats a rep-time change within the 0.05 s noise floor as no change', () => {
-    const [climb] = sessionClimbs(
+  const timed = (exerciseId: string, ...times: (number | undefined)[]) =>
+    sessionClimbs(
       session('2026-11-25', [
-        { exerciseId: 'squat', sets: [set({ repTime: 1.1 }), set({ repTime: 1.14 })] },
+        {
+          exerciseId,
+          sets: times.map((repTime) => set(repTime === undefined ? {} : { repTime })),
+        },
       ]),
-    );
-    expect(climb?.fatigued).toBe(false);
+      exercises,
+    )[0]?.fatigued;
+
+  it('never calls one slow set fatigue, whichever set it was', () => {
+    expect(timed('squat', 1.1, 1.3)).toBe(false);
+    expect(timed('squat', 1.1, 1.1, 1.3)).toBe(false);
+    expect(timed('squat', 1.1, 1.3, 1.1, 1.1)).toBe(false);
+    expect(timed('squat', 1.1, 1.3, 1.1, 1.3)).toBe(false);
+  });
+
+  it('calls two sets in a row at the line fatigue: 0.075 s on squats, 0.05 s elsewhere', () => {
+    expect(timed('squat', 1.1, 1.17, 1.17)).toBe(false);
+    expect(timed('squat', 1.1, 1.175, 1.175)).toBe(true);
+    expect(timed('paused', 1.1, 1.17, 1.17)).toBe(false);
+    expect(timed('legext', 1.1, 1.14, 1.14)).toBe(false);
+    expect(timed('legext', 1.1, 1.15, 1.15)).toBe(true);
+  });
+
+  it('counts a slowdown that two sets confirmed even if the last set was faster', () => {
+    expect(timed('squat', 1.1, 1.2, 1.2, 1.1)).toBe(true);
+  });
+
+  it('needs the next set to be timed and slow: an untimed set between confirms nothing', () => {
+    expect(timed('squat', 1.1, 1.2, undefined, 1.2)).toBe(false);
+    expect(timed('squat', undefined, 1.2, 1.2)).toBe(false);
   });
 
   it('skips a weight done only once, and warm-ups', () => {
@@ -158,6 +185,7 @@ describe('sessionClimbs (stop when RPE climbs 1–2 at the same weight and reps)
             sets: [set({ tag: 'warm-up' }), set({ tag: 'warm-up' }), set({})],
           },
         ]),
+        exercises,
       ),
     ).toEqual([]);
   });

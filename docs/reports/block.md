@@ -1,6 +1,7 @@
 # Block report
 
-Read [README.md](README.md) first: its rule order, data rules and output shape apply here.
+Read [README.md](README.md) first: its rule order, data rules, misreadings and output shape apply
+here.
 
 **The job:** at the end of a block, what it did for each lift against the block before, why, and
 what the next block should keep or change. Ten minutes to read. It should leave the coach ready to

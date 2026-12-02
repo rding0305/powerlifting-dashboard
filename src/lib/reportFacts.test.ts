@@ -75,6 +75,7 @@ describe('weeklyFacts', () => {
       mainLift: { sets: 4, withRpe: 4, avgRpe: 6.9 },
       isolation: { sets: 3, withRpe: 2, avgRpe: 9.5, atRpe9OrMore: 2, withoutRpe: 1 },
     });
+    expect(f.slowerSetSeconds).toEqual({ squat: 0.075, other: 0.05 });
     expect(f.sessionClimbs[0]).toMatchObject({
       exercise: 'Squat',
       load: 315,

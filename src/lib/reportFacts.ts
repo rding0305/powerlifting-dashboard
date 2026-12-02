@@ -30,6 +30,7 @@ import {
   intensityGuidePercent,
   isWorkingSet,
   REP_TIME_NOISE_S,
+  SLOWER_SET_S,
   sessionClimbs,
   volume,
   daysCompliance,
@@ -612,8 +613,10 @@ export function weeklyFacts(input: FactsInput) {
         : null;
     }),
     repTimeNoiseSeconds: REP_TIME_NOISE_S,
+    /** Two sets in a row slower than the first by this much is fatigue; one alone isn't. */
+    slowerSetSeconds: SLOWER_SET_S,
     sessionClimbs: inWeek.flatMap((s) =>
-      sessionClimbs(s.data).map((x) => ({
+      sessionClimbs(s.data, c.exercises).map((x) => ({
         date: s.data.date,
         exercise: c.exName(x.exerciseId),
         load: c.w(x.loadKg),

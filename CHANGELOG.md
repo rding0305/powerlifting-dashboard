@@ -5,8 +5,16 @@ All notable changes to this project are recorded here, in
 
 ## 2026-12-02
 
+### Added
+
+- Report rules: seven misreadings to avoid, such as calling a lift weaker from one slow single.
+  They are in `docs/reports/README.md` and SPEC Part 4.
+
 ### Fixed
 
+- Reports no longer call one slow set fatigue. Speed counts only when two sets in a row are slower
+  than the first: by 0.075 s on squats and their variations, 0.05 s elsewhere. Progress warns
+  that one slower set can be noise.
 - Log: "Remove last set" takes off only one set. "Remove", which took the whole exercise with its
   logged sets at once, is now "Remove exercise" and asks first when sets are logged. Both can be
   undone until you leave the screen.

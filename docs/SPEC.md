@@ -122,6 +122,13 @@ then uploaded, number-checked and reviewed on a Review tab.
   Measurement facts kept: RPE 10 = 0 reps in reserve; speed compared within one lifter and one
   lift; no max predicted from speed; rep-time differences under 0.05 s are noise. Study-based
   programming rules (deload timing, taper percentages, volume caps) are not used.
+- Fatigue within a session (coach, 2026-12-02): RPE up 1 or more, or two sets in a row slower than
+  the first by 0.075 s on squats and their variations, 0.05 s elsewhere. One slow set alone is
+  never fatigue.
+- Misreadings to avoid (coach, 2026-12-02; full list in `docs/reports/README.md`): one slow single
+  as weaker; one slow set as fatigue; muscle counts as hard work done; zero direct sets as a gap;
+  a doubted RPE as real; a logged last warm-up as a deviation; one day's food, sleep, soreness or
+  gear as the cause.
 
 ## Part 5: block report, one-click apply, import
 

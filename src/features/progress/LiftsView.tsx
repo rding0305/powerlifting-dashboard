@@ -384,7 +384,7 @@ export function LiftsView() {
         </h2>
         <p className="text-small text-iron-2">
           First timed set against the last at the same load and reps. Under {REP_TIME_NOISE_S} s is
-          noise; above it, the sets after the slowdown were practising tired reps.
+          noise. One slower set can be noise too: look for two in a row.
         </p>
         {slow.length === 0 ? (
           <p className="text-iron-2">No session with two timed back-offs at one load yet.</p>

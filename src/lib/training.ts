@@ -8,6 +8,8 @@ import { toKg } from './units.js';
 
 /** Rep-time differences below this are frame-stepping noise (one frame at 30 fps ≈ 0.033 s). */
 export const REP_TIME_NOISE_S = 0.05;
+/** Within a session, how much slower than the first set counts as slower (coach, 2026-12-02). */
+export const SLOWER_SET_S = { squat: 0.075, other: REP_TIME_NOISE_S };
 /** Loads within this share count as "the same load" when comparing weeks. */
 export const SAME_LOAD_SHARE = 0.025;
 
@@ -88,7 +90,7 @@ export interface SessionClimb {
   rpeClimb: number | null;
   /** Last set's rep time minus the first's (seconds), when both are timed. */
   repTimeClimb: number | null;
-  /** RPE up by 1 or more, or rep time up by more than the noise floor: the philosophy's cue. */
+  /** RPE up by 1 or more, or two sets in a row slower than the first by the line for the lift. */
   fatigued: boolean;
 }
 
@@ -98,9 +100,11 @@ const sameLoadKey = (kg: number) => Math.round(kg * 4) / 4;
  * Within one session, for each exercise and each weight × reps done for 2+ sets: how much RPE and
  * rep time climbed from the first set to the last.
  */
-export function sessionClimbs(session: Session): SessionClimb[] {
+export function sessionClimbs(session: Session, exercises: Exercises): SessionClimb[] {
   const out: SessionClimb[] = [];
   for (const entry of session.entries) {
+    const squat = liftOf(exercises.get(entry.exerciseId)) === 'squat';
+    const line = squat ? SLOWER_SET_S.squat : SLOWER_SET_S.other;
     const groups = new Map<string, LoggedSet[]>();
     for (const set of entry.sets) {
       if (!isWorkingSet(set) || set.load === null) continue;
@@ -113,10 +117,14 @@ export function sessionClimbs(session: Session): SessionClimb[] {
       if (!first?.load || !last || sets.length < 2) continue;
       const rpeClimb =
         first.rpe !== undefined && last.rpe !== undefined ? last.rpe - first.rpe : null;
-      const repTimeClimb =
-        first.repTime !== undefined && last.repTime !== undefined
-          ? Math.round((last.repTime - first.repTime) * 1000) / 1000
+      const slowerBy = (set: LoggedSet) =>
+        first.repTime !== undefined && set.repTime !== undefined
+          ? Math.round((set.repTime - first.repTime) * 1000) / 1000
           : null;
+      const repTimeClimb = slowerBy(last);
+      const slow = sets.map((set) => (slowerBy(set) ?? 0) >= line);
+      // One slow set alone can be noise: the next set has to be slow too.
+      const slowTwice = slow.some((isSlow, i) => isSlow && slow[i + 1] === true);
       out.push({
         exerciseId: entry.exerciseId,
         loadKg: toKg(first.load),
@@ -124,7 +132,7 @@ export function sessionClimbs(session: Session): SessionClimb[] {
         sets: sets.length,
         rpeClimb,
         repTimeClimb,
-        fatigued: (rpeClimb ?? 0) >= 1 || (repTimeClimb ?? 0) > REP_TIME_NOISE_S,
+        fatigued: (rpeClimb ?? 0) >= 1 || slowTwice,
       });
     }
   }
