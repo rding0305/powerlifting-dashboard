@@ -3,6 +3,14 @@
 All notable changes to this project are recorded here, in
 [Keep a Changelog](https://keepachangelog.com) format with date-based sections.
 
+## 2026-12-02
+
+### Fixed
+
+- Log: "Remove last set" takes off only one set. "Remove", which took the whole exercise with its
+  logged sets at once, is now "Remove exercise" and asks first when sets are logged. Both can be
+  undone until you leave the screen.
+
 ## 2026-12-01
 
 ### Changed

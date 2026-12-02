@@ -175,6 +175,8 @@ function LogEditor({
   /** How the last save went, shown under the session ("Saved", "Not saved yet: …"). */
   const [saveNote, setSaveNote] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  /** Exercises removed on this screen, each with where it was, so Undo can put it back. */
+  const [removed, setRemoved] = useState<{ entry: DraftEntry; index: number }[]>([]);
   // The newest draft, for saves that finish after more changes were made.
   const latest = useRef(initial);
   // Set by Finish, Discard and Delete: nothing more is saved from this screen.
@@ -246,6 +248,10 @@ function LogEditor({
   const updateEntry = (k: string, fn: (e: DraftEntry) => DraftEntry) => {
     update({ ...draft, entries: draft.entries.map((e) => (e.key === k ? fn(e) : e)) });
   };
+
+  // The exercises as shown: a removed one keeps its place, as a line with Undo.
+  const rows = draft.entries.map((entry) => ({ entry, gone: false }));
+  for (const r of [...removed].reverse()) rows.splice(r.index, 0, { entry: r.entry, gone: true });
 
   /** The session to save, or why it can't be saved yet. */
   function asSession(d: Draft) {
@@ -408,26 +414,44 @@ function LogEditor({
       <p className="-mt-4 text-iron-2">
         {athleteName} · {formatDay(draft.date)}
       </p>
-      {draft.entries.map((entry) => (
-        <EntryCard
-          key={entry.key}
-          entry={entry}
-          exercise={exercises.get(entry.exerciseId)}
-          plannedName={entry.planned ? exercises.get(entry.planned.exerciseId)?.name : undefined}
-          choices={sortedExercises}
-          onSwap={(exerciseId) => {
-            update(swapEntry(draft, entry.key, exerciseId));
-          }}
-          unit={unit}
-          last={lastTime(data.sessions, draft.athleteId, entry.exerciseId, draft.date)}
-          onChange={(fn) => {
-            updateEntry(entry.key, fn);
-          }}
-          onRemove={() => {
-            update({ ...draft, entries: draft.entries.filter((e) => e.key !== entry.key) });
-          }}
-        />
-      ))}
+      {rows.map(({ entry, gone }) =>
+        gone ? (
+          <RemovedLine
+            key={entry.key}
+            what={exercises.get(entry.exerciseId)?.name ?? 'Unknown exercise'}
+            onUndo={() => {
+              setRemoved(removed.filter((r) => r.entry.key !== entry.key));
+              update({
+                ...draft,
+                entries: rows
+                  .filter((r) => !r.gone || r.entry.key === entry.key)
+                  .map((r) => r.entry),
+              });
+            }}
+          />
+        ) : (
+          <EntryCard
+            key={entry.key}
+            entry={entry}
+            exercise={exercises.get(entry.exerciseId)}
+            plannedName={entry.planned ? exercises.get(entry.planned.exerciseId)?.name : undefined}
+            choices={sortedExercises}
+            onSwap={(exerciseId) => {
+              update(swapEntry(draft, entry.key, exerciseId));
+            }}
+            unit={unit}
+            last={lastTime(data.sessions, draft.athleteId, entry.exerciseId, draft.date)}
+            onChange={(fn) => {
+              updateEntry(entry.key, fn);
+            }}
+            onRemove={() => {
+              const index = draft.entries.findIndex((e) => e.key === entry.key);
+              setRemoved([...removed, { entry, index }]);
+              update({ ...draft, entries: draft.entries.filter((e) => e.key !== entry.key) });
+            }}
+          />
+        ),
+      )}
 
       <section className="flex flex-col gap-2" aria-label="Add an exercise">
         <label htmlFor={ids.add} className="font-semibold">
@@ -676,6 +700,18 @@ function PlateStrip({ load, unit }: { load: number; unit: 'lb' | 'kg' }) {
   );
 }
 
+/** What was just removed, with a way back while this screen is open. */
+function RemovedLine({ what, onUndo }: { what: string; onUndo: () => void }) {
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-lg border border-hairline px-4 py-1">
+      <p role="status">{what} removed</p>
+      <Button kind="quiet" aria-label={`Undo removing ${what}`} onClick={onUndo}>
+        Undo
+      </Button>
+    </div>
+  );
+}
+
 function EntryCard({
   entry,
   exercise,
@@ -702,6 +738,14 @@ function EntryCard({
   const swapId = useId();
   const [swapping, setSwapping] = useState(false);
   const [swapTo, setSwapTo] = useState('');
+  /** Asking first: the exercise has logged sets. */
+  const [confirming, setConfirming] = useState(false);
+  /** Sets taken off the end, newest last, so Undo can put them back. */
+  const [removedSets, setRemovedSets] = useState<DraftSet[]>([]);
+  const lastSet = entry.sets[entry.sets.length - 1];
+  const lastRemoved = removedSets[removedSets.length - 1];
+  const done = entry.sets.filter((s) => s.done).length;
+  const name = exercise?.name ?? 'Unknown exercise';
   // Only a plan line with no set done yet can be swapped (done sets belong to their exercise).
   const canSwap =
     (entry.prescriptionId ?? entry.replaces) !== undefined && !entry.sets.some((s) => s.done);
@@ -741,13 +785,34 @@ function EntryCard({
           )}
           <Button
             kind="subtle"
-            onClick={onRemove}
-            aria-label={`Remove ${exercise?.name ?? 'exercise'}`}
+            onClick={() => {
+              if (done > 0) setConfirming(true);
+              else onRemove();
+            }}
+            aria-label={`Remove exercise ${name}`}
           >
-            Remove
+            Remove exercise
           </Button>
         </div>
       </div>
+      {confirming && done > 0 && (
+        <div className="flex flex-col gap-2 rounded-md border border-plate-red p-3">
+          <p>
+            Remove {name} and its {done === 1 ? 'logged set' : `${String(done)} logged sets`}?
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={onRemove}>Remove all of it</Button>
+            <Button
+              kind="quiet"
+              onClick={() => {
+                setConfirming(false);
+              }}
+            >
+              Keep it
+            </Button>
+          </div>
+        </div>
+      )}
       {swapping && canSwap && (
         <div className="flex flex-col gap-2 rounded-md border border-iron p-3">
           <label htmlFor={swapId} className="font-semibold">
@@ -855,7 +920,16 @@ function EntryCard({
           ),
         )}
       </ol>
-      <div>
+      {lastRemoved && (
+        <RemovedLine
+          what={`Set ${String(entry.sets.length + 1)}`}
+          onUndo={() => {
+            setRemovedSets(removedSets.slice(0, -1));
+            onChange((e) => ({ ...e, sets: [...e.sets, lastRemoved] }));
+          }}
+        />
+      )}
+      <div className="flex flex-wrap gap-2">
         <Button
           kind="quiet"
           onClick={() => {
@@ -864,6 +938,17 @@ function EntryCard({
         >
           Add set
         </Button>
+        {lastSet && entry.sets.length > 1 && (
+          <Button
+            kind="quiet"
+            onClick={() => {
+              setRemovedSets([...removedSets, lastSet]);
+              onChange((e) => ({ ...e, sets: e.sets.slice(0, -1) }));
+            }}
+          >
+            Remove last set
+          </Button>
+        )}
       </div>
     </section>
   );

@@ -240,6 +240,44 @@ describe('Today and Log', () => {
     });
   });
 
+  it('removes the last set or a whole exercise, and undoes both with the logged sets kept', async () => {
+    const calls = stubApi(withPlan);
+    window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+    const { container } = render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Set 1 done' }));
+    await user.click(screen.getByRole('button', { name: 'Set 2 done' }));
+
+    // One set too many: only that set goes, and it comes back as it was.
+    await user.click(screen.getByRole('button', { name: 'Remove last set' }));
+    expect(screen.getByText('Set 2 removed')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Edit set 1' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Edit set 2' })).toBeNull();
+    // An exercise keeps at least one set.
+    expect(screen.queryByRole('button', { name: 'Remove last set' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Undo removing Set 2' }));
+    expect(screen.getByRole('button', { name: 'Edit set 2' })).toBeVisible();
+
+    // A whole exercise with logged sets asks first.
+    await user.click(screen.getByRole('button', { name: 'Remove exercise Squat' }));
+    expect(screen.getByText('Remove Squat and its 2 logged sets?')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Keep it' }));
+    expect(screen.getByRole('heading', { name: 'Squat' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Remove exercise Squat' }));
+    await user.click(screen.getByRole('button', { name: 'Remove all of it' }));
+    expect(screen.queryByRole('heading', { name: 'Squat' })).toBeNull();
+    await expectNoAxeViolations(container);
+
+    await user.click(screen.getByRole('button', { name: 'Undo removing Squat' }));
+    expect(screen.getByRole('button', { name: 'Edit set 2' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Finish session' }));
+    await waitFor(() => {
+      expect(calls.findLast((c) => c.path === '/api/edit/save')?.body).toMatchObject({
+        data: { entries: [{ prescriptionId: 'rx1', sets: [{ reps: 3 }, { reps: 3 }] }] },
+      });
+    });
+  });
+
   it('starts a new unplanned session after leaving one without Finish', async () => {
     const calls = stubApi(withPlan);
     window.history.pushState({}, '', `/log?date=${today}`);
