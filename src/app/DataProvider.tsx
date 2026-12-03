@@ -1,7 +1,8 @@
 /**
  * Loads the app's data once after sign-in (base records, plus sessions and daily logs for the
- * last two years) and reloads after every write. Three people's training is small enough that a
- * full reload keeps every tab consistent without a client-side cache to keep in sync.
+ * last two years), reloads after every write, and reloads when the app comes back into view, so a
+ * tab left open sees what was saved on another device. Three people's training is small enough
+ * that a full reload keeps every tab consistent without a client-side cache to keep in sync.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
@@ -29,6 +30,9 @@ import {
 
 /** Months of sessions and daily logs loaded (the server allows up to 60). */
 export const HISTORY_MONTHS = 60;
+
+/** Coming back to the app reloads its data if the last load is older than this. */
+export const REFRESH_AFTER_MS = 30_000;
 
 const rec = <T extends z.ZodType>(schema: T) => z.array(z.object({ id: z.string(), data: schema }));
 
@@ -72,28 +76,39 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // The latest loaded data, for the version a save expects. Set where the data is set, so a save
   // made right after another sees the reloaded version before React re-renders.
   const latest = useRef<AppData | null>(null);
+  // Loads can overlap (a refresh on return, the reload after a save). Each takes a number when it
+  // starts, and data from a load that started before the data on screen is dropped.
+  const started = useRef(0);
+  const shown = useRef(0);
+  const loadedAt = useRef(0);
+  const show = useCallback((ticket: number, next: AppData) => {
+    if (ticket < shown.current) return;
+    shown.current = ticket;
+    loadedAt.current = Date.now();
+    latest.current = next;
+    setData(next);
+  }, []);
 
   const reload = useCallback(async () => {
+    const ticket = ++started.current;
     try {
-      const loaded = await loadAll();
-      latest.current = loaded;
-      setData(loaded);
+      show(ticket, await loadAll());
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load your data.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [show]);
 
   // First load: state is set only in the promise callbacks, never synchronously in the effect.
   useEffect(() => {
     let current = true;
+    const ticket = ++started.current;
     loadAll().then(
       (loaded) => {
         if (!current) return;
-        latest.current = loaded;
-        setData(loaded);
+        show(ticket, loaded);
         setLoading(false);
       },
       (e: unknown) => {
@@ -105,7 +120,30 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return () => {
       current = false;
     };
-  }, []);
+  }, [show]);
+
+  // Back in view (another tab, another app, the phone unlocked): load again quietly. A failed
+  // refresh keeps what's on screen; the next return or save tries again.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'hidden' || latest.current === null) return;
+      if (Date.now() - loadedAt.current < REFRESH_AFTER_MS) return;
+      loadedAt.current = Date.now();
+      const ticket = ++started.current;
+      loadAll().then(
+        (loaded) => {
+          show(ticket, loaded);
+        },
+        () => undefined,
+      );
+    };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [show]);
 
   const save = useCallback(
     async (kind: SavableKind, id: string | undefined, record: object) => {
@@ -125,9 +163,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         // Show the save now: the reload below can fail on a weak signal, and a screen still
         // showing the old data would offer to start the saved session over.
         if (latest.current) {
-          const next = withSaved(latest.current, kind, reply.id, record);
-          latest.current = next;
-          setData(next);
+          show(++started.current, withSaved(latest.current, kind, reply.id, record));
         }
         await reload();
         return reply.id;
@@ -137,7 +173,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         throw e;
       }
     },
-    [reload],
+    [reload, show],
   );
 
   const remove = useCallback(

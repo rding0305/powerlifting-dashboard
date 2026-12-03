@@ -5,6 +5,12 @@ All notable changes to this project are recorded here, in
 
 ## 2026-12-02
 
+### Changed
+
+- Daily log: each box saves when you leave it (or press Enter), and the incline walk box when
+  ticked, so it can be filled in through the day. The Save daily log button is gone.
+- Today: a finished session's notes sit at the bottom, under the exercises.
+
 ### Added
 
 - Report rules: seven misreadings to avoid, such as calling a lift weaker from one slow single.
@@ -12,6 +18,8 @@ All notable changes to this project are recorded here, in
 
 ### Fixed
 
+- A tab left open now shows what was saved on another device when you come back to it. Before, it
+  kept the data from when it opened, so a session or daily log saved on the phone looked unsaved.
 - Review: adding an athlete note no longer shows "This screen couldn't load" (the note did save).
 - Reports no longer call one slow set fatigue. Speed counts only when two sets in a row are slower
   than the first: by 0.075 s on squats and their variations, 0.05 s elsewhere. Progress warns

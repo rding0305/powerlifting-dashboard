@@ -346,9 +346,6 @@ function PlannedDayCard({
           {block.name}, week {day.week} day {day.day}
         </h2>
         {logged && <p className="text-plate-green">Logged.</p>}
-        {logged?.data.notes && (
-          <p className="whitespace-pre-line text-iron-2">{logged.data.notes}</p>
-        )}
         {!logged && day.skipped && (
           <p className="text-iron-2">
             Skipped: {SKIP_LABEL[day.skipped.reason]}
@@ -429,6 +426,13 @@ function PlannedDayCard({
           <li className="px-4 py-3 text-iron-2">Nothing planned on this day.</li>
         )}
       </ol>
+      {/* The athlete's notes close the finished session, under what was done. */}
+      {logged?.data.notes && (
+        <div className="rounded-lg bg-surface px-4 py-3">
+          <p className="font-semibold">Session notes</p>
+          <p className="whitespace-pre-line text-iron-2">{logged.data.notes}</p>
+        </div>
+      )}
       <div className="flex flex-col items-start gap-3">
         <Link
           to={

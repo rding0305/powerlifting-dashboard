@@ -71,7 +71,7 @@ then uploaded, number-checked and reviewed on a Review tab.
   part 6: name tabs, Board tab, More in the header).
 - **Today:** the planned day; each exercise shows last week's numbers beside it. Once logged,
   each exercise shows what was done first with the plan under it, and exercises added in Log
-  are listed too, with the session's note. Done sets read like the plan, one line per load:
+  are listed too, with the session's note at the bottom (coach, 2026-12-02). Done sets read like the plan, one line per load:
   "3 × 4 @ 145 · RPE 7, 7.5, 8" (coach, 2026-12-01). An exercise swapped in Log shows
   in its planned one's place ("Instead of …"),
   with "Fix this day's plan" (the plan was written wrong) and "Use from now on" (also that day
@@ -160,7 +160,9 @@ then uploaded, number-checked and reviewed on a Review tab.
 - **Daily log** (`day` kind, one per person per date, every field optional, backfill allowed):
   bodyweight (lb or kg), calories, protein / carbs / fat (g), steps, incline walk (done, optional
   minutes), sleep hours, note. Each field records when it was first entered. A Daily log card on
-  Today with a date picker.
+  Today with a date picker; each box saves when you leave it (coach, 2026-12-02).
+- Coming back to the app (tab, app switch, phone unlocked) reloads its data, so a tab left open
+  shows what another device saved (coach, 2026-12-02).
 - **Targets** (`target` kind, per person, with an effective-from date so changes never rescore
   the past): calorie range, a range per macro, steps target, incline walk on or off, sleep range.
   An unset target can't score.

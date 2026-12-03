@@ -652,7 +652,12 @@ describe('Today and Log', () => {
     ]);
     const { container } = render(<App />);
     const done = await screen.findByText('1 × 3 @ 280 · 1.1s');
-    expect(screen.getByText('Felt quick off the floor')).toBeVisible();
+    // The session's notes sit under the exercises, once the session is done.
+    const note = screen.getByText('Felt quick off the floor');
+    expect(note).toBeVisible();
+    const list = done.closest('ol');
+    if (!list) throw new Error('The exercises have no list.');
+    expect(list.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(done).toHaveClass('scoreboard');
     expect(screen.getByText('Planned: 2 × 3 @ 275 lb')).toBeVisible();
     const added = screen.getByText('One Arm Tricep Pushdown').closest('li');
@@ -860,19 +865,70 @@ describe('Today and Log', () => {
     });
   });
 
-  it('saves the daily log with only the fields typed', async () => {
+  it('saves each daily log box on its own when you leave it', async () => {
     const calls = stubApi(withPlan);
-    render(<App />);
+    const { container } = render(<App />);
     const user = userEvent.setup();
+    const sent = () => calls.filter((c) => c.path === '/api/edit/day').map((c) => c.body);
     await user.type(await screen.findByLabelText('Bodyweight (lb)'), '201.5');
-    await user.type(screen.getByLabelText('Steps'), '12000');
-    await user.click(screen.getByRole('checkbox', { name: 'Incline walk done' }));
-    await user.click(screen.getByRole('button', { name: 'Save daily log' }));
-    const day = calls.find((c) => c.path === '/api/edit/day');
-    expect(day?.body).toEqual({
-      athleteId: 'a1',
-      date: today,
-      values: { bodyweight: lb(201.5), steps: 12000, inclineWalk: { done: true } },
+    expect(sent()).toEqual([]);
+    await user.click(screen.getByLabelText('Steps'));
+    await waitFor(() => {
+      expect(sent()).toEqual([{ athleteId: 'a1', date: today, values: { bodyweight: lb(201.5) } }]);
     });
+    expect(await screen.findByText('Bodyweight saved.')).toBeVisible();
+    await user.type(screen.getByLabelText('Steps'), '12000{Enter}');
+    await waitFor(() => {
+      expect(sent()[1]).toEqual({ athleteId: 'a1', date: today, values: { steps: 12000 } });
+    });
+    await user.click(screen.getByRole('checkbox', { name: 'Incline walk done' }));
+    await waitFor(() => {
+      expect(sent()[2]).toEqual({
+        athleteId: 'a1',
+        date: today,
+        values: { inclineWalk: { done: true } },
+      });
+    });
+    await user.type(screen.getByLabelText('Calories'), 'lots');
+    await user.tab();
+    expect(await screen.findByText('Calories must be a number.')).toBeVisible();
+    expect(sent()).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: 'Save daily log' })).toBeNull();
+    await expectNoAxeViolations(container);
+  });
+
+  it('shows what another device saved when you come back to the tab', async () => {
+    const days: { id: string; data: unknown }[] = [];
+    const sessions: { id: string; data: unknown }[] = [];
+    stubApi(withPlan, sessions, days);
+    render(<App />);
+    const bw = await screen.findByLabelText('Bodyweight (lb)');
+    expect(bw).toHaveValue('');
+    expect(screen.getByRole('link', { name: 'Start session' })).toBeVisible();
+    // Saved on the phone while this tab sat open.
+    days.push({
+      id: 'd1',
+      data: { athleteId: 'a1', date: today, bodyweight: lb(214.6), firstEntered: {} },
+    });
+    sessions.push({
+      id: 's1',
+      data: {
+        athleteId: 'a1',
+        date: today,
+        planned: { blockId: 'b1', week: 1, day: 1 },
+        type: 'normal',
+        entries: [],
+        notes: 'Done on the phone',
+        createdAt: `${today}T18:00:00.000Z`,
+      },
+    });
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60_000);
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(await screen.findByText('Done on the phone')).toBeVisible();
+    expect(screen.getByLabelText('Bodyweight (lb)')).toHaveValue('214.6');
+    expect(screen.getByRole('link', { name: 'Edit this session' })).toBeVisible();
+    vi.restoreAllMocks();
   });
 });

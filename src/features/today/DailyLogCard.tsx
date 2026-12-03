@@ -1,12 +1,14 @@
 /**
- * The daily log: bodyweight and the optional fields, for today or any earlier day. Each field
- * saves on its own (an empty box clears it). Points need entries within 3 days, which the
+ * The daily log: bodyweight and the optional fields, for today or any earlier day. Each box saves
+ * on its own when you leave it (an emptied box clears it), so it can be filled in through the
+ * day; the checkbox saves when ticked. A box shows what's saved, including saves from another
+ * device, unless it holds an edit not saved yet. Points need entries within 3 days, which the
  * server enforces with its own clock.
  */
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ApiError } from '../../app/api';
 import { useAppData, useData, type DayValues } from '../../app/dataContext';
-import { Button, Problem } from '../../app/ui';
+import { Problem } from '../../app/ui';
 import { formatDay, todayIn } from '../../lib/dates';
 import type { DayLog } from '../../lib/schemas';
 
@@ -28,6 +30,15 @@ function toText(v: number | undefined): string {
   return v === undefined ? '' : String(v);
 }
 
+/** A box's text as a number: null when empty, 'bad' when not a number of 0 or more. */
+function parse(s: string): number | null | 'bad' {
+  if (s.trim() === '') return null;
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 0 ? n : 'bad';
+}
+
+type Save = (values: DayValues) => Promise<void>;
+
 export function DailyLogCard({
   athleteId,
   unit,
@@ -39,7 +50,7 @@ export function DailyLogCard({
 }) {
   const data = useAppData();
   const { saveDay } = useData();
-  const ids = { heading: useId(), date: useId(), bw: useId(), walk: useId(), minutes: useId() };
+  const ids = { heading: useId() };
   const today = todayIn(new Date());
   const day: DayLog | undefined = data.days.find(
     (d) => d.data.athleteId === athleteId && d.data.date === date,
@@ -59,16 +70,13 @@ export function DailyLogCard({
           </p>
         )
       )}
-      {/* Remount the form per athlete and day so it always starts from what's saved. */}
+      {/* A new form per athlete and day, so edits never carry over to another day. */}
       {date <= today && (
         <DailyLogForm
           key={`${athleteId}-${date}`}
-          athleteId={athleteId}
-          date={date}
           unit={unit}
           day={day}
-          saveDay={saveDay}
-          ids={ids}
+          save={(values) => saveDay(athleteId, date, values)}
         />
       )}
     </section>
@@ -76,81 +84,45 @@ export function DailyLogCard({
 }
 
 function DailyLogForm({
-  athleteId,
-  date,
   unit,
   day,
-  saveDay,
-  ids,
+  save,
 }: {
-  athleteId: string;
-  date: string;
   unit: 'lb' | 'kg';
   day: DayLog | undefined;
-  saveDay: (athleteId: string, date: string, values: DayValues) => Promise<void>;
-  ids: { bw: string; walk: string; minutes: string };
+  save: Save;
 }) {
-  const numberIds = useId();
-  const [bw, setBw] = useState(toText(day?.bodyweight?.value));
-  const [nums, setNums] = useState<Record<NumKey, string>>(
-    () =>
-      Object.fromEntries(NUMBERS.map(({ key }) => [key, toText(day?.[key])])) as Record<
-        NumKey,
-        string
-      >,
-  );
-  const [walkDone, setWalkDone] = useState(day?.inclineWalk?.done ?? false);
-  const [walkMinutes, setWalkMinutes] = useState(toText(day?.inclineWalk?.minutes));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-
-  const num = (s: string): number | null | 'bad' => {
-    if (s.trim() === '') return null;
-    const n = Number(s);
-    return Number.isFinite(n) && n >= 0 ? n : 'bad';
+  const ids = { walk: useId() };
+  const [status, setStatus] = useState<string | null>(null);
+  const [walkError, setWalkError] = useState<string | null>(null);
+  const saved = (label: string) => {
+    setStatus(`${label} saved.`);
   };
 
-  async function submit() {
-    setError(null);
-    setSaved(false);
-    const values: DayValues = {};
-    const weight = num(bw);
-    if (weight === 'bad') {
-      setError('Bodyweight must be a number.');
-      return;
-    }
-    if (weight !== null || day?.bodyweight)
-      values.bodyweight = weight === null ? null : { value: weight, unit };
-    for (const { key, label } of NUMBERS) {
-      const v = num(nums[key]);
-      if (v === 'bad') {
-        setError(`${label} must be a number.`);
-        return;
-      }
-      if (v !== null || day?.[key] !== undefined) {
-        values[key] = v === null ? null : key === 'steps' || key === 'calories' ? Math.round(v) : v;
-      }
-    }
-    const minutes = num(walkMinutes);
-    if (minutes === 'bad') {
-      setError('Walk minutes must be a number.');
-      return;
-    }
-    if (walkDone || minutes !== null || day?.inclineWalk) {
-      values.inclineWalk =
-        !walkDone && minutes === null
-          ? { done: false }
-          : { done: walkDone, ...(minutes === null ? {} : { minutes: Math.round(minutes) }) };
-    }
-    setBusy(true);
+  // The checkbox follows what's saved; a tick saves at once, keeping the saved minutes.
+  const savedDone = day?.inclineWalk?.done ?? false;
+  const [walkDone, setWalkDone] = useState(savedDone);
+  const [prevDone, setPrevDone] = useState(savedDone);
+  if (savedDone !== prevDone) {
+    setPrevDone(savedDone);
+    setWalkDone(savedDone);
+  }
+  const savedMinutes = day?.inclineWalk?.minutes;
+
+  async function tick(done: boolean) {
+    setWalkDone(done);
+    setWalkError(null);
     try {
-      await saveDay(athleteId, date, values);
-      setSaved(true);
+      await save({
+        inclineWalk: {
+          done,
+          ...(done && savedMinutes !== undefined ? { minutes: savedMinutes } : {}),
+        },
+      });
+      saved('Incline walk');
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Saving failed. Try again.');
-    } finally {
-      setBusy(false);
+      setWalkDone(!done);
+      setWalkError(e instanceof ApiError ? e.message : 'Saving failed. Try again.');
     }
   }
 
@@ -159,39 +131,33 @@ function DailyLogForm({
       className="flex flex-col gap-4 rounded-lg bg-surface p-4"
       onSubmit={(e) => {
         e.preventDefault();
-        void submit();
       }}
     >
-      <div>
-        <label htmlFor={ids.bw} className="font-semibold">
-          Bodyweight ({unit})
-        </label>
-        <input
-          id={ids.bw}
-          className={field}
-          inputMode="decimal"
-          value={bw}
-          onChange={(e) => {
-            setBw(e.target.value);
-          }}
-        />
-      </div>
+      <p className="text-small text-iron-2">Each box saves when you leave it.</p>
+      <DayBox
+        label={`Bodyweight (${unit})`}
+        name="Bodyweight"
+        inputMode="decimal"
+        saved={toText(day?.bodyweight?.value)}
+        onSaved={saved}
+        save={(n) => save({ bodyweight: n === null ? null : { value: n, unit } })}
+      />
       <div className="grid grid-cols-2 gap-3">
         {NUMBERS.map(({ key, label, step }) => (
-          <div key={key}>
-            <label htmlFor={`${numberIds}-${key}`} className="font-semibold">
-              {label}
-            </label>
-            <input
-              id={`${numberIds}-${key}`}
-              className={field}
-              inputMode={step === '1' ? 'numeric' : 'decimal'}
-              value={nums[key]}
-              onChange={(e) => {
-                setNums((n) => ({ ...n, [key]: e.target.value }));
-              }}
-            />
-          </div>
+          <DayBox
+            key={key}
+            label={label}
+            name={label.replace(/ \(.*\)$/, '')}
+            inputMode={step === '1' ? 'numeric' : 'decimal'}
+            saved={toText(day?.[key])}
+            onSaved={saved}
+            save={(n) =>
+              save({
+                [key]:
+                  n === null ? null : key === 'steps' || key === 'calories' ? Math.round(n) : n,
+              })
+            }
+          />
         ))}
       </div>
       <div className="flex flex-wrap items-end gap-4">
@@ -202,35 +168,139 @@ function DailyLogForm({
             className="size-5"
             checked={walkDone}
             onChange={(e) => {
-              setWalkDone(e.target.checked);
+              void tick(e.target.checked);
             }}
           />
           Incline walk done
         </label>
         <div className="w-32">
-          <label htmlFor={ids.minutes} className="font-semibold">
-            Minutes
-          </label>
-          <input
-            id={ids.minutes}
-            className={field}
+          <DayBox
+            label="Minutes"
+            name="Walk minutes"
             inputMode="numeric"
-            value={walkMinutes}
-            onChange={(e) => {
-              setWalkMinutes(e.target.value);
+            saved={toText(savedMinutes)}
+            onSaved={saved}
+            save={async (n) => {
+              // Minutes mean the walk was done; clearing them keeps the tick as it is.
+              await save({
+                inclineWalk:
+                  n === null ? { done: walkDone } : { done: true, minutes: Math.round(n) },
+              });
+              if (n !== null) setWalkDone(true);
             }}
           />
         </div>
       </div>
-      <div role="alert">{error && <Problem>{error}</Problem>}</div>
+      {walkError && <Problem>{walkError}</Problem>}
       <div role="status" aria-live="polite" className="empty:sr-only">
-        {saved && <p className="text-plate-green">Saved.</p>}
-      </div>
-      <div>
-        <Button type="submit" disabled={busy}>
-          {busy ? 'Saving…' : 'Save daily log'}
-        </Button>
+        {status && <p className="text-small text-plate-green">{status}</p>}
       </div>
     </form>
+  );
+}
+
+/**
+ * One number box. It shows the saved value until edited; leaving it saves the edit (or names
+ * what's wrong with it). If it unmounts with an edit not saved, the edit is saved then.
+ */
+function DayBox({
+  label,
+  name,
+  inputMode,
+  saved,
+  save,
+  onSaved,
+}: {
+  label: string;
+  /** The field's name in messages, such as "Bodyweight". */
+  name: string;
+  inputMode: 'numeric' | 'decimal';
+  saved: string;
+  save: (n: number | null) => Promise<void>;
+  onSaved: (name: string) => void;
+}) {
+  const id = useId();
+  const errorId = useId();
+  const [text, setText] = useState(saved);
+  const [dirty, setDirty] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Follow what's saved (a reload, another device) unless an edit is waiting to save.
+  const [prevSaved, setPrevSaved] = useState(saved);
+  if (saved !== prevSaved) {
+    setPrevSaved(saved);
+    if (!dirty) setText(saved);
+  }
+
+  // The box's text as typed, and the text of a save on its way, read after awaits and on unmount.
+  const typed = useRef(text);
+  const sending = useRef<string | null>(null);
+  // The latest edit, for saving on unmount without re-subscribing on every keystroke.
+  const pending = useRef<{ text: string; save: typeof save } | null>(null);
+  useEffect(() => {
+    typed.current = text;
+    pending.current = dirty ? { text, save } : null;
+  });
+  useEffect(
+    () => () => {
+      const left = pending.current;
+      if (!left || left.text === sending.current) return;
+      const n = parse(left.text);
+      if (n !== 'bad') void left.save(n).catch(() => undefined);
+    },
+    [],
+  );
+
+  async function commit() {
+    if (!dirty) return;
+    const n = parse(text);
+    if (n === 'bad') {
+      setError(`${name} must be a number.`);
+      return;
+    }
+    const sent = text;
+    sending.current = sent;
+    setError(null);
+    try {
+      await save(n);
+      // Typed more while it saved: that edit is still waiting.
+      if (typed.current === sent) setDirty(false);
+      onSaved(name);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Saving failed. Try again.');
+    } finally {
+      sending.current = null;
+    }
+  }
+
+  return (
+    <div>
+      <label htmlFor={id} className="font-semibold">
+        {label}
+      </label>
+      <input
+        id={id}
+        className={field}
+        inputMode={inputMode}
+        value={text}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        onChange={(e) => {
+          setText(e.target.value);
+          setDirty(true);
+        }}
+        onKeyDown={(e) => {
+          // Enter leaves the box, which saves it.
+          if (e.key === 'Enter') e.currentTarget.blur();
+        }}
+        onBlur={() => {
+          void commit();
+        }}
+      />
+      {error && (
+        <div id={errorId} className="mt-1 text-small">
+          <Problem>{error}</Problem>
+        </div>
+      )}
+    </div>
   );
 }
