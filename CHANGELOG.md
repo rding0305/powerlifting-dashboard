@@ -11,6 +11,12 @@ All notable changes to this project are recorded here, in
   reps ÷ 30) on the best set of 10 reps or fewer) as a line, the change across the range, and the
   sessions with their best set. Bodyweight work lists the best set without an estimate.
 
+### Fixed
+
+- Daily log: a box also saves a moment after you stop typing, and when you switch apps or close
+  the app. On an iPhone, tapping elsewhere on the page doesn't leave a box, so a number typed and
+  never left was lost.
+
 ## 2026-12-02
 
 ### Changed

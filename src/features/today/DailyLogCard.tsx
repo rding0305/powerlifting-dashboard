@@ -1,7 +1,9 @@
 /**
  * The daily log: bodyweight and the optional fields, for today or any earlier day. Each box saves
- * on its own when you leave it (an emptied box clears it), so it can be filled in through the
- * day; the checkbox saves when ticked. A box shows what's saved, including saves from another
+ * on its own a moment after typing stops, when you leave it, or when the app is hidden (an emptied
+ * box clears it), so it can be filled in through the day; the checkbox saves when ticked. Waiting
+ * for the box to be left wasn't enough: on an iPhone, tapping the page or closing the app doesn't
+ * leave it. A box shows what's saved, including saves from another
  * device, unless it holds an edit not saved yet. Points need entries within 3 days, which the
  * server enforces with its own clock.
  */
@@ -11,6 +13,9 @@ import { useAppData, useData, type DayValues } from '../../app/dataContext';
 import { Problem } from '../../app/ui';
 import { formatDay, todayIn } from '../../lib/dates';
 import type { DayLog } from '../../lib/schemas';
+
+/** A box saves this long after the last keystroke. */
+export const SAVE_PAUSE_MS = 1500;
 
 const field =
   'mt-1 block min-h-11 w-full rounded-md border border-iron-2 bg-surface px-3 text-body text-iron tabular';
@@ -133,7 +138,7 @@ function DailyLogForm({
         e.preventDefault();
       }}
     >
-      <p className="text-small text-iron-2">Each box saves when you leave it.</p>
+      <p className="text-small text-iron-2">Each box saves when you stop typing.</p>
       <DayBox
         label={`Bodyweight (${unit})`}
         name="Bodyweight"
@@ -200,8 +205,9 @@ function DailyLogForm({
 }
 
 /**
- * One number box. It shows the saved value until edited; leaving it saves the edit (or names
- * what's wrong with it). If it unmounts with an edit not saved, the edit is saved then.
+ * One number box. It shows the saved value until edited. An edit saves (or names what's wrong
+ * with it) a moment after typing stops, when the box is left, or when the app is hidden; saves
+ * run one at a time, the latest text last. If it unmounts with an edit not saved, it's saved then.
  */
 function DayBox({
   label,
@@ -236,10 +242,39 @@ function DayBox({
   const sending = useRef<string | null>(null);
   // The latest edit, for saving on unmount without re-subscribing on every keystroke.
   const pending = useRef<{ text: string; save: typeof save } | null>(null);
+  // The latest commit, for timers and listeners; `again` asks for one more after the running save.
+  const latestCommit = useRef<() => Promise<void>>(() => Promise.resolve());
+  const again = useRef(false);
   useEffect(() => {
     typed.current = text;
     pending.current = dirty ? { text, save } : null;
+    latestCommit.current = commit;
   });
+  // Typing stopped: save without waiting for the box to be left.
+  useEffect(() => {
+    if (!dirty) return;
+    const timer = window.setTimeout(() => {
+      void latestCommit.current();
+    }, SAVE_PAUSE_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [text, dirty]);
+  // The app is hidden (another app, the phone locked, the app closed): save what's typed now.
+  useEffect(() => {
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') void latestCommit.current();
+    };
+    const leaving = () => {
+      void latestCommit.current();
+    };
+    document.addEventListener('visibilitychange', hidden);
+    window.addEventListener('pagehide', leaving);
+    return () => {
+      document.removeEventListener('visibilitychange', hidden);
+      window.removeEventListener('pagehide', leaving);
+    };
+  }, []);
   useEffect(
     () => () => {
       const left = pending.current;
@@ -252,6 +287,10 @@ function DayBox({
 
   async function commit() {
     if (!dirty) return;
+    if (sending.current !== null) {
+      again.current = true;
+      return;
+    }
     const n = parse(text);
     if (n === 'bad') {
       setError(`${name} must be a number.`);
@@ -269,6 +308,11 @@ function DayBox({
       setError(e instanceof ApiError ? e.message : 'Saving failed. Try again.');
     } finally {
       sending.current = null;
+      // Asked again while saving: save once more only if the text changed meanwhile.
+      if (again.current) {
+        again.current = false;
+        if (typed.current !== sent) void latestCommit.current();
+      }
     }
   }
 

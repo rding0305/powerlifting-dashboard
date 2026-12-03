@@ -897,6 +897,43 @@ describe('Today and Log', () => {
     await expectNoAxeViolations(container);
   });
 
+  it('saves a daily log box when typing stops or the app is hidden, without leaving it', async () => {
+    // On an iPhone, tapping the page doesn't leave a number box, and closing the app doesn't
+    // either: a box that waited to be left lost what was typed.
+    const calls = stubApi(withPlan);
+    render(<App />);
+    const user = userEvent.setup();
+    const sent = () => calls.filter((c) => c.path === '/api/edit/day').map((c) => c.body);
+    await user.type(await screen.findByLabelText('Bodyweight (lb)'), '201.5');
+    await waitFor(
+      () => {
+        expect(sent()).toEqual([
+          { athleteId: 'a1', date: today, values: { bodyweight: lb(201.5) } },
+        ]);
+      },
+      { timeout: 4000 },
+    );
+    expect(await screen.findByText('Bodyweight saved.')).toBeVisible();
+    expect(screen.getByLabelText('Bodyweight (lb)')).toHaveFocus();
+
+    await user.type(screen.getByLabelText('Steps'), '9200');
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    try {
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await waitFor(() => {
+        expect(sent()[1]).toEqual({ athleteId: 'a1', date: today, values: { steps: 9200 } });
+      });
+    } finally {
+      Object.defineProperty(document, 'visibilityState', {
+        value: 'visible',
+        configurable: true,
+      });
+    }
+    expect(sent()).toHaveLength(2);
+  }, 10_000);
+
   it('shows what another device saved when you come back to the tab', async () => {
     const days: { id: string; data: unknown }[] = [];
     const sessions: { id: string; data: unknown }[] = [];
