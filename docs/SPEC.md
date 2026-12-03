@@ -96,7 +96,9 @@ then uploaded, number-checked and reviewed on a Review tab.
   view also lists each day's accessories with the weeks across, every logged set or else the
   plan, like the training sheet (coach, 2026-11-28).
 - **Progress:** e1RM per lift with tested maxes, weekly sets per lift and muscle, RPE and
-  rep-time drift, bodyweight, block-vs-block.
+  rep-time drift, bodyweight, block-vs-block. Accessories: one accessory at a time, each
+  session's estimated max (Epley on its best set of 10 reps or fewer; none for bodyweight work)
+  and the set behind it (coach, 2026-12-03).
 - **Review:** per athlete; download facts, upload report; steps Done / Not now (with a reason);
   questions; suggested changes with Apply; athlete notes.
 - **More:** athletes, exercise library, import, backup and export, appearance, sign out.
@@ -166,7 +168,7 @@ then uploaded, number-checked and reviewed on a Review tab.
 - **Targets** (`target` kind, per person, with an effective-from date so changes never rescore
   the past): calorie range, a range per macro, steps target, incline walk on or off, sleep range.
   An unset target can't score.
-- **Progress** subtabs Lifts · Weight · Habits. Weight: all three people on one chart, toggle
+- **Progress** subtabs Lifts · Accessories · Training · Weight · Habits. Weight: all three people on one chart, toggle
   people, range 4 weeks / 12 weeks / 6 months / 1 year / all, daily points or 7-day average, lb or
   kg, absolute or % change since the start of the range. Habits: a month calendar per person and
   a week table of all three; ✓ hit, ✗ missed, blank not logged (a skipped planned session is

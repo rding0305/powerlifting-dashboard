@@ -1,7 +1,8 @@
-/** Progress: Lifts, Training, Weight and Habits; the view is kept in the address (?view=) so Back works. */
+/** Progress: Lifts, Accessories, Training, Weight and Habits; the view is kept in the address (?view=) so Back works. */
 import { useSearchParams } from 'react-router';
 import { Segmented } from '../../app/Segmented';
 import { Page } from '../../app/ui';
+import { AccessoriesView } from './AccessoriesView';
 import { HabitsView } from './HabitsView';
 import { LiftsView } from './LiftsView';
 import { TrainingView } from './TrainingView';
@@ -9,6 +10,7 @@ import { WeightView } from './WeightView';
 
 const VIEWS = [
   ['lifts', 'Lifts'],
+  ['accessories', 'Accessories'],
   ['training', 'Training'],
   ['weight', 'Weight'],
   ['habits', 'Habits'],
@@ -29,6 +31,7 @@ export function ProgressPage() {
         }}
       />
       {view === 'lifts' && <LiftsView />}
+      {view === 'accessories' && <AccessoriesView />}
       {view === 'training' && <TrainingView />}
       {view === 'weight' && <WeightView />}
       {view === 'habits' && <HabitsView />}

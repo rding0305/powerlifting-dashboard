@@ -120,6 +120,76 @@ describe('Progress → Lifts', () => {
   });
 });
 
+describe('Progress → Accessories', () => {
+  it('charts an accessory’s estimated max per session and lists the best sets', async () => {
+    const accessory = (name: string, loadType: string) => ({
+      name,
+      aliases: [],
+      role: 'accessory',
+      primary: ['lats'],
+      secondary: [],
+      loadType,
+      defaultUnit: 'lb',
+    });
+    const withAccessories = {
+      ...base,
+      exercises: [
+        ...base.exercises,
+        { id: 'row', data: accessory('DB Row', 'dumbbell') },
+        { id: 'pull', data: accessory('Pull-up', 'bodyweight') },
+      ],
+    };
+    const lbs = (value: number) => ({ value, unit: 'lb' });
+    const earlier = addDays(today, -8);
+    const logged = (id: string, date: string, entries: unknown[]) => ({
+      id,
+      data: { athleteId: 'a1', date, type: 'normal', createdAt: noonUtc(date), entries },
+    });
+    stubApi(
+      withAccessories,
+      [
+        logged('r1', earlier, [
+          {
+            exerciseId: 'row',
+            sets: [{ load: lbs(110), reps: 9, tag: 'working', made: true }],
+          },
+          {
+            exerciseId: 'pull',
+            sets: [{ load: lbs(25), reps: 6, tag: 'working', made: true }],
+          },
+        ]),
+        logged('r2', yesterday, [
+          {
+            exerciseId: 'row',
+            sets: [
+              { load: lbs(115), reps: 6, tag: 'working', made: true },
+              { load: lbs(115), reps: 6, tag: 'working', made: true },
+            ],
+          },
+        ]),
+      ],
+      days,
+    );
+    window.history.pushState({}, '', '/progress?view=accessories');
+    const { container } = render(<App />);
+    // DB Row was trained last, so it comes first: 115 × 1.2 = 138 against 110 × 1.3 = 143.
+    expect(
+      await screen.findByRole('figure', { name: 'DB Row: estimated max (lb, per hand)' }),
+    ).toBeVisible();
+    expect(screen.getByText(/estimated max, per hand on .*, −5 since/)).toBeVisible();
+    const list = screen.getByRole('list', { name: 'Sessions' });
+    expect(within(list).getByText('Best set 115 × 6, 2 sets')).toBeVisible();
+    expect(within(list).getByText('143 lb')).toBeVisible();
+    await expectNoAxeViolations(container);
+
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByRole('combobox', { name: /Exercise/ }), 'pull');
+    expect(screen.getByText(/Bodyweight work has no estimated max/)).toBeVisible();
+    expect(screen.getByText('Best set +25 × 6, 1 set')).toBeVisible();
+    expect(screen.queryByRole('figure')).toBeNull();
+  });
+});
+
 describe('Progress → Lifts speed', () => {
   it('says whether singles got faster at the same weight, and reads a point on demand', async () => {
     const timed = (id: string, date: string, sets: [number, number, number][]) => ({

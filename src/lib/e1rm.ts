@@ -57,6 +57,11 @@ export function chartPercent(reps: number, rpe: number): number | null {
 /** Sets logged below this RPE make no estimate (the coach's call). */
 export const MIN_ESTIMATE_RPE = 6;
 
+/** Epley: weight × (1 + reps ÷ 30). */
+export function epleyKg(kg: number, reps: number): number {
+  return kg * (1 + reps / 30);
+}
+
 export type E1rmSource = 'tested' | 'rpe' | 'amrap';
 
 export interface E1rm {
@@ -82,7 +87,7 @@ export function setE1rm(set: LoggedSet, amrap = false): E1rm | null {
     if (pct !== null) return { kg: (kg * 100) / pct, source: 'rpe' };
   }
   if ((amrap || set.rpe === 10) && set.reps <= 10) {
-    return { kg: kg * (1 + set.reps / 30), source: 'amrap' };
+    return { kg: epleyKg(kg, set.reps), source: 'amrap' };
   }
   return null;
 }

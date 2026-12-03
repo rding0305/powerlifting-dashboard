@@ -3,6 +3,14 @@
 All notable changes to this project are recorded here, in
 [Keep a Changelog](https://keepachangelog.com) format with date-based sections.
 
+## 2026-12-03
+
+### Added
+
+- Progress → Accessories: pick an accessory to see each session's estimated max (weight × (1 +
+  reps ÷ 30) on the best set of 10 reps or fewer) as a line, the change across the range, and the
+  sessions with their best set. Bodyweight work lists the best set without an estimate.
+
 ## 2026-12-02
 
 ### Changed
