@@ -12,6 +12,7 @@ All notable changes to this project are recorded here, in
 
 ### Fixed
 
+- Review: adding an athlete note no longer shows "This screen couldn't load" (the note did save).
 - Reports no longer call one slow set fatigue. Speed counts only when two sets in a row are slower
   than the first: by 0.075 s on squats and their variations, 0.05 s elsewhere. Progress warns
   that one slower set can be noise.

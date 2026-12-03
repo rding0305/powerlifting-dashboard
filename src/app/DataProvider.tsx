@@ -18,6 +18,7 @@ import {
 } from '../lib/schemas';
 import { appStatusSchema, EMPTY_STATUS } from '../lib/status';
 import { api, ApiError } from './api';
+import { COLLECTION, withSaved } from './withSaved';
 import {
   DataContext,
   type AppData,
@@ -25,44 +26,6 @@ import {
   type DeletableKind,
   type SavableKind,
 } from './dataContext';
-
-/** Where each savable kind lives in the loaded data. */
-const COLLECTION: Record<SavableKind, Exclude<keyof AppData, 'status' | 'days' | 'push'>> = {
-  athlete: 'athletes',
-  exercise: 'exercises',
-  block: 'blocks',
-  meet: 'meets',
-  note: 'notes',
-  target: 'targets',
-  session: 'sessions',
-};
-
-interface AnyRec {
-  id: string;
-  data: unknown;
-}
-
-/**
- * The data with a record the server just accepted put in (or replaced), so the screens show the
- * save even if the reload after it fails. A new session gets a local `createdAt` until reloaded;
- * an edited one keeps its own.
- */
-function withSaved(d: AppData, kind: SavableKind, id: string, record: object): AppData {
-  const key = COLLECTION[kind];
-  const list = d[key] as AnyRec[];
-  const old = list.find((r) => r.id === id)?.data;
-  const data =
-    kind === 'session' && !('createdAt' in record)
-      ? {
-          createdAt:
-            (old as { createdAt?: string } | undefined)?.createdAt ?? new Date().toISOString(),
-          ...record,
-        }
-      : record;
-  const next =
-    old === undefined ? [...list, { id, data }] : list.map((r) => (r.id === id ? { id, data } : r));
-  return { ...d, [key]: next };
-}
 
 /** Months of sessions and daily logs loaded (the server allows up to 60). */
 export const HISTORY_MONTHS = 60;
