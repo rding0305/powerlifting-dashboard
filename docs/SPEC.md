@@ -158,7 +158,9 @@ then uploaded, number-checked and reviewed on a Review tab.
 ## Part 6: people, daily log, weight comparison, habits, leaderboard (approved 2026-11-26)
 
 - **People:** name tabs Raymond · Koby · Ethan at the top of every per-person screen (athlete
-  records, editable). Replaces the initials switcher.
+  records, editable). Replaces the initials switcher. Tapping another name while logging saves
+  the session and shows that athlete's Today; the session reopens from its own Today (coach,
+  2026-12-04).
 - **Daily log** (`day` kind, one per person per date, every field optional, backfill allowed):
   bodyweight (lb or kg), calories, protein / carbs / fat (g), steps, incline walk (done, optional
   minutes), sleep hours, note. Each field records when it was first entered. A Daily log card on

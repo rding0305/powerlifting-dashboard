@@ -3,6 +3,14 @@
 All notable changes to this project are recorded here, in
 [Keep a Changelog](https://keepachangelog.com) format with date-based sections.
 
+## 2026-12-04
+
+### Fixed
+
+- Log: tapping another athlete's name while logging saves the session and shows that athlete's
+  Today, instead of staying on the session. The session reopens from its own Today with Edit
+  this session.
+
 ## 2026-12-03
 
 ### Added

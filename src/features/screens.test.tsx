@@ -278,6 +278,74 @@ describe('Today and Log', () => {
     });
   });
 
+  it('saves the session and shows the other athlete when their name is tapped while logging', async () => {
+    const calls = stubApi(withPlan);
+    window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Set 1 done' }));
+    expect(await screen.findByText('Saved')).toBeVisible();
+    // A change still waiting for the typing pause.
+    await user.type(screen.getByLabelText('Rep time (s)'), '1.2');
+
+    const tabs = screen.getByRole('group', { name: 'Athlete' });
+    await user.click(within(tabs).getByRole('button', { name: 'Koby' }));
+    // Koby's Today, not Raymond's session.
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/today');
+    });
+    expect(screen.queryByRole('button', { name: 'Finish session' })).toBeNull();
+    const saves = () => calls.filter((c) => c.path === '/api/edit/save');
+    await waitFor(() => {
+      expect(saves()).toHaveLength(2);
+    });
+    expect(saves()[1]?.body).toMatchObject({
+      id: 'new-id',
+      data: { athleteId: 'a1', entries: [{ sets: [{ reps: 3 }] }] },
+    });
+
+    // Back on Raymond, the session picks up where it was left.
+    await user.click(within(tabs).getByRole('button', { name: 'Raymond' }));
+    await user.click(await screen.findByRole('link', { name: 'Edit this session' }));
+    expect(await screen.findByLabelText('Rep time (s)')).toHaveValue('1.2');
+  });
+
+  it('leaves an unplanned session for the other athlete too, saving it on the way', async () => {
+    const calls = stubApi(withPlan);
+    window.history.pushState({}, '', `/log?date=${today}`);
+    render(<App />);
+    const user = userEvent.setup();
+    await user.selectOptions(
+      await screen.findByRole('combobox', { name: 'Add an exercise' }),
+      'Squat',
+    );
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    await user.type(screen.getByLabelText('Load (lb)'), '135');
+    await user.type(screen.getByLabelText('Reps'), '5');
+    await user.click(screen.getByRole('button', { name: 'Set 1 done' }));
+    expect(await screen.findByText('Saved')).toBeVisible();
+
+    await user.click(
+      within(screen.getByRole('group', { name: 'Athlete' })).getByRole('button', { name: 'Koby' }),
+    );
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/today');
+    });
+    const saves = calls.filter((c) => c.path === '/api/edit/save');
+    expect(
+      saves.every((c) => (c.body as { data: { athleteId: string } }).data.athleteId === 'a1'),
+    ).toBe(true);
+  });
+
+  it('keeps a planned day open on its own athlete when it was opened from another tab', async () => {
+    stubApi(withPlan);
+    window.localStorage.setItem('athlete', 'a2');
+    window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+    render(<App />);
+    expect(await screen.findByRole('button', { name: 'Set 1 done' })).toBeVisible();
+    expect(window.location.pathname).toBe('/log');
+  });
+
   it('starts a new unplanned session after leaving one without Finish', async () => {
     const calls = stubApi(withPlan);
     window.history.pushState({}, '', `/log?date=${today}`);

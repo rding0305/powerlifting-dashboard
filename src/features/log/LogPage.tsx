@@ -89,8 +89,22 @@ export function LogPage() {
       : undefined;
   const editId = sessionId ?? savedPlanned;
   const editing = editId ? data.sessions.find((s) => s.id === editId) : undefined;
-  const athleteId = editing?.data.athleteId ?? plannedFor ?? selected?.id;
+  // An unplanned session belongs to the name tab showing when it was opened.
+  const [openedFor] = useState(selected?.id);
+  const athleteId = editing?.data.athleteId ?? plannedFor ?? openedFor ?? selected?.id;
   const athlete = data.athletes.find((a) => a.id === athleteId);
+  // Tapping another name tab while logging leaves for that athlete's Today; the session saves on
+  // the way out (the editor saves on leaving) and reopens from its own Today. Only a change of tab
+  // counts: a session opened while another name tab was showing stays open.
+  const navigate = useNavigate();
+  const shownTab = useRef(selected?.id);
+  useEffect(() => {
+    const was = shownTab.current;
+    shownTab.current = selected?.id;
+    if (was !== undefined && selected && selected.id !== was && selected.id !== athleteId) {
+      void navigate('/today');
+    }
+  }, [selected, athleteId, navigate]);
   const dateParam = params.get('date');
   const date =
     editing?.data.date ?? (dateParam && isIsoDate(dateParam) ? dateParam : todayIn(new Date()));
