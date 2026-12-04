@@ -184,6 +184,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [reload],
   );
 
+  const mergeExercise = useCallback(
+    async (from: string, into: string) => {
+      const moved = await api('/api/edit/merge-exercise', {
+        body: { from, into },
+        schema: z.object({ sessions: z.number(), blocks: z.number() }),
+      });
+      await reload();
+      return moved;
+    },
+    [reload],
+  );
+
   const saveDay = useCallback(
     async (athleteId: string, date: string, values: DayValues) => {
       await api('/api/edit/day', { body: { athleteId, date, values } });
@@ -193,8 +205,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ data, loading, error, reload, save, remove, saveDay }),
-    [data, loading, error, reload, save, remove, saveDay],
+    () => ({ data, loading, error, reload, save, remove, mergeExercise, saveDay }),
+    [data, loading, error, reload, save, remove, mergeExercise, saveDay],
   );
   return <DataContext value={value}>{children}</DataContext>;
 }

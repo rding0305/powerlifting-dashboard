@@ -45,6 +45,8 @@ export interface DataValue {
   reload: () => Promise<void>;
   save: (kind: SavableKind, id: string | undefined, data: object) => Promise<string>;
   remove: (kind: DeletableKind, id: string) => Promise<void>;
+  /** One exercise logged under two names: `from` becomes `into` everywhere and is removed. */
+  mergeExercise: (from: string, into: string) => Promise<{ sessions: number; blocks: number }>;
   saveDay: (athleteId: string, date: string, values: DayValues) => Promise<void>;
 }
 

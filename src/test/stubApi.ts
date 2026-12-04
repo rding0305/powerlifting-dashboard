@@ -56,6 +56,10 @@ export function stubApi(
         );
       }
       if (p === '/api/edit/save') remember(sent);
+      if (p === '/api/edit/merge-exercise') {
+        const { from } = sent as { from: string };
+        base['exercises'] = (base['exercises'] as Rec[]).filter((e) => e.id !== from);
+      }
       const body =
         p === '/api/auth/session'
           ? { authenticated: true }
@@ -71,11 +75,13 @@ export function stubApi(
                     ? { id: 'r-new', unverified: ['410'] }
                     : p === '/api/edit/review'
                       ? { ok: true }
-                      : p === '/api/edit/save'
-                        ? { id: 'new-id' }
-                        : p === '/api/edit/day' || p === '/api/edit/delete'
-                          ? { day: {}, ok: true }
-                          : null;
+                      : p === '/api/edit/merge-exercise'
+                        ? { sessions: 3, blocks: 1 }
+                        : p === '/api/edit/save'
+                          ? { id: 'new-id' }
+                          : p === '/api/edit/day' || p === '/api/edit/delete'
+                            ? { day: {}, ok: true }
+                            : null;
       return Promise.resolve(
         new Response(JSON.stringify(body ?? { error: 'Not found' }), { status: body ? 200 : 404 }),
       );

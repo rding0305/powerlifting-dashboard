@@ -14,11 +14,14 @@ import {
 } from '../../src/lib/commonSchemas.js';
 import { todayIn } from '../../src/lib/dates.js';
 import { canonical } from '../../src/lib/reportChanges.js';
+import { nameKey } from '../../src/lib/exerciseNames.js';
 import {
   athleteSchema,
+  blockSchema,
   DAY_FIELDS,
   dayLogSchema,
   exerciseSchema,
+  sessionSchema,
   type DayLog,
 } from '../../src/lib/schemas.js';
 import { KIND_SCHEMAS } from './kinds.js';
@@ -148,6 +151,63 @@ export async function deleteRecord(
   body: z.infer<typeof deleteBodySchema>,
 ): Promise<void> {
   await store.delete(body.kind, [body.id]);
+}
+
+export const mergeBodySchema = z.strictObject({
+  from: recordIdSchema,
+  into: recordIdSchema,
+});
+
+/**
+ * One exercise logged under two names: every session entry and plan line of `from` moves to
+ * `into`, `from`'s name and aliases become aliases of `into`, and `from` is removed. Sessions and
+ * blocks are written first and the exercise removed last, so a merge cut short can be run again
+ * to finish. A report's applied change keeps its old snapshot: undoing it is refused once the day
+ * has changed, as it has here.
+ */
+export async function mergeExercise(
+  store: RecordStore,
+  body: z.infer<typeof mergeBodySchema>,
+): Promise<{ sessions: number; blocks: number }> {
+  if (body.from === body.into)
+    throw new EditError(422, 'Choose a different exercise to merge into.');
+  const found = await store.getMany('exercise', [body.from, body.into], exerciseSchema);
+  const from = found.get(body.from);
+  const into = found.get(body.into);
+  if (!from || !into) throw new EditError(404, 'That exercise no longer exists.');
+
+  const swap = <T extends { exerciseId: string }>(x: T): T =>
+    x.exerciseId === body.from ? { ...x, exerciseId: body.into } : x;
+  const sessions = [];
+  for await (const r of store.scan('session', sessionSchema)) {
+    if (!r.data.entries.some((e) => e.exerciseId === body.from)) continue;
+    sessions.push({
+      id: r.id,
+      data: { ...r.data, entries: r.data.entries.map(swap) },
+      month: r.data.date.slice(0, 7),
+    });
+  }
+  const blocks = [];
+  for await (const r of store.scan('block', blockSchema)) {
+    if (!r.data.days.some((d) => d.items.some((i) => i.exerciseId === body.from))) continue;
+    blocks.push({
+      id: r.id,
+      data: { ...r.data, days: r.data.days.map((d) => ({ ...d, items: d.items.map(swap) })) },
+    });
+  }
+  await store.putMany('session', sessions);
+  await store.putMany('block', blocks);
+
+  const seen = new Set([nameKey(into.name)]);
+  const aliases: string[] = [];
+  for (const n of [...into.aliases, from.name, ...from.aliases]) {
+    if (seen.has(nameKey(n))) continue;
+    seen.add(nameKey(n));
+    aliases.push(n);
+  }
+  await store.put('exercise', { id: body.into, data: { ...into, aliases: aliases.slice(0, 20) } });
+  await store.delete('exercise', [body.from]);
+  return { sessions: sessions.length, blocks: blocks.length };
 }
 
 export function dayId(athleteId: string, date: string): string {

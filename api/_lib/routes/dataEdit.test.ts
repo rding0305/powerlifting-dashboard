@@ -216,6 +216,90 @@ describe('save and delete', () => {
   });
 });
 
+describe('merge exercises', () => {
+  const accessory = async (name: string, aliases: string[] = []) =>
+    (
+      await post('save', {
+        kind: 'exercise',
+        data: { name, aliases, role: 'accessory', loadType: 'machine', defaultUnit: 'lb' },
+      })
+    ).body['id'] as string;
+  const block = (athleteId: string, exerciseId: string) => ({
+    athleteId,
+    name: 'Mesocycle 4',
+    type: 'strength',
+    startDate: '2026-11-30',
+    weeks: 1,
+    daysPerWeek: 1,
+    status: 'active',
+    days: [
+      {
+        week: 1,
+        day: 1,
+        items: [
+          {
+            id: 'rx1',
+            exerciseId,
+            sets: 2,
+            reps: { kind: 'fixed', n: 12 },
+            load: { kind: 'open' },
+            tag: 'working',
+          },
+        ],
+      },
+    ],
+  });
+  const withEntry = (athleteId: string, date: string, exerciseId: string) => ({
+    ...session(athleteId, date),
+    entries: [
+      {
+        exerciseId,
+        sets: [{ load: { value: 42.5, unit: 'lb' }, reps: 13, tag: 'working', made: true }],
+      },
+    ],
+  });
+
+  it('moves every session and plan line to the kept exercise, keeps the old names, removes it', async () => {
+    const a = await athlete();
+    const from = await accessory('One Arm Tricep Extension', ['OA Extension']);
+    const into = await accessory('One Arm Tricep Pushdown');
+    const s1 = (await post('save', { kind: 'session', data: withEntry(a, '2026-10-02', from) }))
+      .body['id'];
+    await post('save', { kind: 'session', data: withEntry(a, '2026-11-20', into) });
+    const untouched = (await post('save', { kind: 'session', data: session(a, '2026-11-21') }))
+      .body['id'];
+    const b = await post('save', { kind: 'block', data: block(a, from) });
+    expect(b.status).toBe(200);
+
+    const merged = await post('merge-exercise', { from, into });
+    expect(merged).toEqual({ status: 200, body: { sessions: 1, blocks: 1 } });
+
+    const sessions = (await get('action=sessions&from=2026-10&to=2026-11')).body['records'] as {
+      id: string;
+      data: { entries: { exerciseId: string }[] };
+    }[];
+    expect(sessions.find((r) => r.id === s1)?.data.entries[0]?.exerciseId).toBe(into);
+    expect(sessions.find((r) => r.id === untouched)?.data.entries[0]?.exerciseId).toBe(EX);
+    const base = (await get('action=base')).body as {
+      exercises: { id: string; data: { aliases: string[] } }[];
+      blocks: { data: { days: { items: { exerciseId: string }[] }[] } }[];
+    };
+    expect(base.exercises.map((e) => e.id)).not.toContain(from);
+    expect(base.exercises.find((e) => e.id === into)?.data.aliases).toEqual([
+      'One Arm Tricep Extension',
+      'OA Extension',
+    ]);
+    expect(base.blocks[0]?.data.days[0]?.items[0]?.exerciseId).toBe(into);
+  });
+
+  it('refuses merging an exercise into itself or into one that does not exist', async () => {
+    const from = await accessory('Cable Curl');
+    expect((await post('merge-exercise', { from, into: from })).status).toBe(422);
+    expect((await post('merge-exercise', { from, into: 'nope' })).status).toBe(404);
+    expect((await post('merge-exercise', { from: 'nope', into: from })).status).toBe(404);
+  });
+});
+
 describe('daily log', () => {
   it('merges fields and records when each was first entered, on the server clock', async () => {
     const id = await athlete();

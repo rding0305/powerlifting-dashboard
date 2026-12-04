@@ -1,7 +1,8 @@
 /**
  * Exercises: the shared library every plan and log picks from. Add, rename, give aliases (the
  * names the import and typing match), and say which lift a variation counts toward and which
- * muscles it trains. Exercises are never deleted: logged sets point at them.
+ * muscles it trains. Exercises are never deleted on their own: logged sets point at them. One
+ * logged under two names is merged into the other instead, sets and plan lines included.
  */
 import { useId, useState } from 'react';
 import { ApiError } from '../../app/api';
@@ -79,6 +80,98 @@ function MuscleChecks({
         })}
       </div>
     </fieldset>
+  );
+}
+
+/** Merge an exercise into another: its sets and plan lines move there, its names become aliases. */
+function MergeControl({ from, onMerged }: { from: Rec<Exercise>; onMerged: () => void }) {
+  const { exercises } = useAppData();
+  const { mergeExercise } = useData();
+  const selectId = useId();
+  const others = exercises
+    .filter((e) => e.id !== from.id)
+    .sort((a, b) => a.data.name.localeCompare(b.data.name));
+  const [into, setInto] = useState('');
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const target = others.find((e) => e.id === into);
+
+  async function merge() {
+    if (!target) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await mergeExercise(from.id, target.id);
+      onMerged();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Merging failed. Try again.');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2 border-t border-hairline pt-4">
+      <label htmlFor={selectId} className="font-semibold">
+        Merge into another exercise
+      </label>
+      <p id={`${selectId}-hint`} className="text-small text-iron-2">
+        For the same exercise logged under two names.
+      </p>
+      <div className="flex gap-2">
+        <select
+          id={selectId}
+          aria-describedby={`${selectId}-hint`}
+          className={field}
+          value={into}
+          disabled={confirm}
+          onChange={(e) => {
+            setInto(e.target.value);
+          }}
+        >
+          <option value="">Choose…</option>
+          {others.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.data.name}
+            </option>
+          ))}
+        </select>
+        {!confirm && (
+          <Button
+            kind="quiet"
+            disabled={!target}
+            onClick={() => {
+              setConfirm(true);
+            }}
+          >
+            Merge
+          </Button>
+        )}
+      </div>
+      {confirm && target && (
+        <div className="flex flex-col gap-2 rounded-lg border border-plate-red p-4">
+          <p>
+            Move every logged set and plan line of {from.data.name} to {target.data.name}, keep “
+            {from.data.name}” as another name for it, and remove {from.data.name}? This can’t be
+            undone.
+          </p>
+          <div className="flex gap-2">
+            <Button disabled={busy} onClick={() => void merge()}>
+              {busy ? 'Merging…' : 'Merge'}
+            </Button>
+            <Button
+              kind="quiet"
+              onClick={() => {
+                setConfirm(false);
+              }}
+            >
+              Keep both
+            </Button>
+          </div>
+        </div>
+      )}
+      <div role="alert">{error && <Problem>{error}</Problem>}</div>
+    </div>
   );
 }
 
@@ -287,6 +380,7 @@ function ExerciseForm({ initial, onDone }: { initial: Rec<Exercise> | null; onDo
           Cancel
         </Button>
       </div>
+      {initial && <MergeControl from={initial} onMerged={onDone} />}
     </form>
   );
 }

@@ -5,6 +5,12 @@ All notable changes to this project are recorded here, in
 
 ## 2026-12-04
 
+### Added
+
+- More → Exercises: merge an exercise into another when one movement was logged under two names.
+  Every logged set and plan line moves to the kept exercise, so Last time, Progress and reports
+  read one history; the old name stays as another name for it.
+
 ### Fixed
 
 - Log: tapping another athlete's name while logging saves the session and shows that athlete's

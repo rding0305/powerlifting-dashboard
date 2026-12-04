@@ -765,6 +765,52 @@ describe('More → Exercises', () => {
       },
     ]);
   });
+
+  it('merges an exercise logged under two names into the other, after asking', async () => {
+    const calls = stubApi({
+      ...base,
+      exercises: [
+        ...base.exercises,
+        {
+          id: 'ext',
+          data: { ...exercise('One Arm Tricep Extension'), role: 'accessory', lift: undefined },
+        },
+        {
+          id: 'push',
+          data: { ...exercise('One Arm Tricep Pushdown'), role: 'accessory', lift: undefined },
+        },
+      ],
+    });
+    window.history.pushState({}, '', '/more');
+    const { container } = render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Edit One Arm Tricep Extension' }));
+    const section = screen.getByRole('region', { name: 'Exercises' });
+    const into = within(section).getByLabelText('Merge into another exercise');
+    // Not itself.
+    expect(within(into).queryByRole('option', { name: 'One Arm Tricep Extension' })).toBeNull();
+    await user.selectOptions(into, 'One Arm Tricep Pushdown');
+    await user.click(within(section).getByRole('button', { name: 'Merge' }));
+    expect(
+      within(section).getByText(/Move every logged set and plan line of One Arm Tricep Extension/),
+    ).toBeVisible();
+    await expectNoAxeViolations(container);
+
+    // Keep both asks nothing of the server.
+    await user.click(within(section).getByRole('button', { name: 'Keep both' }));
+    expect(calls.some((c) => c.path === '/api/edit/merge-exercise')).toBe(false);
+
+    await user.click(within(section).getByRole('button', { name: 'Merge' }));
+    await user.click(within(section).getByRole('button', { name: 'Merge' }));
+    expect(calls.find((c) => c.path === '/api/edit/merge-exercise')?.body).toEqual({
+      from: 'ext',
+      into: 'push',
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Edit One Arm Tricep Extension' })).toBeNull();
+    });
+    expect(screen.getByRole('button', { name: 'Edit One Arm Tricep Pushdown' })).toBeVisible();
+  });
 });
 
 describe('App health', () => {

@@ -4,6 +4,7 @@
  *  - save { kind, id?, data }: create or replace an athlete, exercise, block, meet, note, target
  *    or session;
  *  - delete { kind, id }: a block, meet, note, target, session or daily log;
+ *  - merge-exercise { from, into }: one exercise logged under two names becomes one;
  *  - day { athleteId, date, values }: merge into one person's daily log;
  *  - report { athleteId, upload }: a report written from a facts bundle (checked, then saved);
  *  - review { op, reportId, … }: a decision, an answer, or applying or undoing a change;
@@ -26,6 +27,8 @@ import {
   deleteBodySchema,
   deleteRecord,
   EditError,
+  mergeBodySchema,
+  mergeExercise,
   saveBodySchema,
   saveDay,
   saveRecord,
@@ -88,6 +91,14 @@ export function makeEditHandler(deps: EditDeps): Handler {
         await deleteRecord(deps.store, body.data);
         log.info('edit.deleted', { kind: body.data.kind });
         return json(200, { ok: true });
+      }
+      if (action === 'merge-exercise') {
+        const body = await parseJsonBody(req, mergeBodySchema);
+        if (failed(body)) return body.response;
+        const result = await mergeExercise(deps.store, body.data);
+        // Counts only: never names or training data in logs.
+        log.info('edit.merged', result);
+        return json(200, result);
       }
       if (action === 'report') {
         const body = await parseJsonBody(req, uploadBodySchema, REPORT_MAX_BYTES);

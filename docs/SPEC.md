@@ -101,7 +101,9 @@ then uploaded, number-checked and reviewed on a Review tab.
   and the set behind it (coach, 2026-12-03).
 - **Review:** per athlete; download facts, upload report; steps Done / Not now (with a reason);
   questions; suggested changes with Apply; athlete notes.
-- **More:** athletes, exercise library, import, backup and export, appearance, sign out.
+- **More:** athletes, exercise library, import, backup and export, appearance, sign out. An
+  exercise logged under two names can be merged into the other: its sets and plan lines move,
+  its names become aliases, and it is removed (coach, 2026-12-04).
 
 ## Part 4: weekly report (per athlete, Monday–Sunday)
 
