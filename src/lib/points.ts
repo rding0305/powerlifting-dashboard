@@ -20,6 +20,37 @@ export function targetOn(targets: readonly Target[], date: string): Target | nul
   return best;
 }
 
+/** One person's incline walks in the week (Monday to Sunday) that `date` falls in. */
+export interface WalkWeek {
+  /** The week's Monday. */
+  from: string;
+  minutes: number;
+  walks: number;
+  /** Walks ticked done without minutes, so the minutes read low. */
+  withoutMinutes: number;
+  /** The weekly minutes target in effect at the end of the week, or null. */
+  target: number | null;
+}
+
+export function walkWeek(
+  days: readonly DayLog[],
+  targets: readonly Target[],
+  date: string,
+): WalkWeek {
+  const from = weekStart(date);
+  const to = addDays(from, 6);
+  const out: WalkWeek = { from, minutes: 0, walks: 0, withoutMinutes: 0, target: null };
+  for (const d of days) {
+    if (d.date < from || d.date > to || d.inclineWalk?.done !== true) continue;
+    out.walks += 1;
+    const m = d.inclineWalk.minutes;
+    if (m === undefined) out.withoutMinutes += 1;
+    else out.minutes += m;
+  }
+  out.target = targetOn(targets, to)?.inclineWalkWeekMinutes ?? null;
+  return out;
+}
+
 const counts = (day: DayLog | null, field: keyof DayLog['firstEntered']) => {
   const at = day?.firstEntered[field];
   return day !== null && at !== undefined && enteredWithin(day.date, at, POINTS_WINDOW_DAYS);

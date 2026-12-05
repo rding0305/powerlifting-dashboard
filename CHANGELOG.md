@@ -3,6 +3,13 @@
 All notable changes to this project are recorded here, in
 [Keep a Changelog](https://keepachangelog.com) format with date-based sections.
 
+## 2026-12-05
+
+### Added
+
+- Weekly incline walk target: set minutes a week in More → Targets; Today's Daily log shows this
+  week's minutes against it with a bar, and how many walks. Tracking only, no points.
+
 ## 2026-12-04
 
 ### Added

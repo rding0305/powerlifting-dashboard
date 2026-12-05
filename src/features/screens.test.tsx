@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../app/App';
 import { expectNoAxeViolations } from '../test/axe';
-import { addDays } from '../lib/days';
+import { addDays, weekStart } from '../lib/days';
 import { stubApi } from '../test/stubApi';
 
 const athlete = (name: string, order: number) => ({
@@ -1016,6 +1016,54 @@ describe('Today and Log', () => {
     expect(await screen.findByText('Calories must be a number.')).toBeVisible();
     expect(sent()).toHaveLength(3);
     expect(screen.queryByRole('button', { name: 'Save daily log' })).toBeNull();
+    await expectNoAxeViolations(container);
+  });
+
+  it('shows this week’s incline walk minutes against the weekly target', async () => {
+    const monday = weekStart(today);
+    const walkOn = (
+      id: string,
+      date: string,
+      inclineWalk: { done: boolean; minutes?: number },
+    ) => ({
+      id,
+      data: { athleteId: 'a1', date, inclineWalk, firstEntered: {} },
+    });
+    stubApi(
+      {
+        ...withPlan,
+        targets: [
+          {
+            id: 't1',
+            data: { athleteId: 'a1', effectiveFrom: monday, inclineWalkWeekMinutes: 150 },
+          },
+        ],
+      },
+      [],
+      [
+        walkOn('d1', monday, { done: true, minutes: 60 }),
+        walkOn('d2', today, { done: true }),
+        walkOn('d3', addDays(monday, -1), { done: true, minutes: 90 }),
+        {
+          id: 'd4',
+          data: {
+            athleteId: 'a2',
+            date: today,
+            inclineWalk: { done: true, minutes: 200 },
+            firstEntered: {},
+          },
+        },
+      ],
+    );
+    const { container } = render(<App />);
+    const line = await screen.findByText(/This week:/);
+    // Today's walk (no minutes) and Monday's, not last week's or the other athlete's.
+    expect(line.closest('p')).toHaveTextContent(
+      monday === today
+        ? 'This week: 60 of 150 min, 1 walk.'
+        : 'This week: 60 of 150 min, 2 walks, 1 without minutes.',
+    );
+    expect(screen.queryByText(/Target hit/)).toBeNull();
     await expectNoAxeViolations(container);
   });
 

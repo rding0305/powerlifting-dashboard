@@ -84,6 +84,8 @@ const summary = (t: Target) => {
   });
   if (t.steps) parts.push(`${t.steps.min.toLocaleString()}+ steps`);
   if (t.inclineWalk) parts.push('incline walk');
+  if (t.inclineWalkWeekMinutes)
+    parts.push(`${String(t.inclineWalkWeekMinutes)} min incline walk a week`);
   return parts.join(', ');
 };
 
@@ -156,6 +158,7 @@ function TargetForm({
   const { save } = useData();
   const stepsId = useId();
   const walkId = useId();
+  const walkWeekId = useId();
   const [ranges, setRanges] = useState<Record<RangeKey, Pair>>(() => {
     const out = {} as Record<RangeKey, Pair>;
     for (const [k] of RANGES)
@@ -164,6 +167,7 @@ function TargetForm({
   });
   const [steps, setSteps] = useState<number | null>(current?.steps?.min ?? null);
   const [walk, setWalk] = useState(current?.inclineWalk ?? false);
+  const [walkWeek, setWalkWeek] = useState<number | null>(current?.inclineWalkWeekMinutes ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -181,6 +185,7 @@ function TargetForm({
     }
     if (steps !== null) target['steps'] = { min: steps };
     if (walk) target['inclineWalk'] = true;
+    if (walkWeek !== null) target['inclineWalkWeekMinutes'] = walkWeek;
     const parsed = targetSchema.safeParse(target);
     if (!parsed.success) {
       setError('A number is out of range. Check the values.');
@@ -236,6 +241,18 @@ function TargetForm({
         />
         Incline walk each day
       </label>
+      <div className="grid grid-cols-[1fr_12.5rem] items-end gap-2">
+        <label htmlFor={walkWeekId} className="pb-3 font-semibold">
+          Incline walk, minutes a week
+        </label>
+        <NumberInput
+          id={walkWeekId}
+          integer
+          className={field}
+          value={walkWeek}
+          onValue={setWalkWeek}
+        />
+      </div>
       <div role="alert">{error && <Problem>{error}</Problem>}</div>
       <div className="flex gap-2">
         <Button type="submit" disabled={busy}>

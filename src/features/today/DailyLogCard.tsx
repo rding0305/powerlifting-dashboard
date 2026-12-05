@@ -12,6 +12,8 @@ import { ApiError } from '../../app/api';
 import { useAppData, useData, type DayValues } from '../../app/dataContext';
 import { Problem } from '../../app/ui';
 import { formatDay, todayIn } from '../../lib/dates';
+import { weekStart } from '../../lib/days';
+import { walkWeek, type WalkWeek } from '../../lib/points';
 import type { DayLog } from '../../lib/schemas';
 
 /** A box saves this long after the last keystroke. */
@@ -60,6 +62,11 @@ export function DailyLogCard({
   const day: DayLog | undefined = data.days.find(
     (d) => d.data.athleteId === athleteId && d.data.date === date,
   )?.data;
+  const week = walkWeek(
+    data.days.filter((d) => d.data.athleteId === athleteId).map((d) => d.data),
+    data.targets.filter((t) => t.data.athleteId === athleteId).map((t) => t.data),
+    date,
+  );
   return (
     <section aria-labelledby={ids.heading} className="flex flex-col gap-3">
       <h2 id={ids.heading} className="text-lead font-semibold">
@@ -81,6 +88,8 @@ export function DailyLogCard({
           key={`${athleteId}-${date}`}
           unit={unit}
           day={day}
+          week={week}
+          thisWeek={week.from === weekStart(today)}
           save={(values) => saveDay(athleteId, date, values)}
         />
       )}
@@ -91,10 +100,15 @@ export function DailyLogCard({
 function DailyLogForm({
   unit,
   day,
+  week,
+  thisWeek,
   save,
 }: {
   unit: 'lb' | 'kg';
   day: DayLog | undefined;
+  /** Incline walks so far in the shown day's week. */
+  week: WalkWeek;
+  thisWeek: boolean;
   save: Save;
 }) {
   const ids = { walk: useId() };
@@ -197,10 +211,46 @@ function DailyLogForm({
         </div>
       </div>
       {walkError && <Problem>{walkError}</Problem>}
+      <WalkWeekLine week={week} thisWeek={thisWeek} />
       <div role="status" aria-live="polite" className="empty:sr-only">
         {status && <p className="text-small text-plate-green">{status}</p>}
       </div>
     </form>
+  );
+}
+
+/**
+ * "This week: 95 of 150 min, 3 walks.", with a bar toward the weekly target when there is one.
+ * Hidden with no target and no walks that week.
+ */
+function WalkWeekLine({ week, thisWeek }: { week: WalkWeek; thisWeek: boolean }) {
+  const { minutes, walks, withoutMinutes, target } = week;
+  const label = thisWeek ? 'This week' : `Week of ${formatDay(week.from)}`;
+  const amount =
+    target === null ? `${String(minutes)} min` : `${String(minutes)} of ${String(target)} min`;
+  const count = walks === 0 ? 'no walks yet' : `${String(walks)} ${walks === 1 ? 'walk' : 'walks'}`;
+  const hit = target !== null && minutes >= target;
+  // Nothing to track for someone with no weekly target who hasn't walked this week.
+  if (target === null && walks === 0) return null;
+  return (
+    <div className="-mt-2 flex flex-col gap-1.5">
+      <p className="text-small text-iron-2">
+        <span className="font-semibold text-iron">
+          {label}: <span className="tabular-nums">{amount}</span>
+        </span>
+        , {count}
+        {withoutMinutes > 0 && `, ${String(withoutMinutes)} without minutes`}.
+        {hit && <span className="font-semibold text-plate-green"> Target hit.</span>}
+      </p>
+      {target !== null && (
+        <span aria-hidden="true" className="block h-1.5 rounded-full bg-hairline">
+          <span
+            className="block h-1.5 rounded-full bg-plate-green"
+            style={{ width: `${String(Math.min(100, (minutes / target) * 100))}%` }}
+          />
+        </span>
+      )}
+    </div>
   );
 }
 

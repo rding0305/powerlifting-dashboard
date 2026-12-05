@@ -765,6 +765,7 @@ describe('More → Targets', () => {
     await user.type(within(protein).getByLabelText('To'), '220');
     await user.type(screen.getByLabelText('Steps, at least'), '10000');
     await user.click(screen.getByLabelText('Incline walk each day'));
+    await user.type(screen.getByLabelText('Incline walk, minutes a week'), '150');
     await expectNoAxeViolations(container);
     await user.click(screen.getByRole('button', { name: 'Save targets' }));
     expect(saved(calls)).toEqual([
@@ -776,9 +777,11 @@ describe('More → Targets', () => {
           protein: { min: 180, max: 220 },
           steps: { min: 10000 },
           inclineWalk: true,
+          inclineWalkWeekMinutes: 150,
         },
       },
     ]);
+    expect(await screen.findByText(/150 min incline walk a week/)).toBeVisible();
   });
 
   it('updates today’s record instead of adding a second one', async () => {

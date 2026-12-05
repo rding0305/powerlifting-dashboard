@@ -390,6 +390,8 @@ export const targetSchema = z.strictObject({
   steps: z.strictObject({ min: z.number().int().min(0).max(200_000) }).optional(),
   /** On: a done incline walk scores that day. */
   inclineWalk: z.boolean().optional(),
+  /** Incline walk minutes to reach each week (Monday to Sunday). Tracked on Today; never scored. */
+  inclineWalkWeekMinutes: z.number().int().min(1).max(5000).optional(),
   sleepHours: range(24).optional(),
 });
 export type Target = z.infer<typeof targetSchema>;

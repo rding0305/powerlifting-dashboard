@@ -177,6 +177,10 @@ then uploaded, number-checked and reviewed on a Review tab.
 - **Targets** (`target` kind, per person, with an effective-from date so changes never rescore
   the past): calorie range, a range per macro, steps target, incline walk on or off, sleep range.
   An unset target can't score.
+- **Weekly incline walk** (coach, 2026-12-05): a per-person target of incline walk minutes a week
+  (Monday to Sunday). The Daily log card shows the shown day's week so far: minutes against the
+  target with a bar, how many walks, and how many were ticked without minutes. Tracking only: it
+  earns no points.
 - **Progress** subtabs Lifts · Accessories · Training · Weight · Habits. Weight: all three people on one chart, toggle
   people, range 4 weeks / 12 weeks / 6 months / 1 year / all, daily points or 7-day average, lb or
   kg, absolute or % change since the start of the range. Habits: a month calendar per person and

@@ -7,6 +7,7 @@ import {
   periodStart,
   rank,
   targetOn,
+  walkWeek,
 } from './points.js';
 import type { DayLog, Session, Target } from './schemas.js';
 
@@ -200,5 +201,40 @@ describe('leaderboard helpers', () => {
       '2026-11-30',
       '2026-12-01',
     ]);
+  });
+});
+
+describe('walkWeek', () => {
+  it('adds up the incline walks of the Monday-to-Sunday week, with the target at its end', () => {
+    // 2026-11-20 is a Friday: its week is November 16 to 22.
+    const walk = (date: string, minutes?: number, done = true) =>
+      day({ date, inclineWalk: minutes === undefined ? { done } : { done, minutes } });
+    const days = [
+      walk('2026-11-15', 40), // the Sunday before
+      walk('2026-11-16', 30),
+      walk('2026-11-18'), // ticked, no minutes
+      walk('2026-11-19', 20, false), // not done
+      walk('2026-11-22', 25),
+      walk('2026-11-23', 50), // the Monday after
+      day({ date: '2026-11-17', steps: 9000 }),
+    ];
+    const targets: Target[] = [
+      { athleteId: 'a', effectiveFrom: '2026-11-01', inclineWalkWeekMinutes: 120 },
+      { athleteId: 'a', effectiveFrom: '2026-11-21', inclineWalkWeekMinutes: 150 },
+    ];
+    expect(walkWeek(days, targets, DAY)).toEqual({
+      from: '2026-11-16',
+      minutes: 55,
+      walks: 3,
+      withoutMinutes: 1,
+      target: 150,
+    });
+    expect(walkWeek([], [], DAY)).toEqual({
+      from: '2026-11-16',
+      minutes: 0,
+      walks: 0,
+      withoutMinutes: 0,
+      target: null,
+    });
   });
 });
