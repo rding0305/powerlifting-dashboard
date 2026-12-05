@@ -4,6 +4,7 @@ import {
   blockEnd,
   copyWeek,
   moveDay,
+  moveDayWork,
   nextBlockFrom,
   progress,
   removeDay,
@@ -309,5 +310,20 @@ describe('repeating a week', () => {
   it('never grows a block past 20 weeks', () => {
     const full: Block = { ...block, weeks: 20 };
     expect(repeatWeek(full, 1, newId)).toBe(full);
+  });
+});
+
+describe('reordering days', () => {
+  it('trades a day’s exercises with the next or previous day, keeping dates and numbers', () => {
+    const down = moveDayWork(block, 1, 1, 1);
+    expect(down.days.map((d) => [d.week, d.day, d.date, d.items[0]?.id])).toEqual([
+      [1, 1, '2026-11-23', 'p2'],
+      [1, 2, '2026-11-25', 'p1'],
+      [2, 1, '2026-11-30', undefined],
+    ]);
+    expect(moveDayWork(down, 1, 2, -1).days).toEqual(block.days);
+    // Not past the week's first or last day.
+    expect(moveDayWork(block, 1, 1, -1)).toBe(block);
+    expect(moveDayWork(block, 1, 2, 1)).toBe(block);
   });
 });

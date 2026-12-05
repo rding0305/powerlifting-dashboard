@@ -114,18 +114,22 @@ export function draftFromPlan(
 }
 
 /**
- * A draft lined up with its planned day: each planned exercise in plan order, with what was
- * logged for it, or its planned sets (not done) when nothing was logged yet, so saving partway
- * and editing later keeps the rest of the day. An exercise added by hand that is on the plan,
- * and has no planned line logged, takes that line. Exercises not on the plan follow. Applying
- * it again changes nothing.
+ * A draft lined up with its planned day: every planned exercise shows, with what was logged for
+ * it, or its planned sets (not done) when nothing was logged yet, so saving partway and editing
+ * later keeps the rest of the day. An exercise added by hand that is on the plan, and has no
+ * planned line logged, takes that line. The draft keeps its own order (the order things were
+ * done or moved to); a planned exercise not in it yet goes right after the one before it in the
+ * plan. Applying it again changes nothing.
  */
 export function withPlan(d: Draft, ref: PlannedRef | null, unit: Unit): Draft {
   if (!ref) return d;
   const onPlan = new Set(ref.day.items.map((p) => p.id));
   const rest = [...d.entries];
-  const entries: DraftEntry[] = [];
-  for (const p of ref.day.items) {
+  // Each draft entry linked to its plan line, and which line (by plan position) it belongs to.
+  const linked = new Map<DraftEntry, DraftEntry>();
+  const lineOf = new Map<DraftEntry, number>();
+  const missing: { at: number; entry: DraftEntry }[] = [];
+  ref.day.items.forEach((p, at) => {
     // A swap whose plan line was since changed to the same exercise now just follows the plan.
     let mine = rest.filter(
       (e) => e.prescriptionId === p.id || (e.replaces === p.id && e.exerciseId === p.exerciseId),
@@ -140,23 +144,45 @@ export function withPlan(d: Draft, ref: PlannedRef | null, unit: Unit): Draft {
       if (byHand) mine = [byHand];
     }
     for (const e of [...mine, ...swaps]) rest.splice(rest.indexOf(e), 1);
-    const followed = mine.map((e) => ({ ...unlinked(e), prescriptionId: p.id, planned: p }));
-    entries.push(
-      ...(mine.length > 0 || swaps.length > 0
-        ? [...followed, ...swaps.map((e) => ({ ...e, planned: p }))]
-        : [
-            {
-              key: key(),
-              exerciseId: p.exerciseId,
-              prescriptionId: p.id,
-              planned: p,
-              sets: setsFor(p, unit),
-              note: '',
-            },
-          ]),
-    );
+    for (const e of mine) linked.set(e, { ...unlinked(e), prescriptionId: p.id, planned: p });
+    for (const e of swaps) linked.set(e, { ...e, planned: p });
+    for (const e of [...mine, ...swaps]) lineOf.set(e, at);
+    if (mine.length === 0 && swaps.length === 0) {
+      missing.push({
+        at,
+        entry: {
+          key: key(),
+          exerciseId: p.exerciseId,
+          prescriptionId: p.id,
+          planned: p,
+          sets: setsFor(p, unit),
+          note: '',
+        },
+      });
+    }
+  });
+  const out = d.entries.map((e) => ({ entry: linked.get(e) ?? e, at: lineOf.get(e) }));
+  for (const m of missing) {
+    // After the last entry of an earlier plan line; first if there is none.
+    let after = -1;
+    out.forEach((o, i) => {
+      if (o.at !== undefined && o.at < m.at) after = i;
+    });
+    out.splice(after + 1, 0, { entry: m.entry, at: m.at });
   }
-  return { ...d, entries: [...entries, ...rest] };
+  return { ...d, entries: out.map((o) => o.entry) };
+}
+
+/** Move an exercise one place up (-1) or down (1); past either end, the draft is unchanged. */
+export function moveEntry(d: Draft, entryKey: string, by: -1 | 1): Draft {
+  const from = d.entries.findIndex((e) => e.key === entryKey);
+  const to = from + by;
+  if (from < 0 || to < 0 || to >= d.entries.length) return d;
+  const entries = [...d.entries];
+  const [entry] = entries.splice(from, 1);
+  if (!entry) return d;
+  entries.splice(to, 0, entry);
+  return { ...d, entries };
 }
 
 /** A draft to edit a saved session: every saved set counts as done. */

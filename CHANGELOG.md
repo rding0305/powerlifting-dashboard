@@ -7,6 +7,9 @@ All notable changes to this project are recorded here, in
 
 ### Added
 
+- Reorder: in Log, move an exercise up or down during a session (the order is kept when the
+  session is saved and reopened); in Plan, move exercises down as well as up, and move a day up
+  or down to trade its exercises with the day next to it (dates stay; logged days don't move).
 - Plan → block editor: Repeat week puts a copy of the week right after it, same loads and reps,
   and moves the later weeks back a week. Refused when a later week has logged sessions.
 - More → Exercises: merge an exercise into another when one movement was logged under two names.

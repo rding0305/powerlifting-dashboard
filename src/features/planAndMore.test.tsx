@@ -350,6 +350,74 @@ describe('Block editor safeguards', () => {
     });
   });
 
+  it('moves exercises up and down in a day, and swaps a week’s days unless one is logged', async () => {
+    const two = {
+      ...base,
+      exercises: [...base.exercises, { id: 'bp', data: { ...exercise('Bench'), lift: 'bench' } }],
+      blocks: [
+        {
+          id: 'b2',
+          data: {
+            ...block('Mesocycle 4', '2026-11-02', 'active'),
+            daysPerWeek: 3,
+            days: [
+              {
+                week: 1,
+                day: 1,
+                date: '2026-11-02',
+                items: [rx, { ...rx, id: 'rx2', exerciseId: 'bp' }],
+              },
+              {
+                week: 1,
+                day: 2,
+                date: '2026-11-04',
+                items: [{ ...rx, id: 'rx3', exerciseId: 'bp' }],
+              },
+              { week: 1, day: 3, date: '2026-11-06', items: [] },
+            ],
+          },
+        },
+      ],
+    };
+    const calls = stubApi(two, [
+      {
+        id: 's3',
+        data: {
+          athleteId: 'a1',
+          date: '2026-11-06',
+          planned: { blockId: 'b2', week: 1, day: 3 },
+          type: 'normal',
+          entries: [],
+          createdAt: '2026-11-06T20:00:00.000Z',
+        },
+      },
+    ]);
+    window.history.pushState({}, '', '/plan/b2?view=edit');
+    const { container } = render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Move Squat down' }));
+    expect(screen.queryByRole('button', { name: 'Move Squat down' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Move Squat up' })).toBeVisible();
+
+    // Day 3 is logged: day 2 can go up but not down, and day 3 can't move.
+    expect(screen.queryByRole('button', { name: 'Move day 1 up' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Move day 2 down' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Move day 3/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Move day 2 up' }));
+    await expectNoAxeViolations(container);
+    await user.click(screen.getByRole('button', { name: 'Save block' }));
+    const days = (
+      saved(calls)[0] as {
+        data: { days: { day: number; date: string; items: { id: string }[] }[] };
+      }
+    ).data.days;
+    expect(days.map((d) => [d.day, d.date, d.items.map((x) => x.id)])).toEqual([
+      [1, '2026-11-02', ['rx3']],
+      [2, '2026-11-04', ['rx2', 'rx1']],
+      [3, '2026-11-06', []],
+    ]);
+  });
+
   it('repeats a week right after it, but not when a later week has logged sessions', async () => {
     const logged = (week: number) => ({
       id: `s${String(week)}`,

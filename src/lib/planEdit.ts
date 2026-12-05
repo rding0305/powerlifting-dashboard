@@ -206,6 +206,25 @@ export function repeatWeek(block: Block, week: number, newId: IdMaker): Block {
   return { ...block, weeks: block.weeks + 1, days };
 }
 
+/**
+ * Reorder a week's days: day `day` trades its exercises with the day before (-1) or after (1)
+ * it in the week. Dates, day numbers and skips stay put (sessions and Today follow them), so the
+ * workouts change places. The caller refuses when either day has a logged session.
+ */
+export function moveDayWork(block: Block, week: number, day: number, by: -1 | 1): Block {
+  const inWeek = block.days.filter((d) => d.week === week).sort((a, b) => a.day - b.day);
+  const at = inWeek.findIndex((d) => d.day === day);
+  const here = inWeek[at];
+  const there = inWeek[at + by];
+  if (!here || !there) return block;
+  return {
+    ...block,
+    days: block.days.map((d) =>
+      d === here ? { ...d, items: there.items } : d === there ? { ...d, items: here.items } : d,
+    ),
+  };
+}
+
 /** Remove a day; later days in the week keep their numbers (sessions point at them). */
 export function removeDay(block: Block, week: number, day: number): Block {
   return { ...block, days: block.days.filter((d) => !(d.week === week && d.day === day)) };

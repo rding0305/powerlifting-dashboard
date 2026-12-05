@@ -26,6 +26,7 @@ import {
   phoneCopy,
   sessionForPlanned,
   swapEntry,
+  moveEntry,
   toSession,
   withPlan,
   withUnit,
@@ -453,6 +454,11 @@ function LogEditor({
             onSwap={(exerciseId) => {
               update(swapEntry(draft, entry.key, exerciseId));
             }}
+            onMove={(by) => {
+              update(moveEntry(draft, entry.key, by));
+            }}
+            isFirst={draft.entries[0]?.key === entry.key}
+            isLast={draft.entries.at(-1)?.key === entry.key}
             unit={unit}
             last={lastTime(data.sessions, draft.athleteId, entry.exerciseId, draft.date)}
             onChange={(fn) => {
@@ -732,6 +738,9 @@ function EntryCard({
   plannedName,
   choices,
   onSwap,
+  onMove,
+  isFirst,
+  isLast,
   unit,
   last,
   onChange,
@@ -743,6 +752,10 @@ function EntryCard({
   plannedName: string | undefined;
   choices: { id: string; data: Exercise }[];
   onSwap: (exerciseId: string) => void;
+  /** Move this exercise one place up (-1) or down (1). */
+  onMove: (by: -1 | 1) => void;
+  isFirst: boolean;
+  isLast: boolean;
   unit: 'lb' | 'kg';
   last: ReturnType<typeof lastTime>;
   onChange: (fn: (e: DraftEntry) => DraftEntry) => void;
@@ -786,6 +799,28 @@ function EntryCard({
           </p>
         </div>
         <div className="flex gap-1">
+          {!isFirst && (
+            <Button
+              kind="quiet"
+              aria-label={`Move ${exercise?.name ?? 'exercise'} up`}
+              onClick={() => {
+                onMove(-1);
+              }}
+            >
+              ↑
+            </Button>
+          )}
+          {!isLast && (
+            <Button
+              kind="quiet"
+              aria-label={`Move ${exercise?.name ?? 'exercise'} down`}
+              onClick={() => {
+                onMove(1);
+              }}
+            >
+              ↓
+            </Button>
+          )}
           {canSwap && !swapping && (
             <Button
               kind="quiet"

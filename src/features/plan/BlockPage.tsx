@@ -14,7 +14,15 @@ import { Segmented } from '../../app/Segmented';
 import { Button, Page, Problem } from '../../app/ui';
 import { formatDay, todayIn } from '../../lib/dates';
 import { accessoryRows, dayGrid, liftRows } from '../../lib/planViews';
-import { addDay, copyWeek, removeDay, removeWeek, repeatWeek, setDay } from '../../lib/planEdit';
+import {
+  addDay,
+  copyWeek,
+  moveDayWork,
+  removeDay,
+  removeWeek,
+  repeatWeek,
+  setDay,
+} from '../../lib/planEdit';
 import {
   blockSchema,
   BLOCK_TYPES,
@@ -254,6 +262,23 @@ function BlockEditor({
   const weekLocked = [...loggedWeeks].some((w) => w >= week);
   // Repeating moves the weeks after this one, and sessions point at week numbers.
   const laterLogged = [...loggedWeeks].some((w) => w > week);
+  // A day trades its exercises with a neighbour, unless either is logged (its sets followed them).
+  const dayMoves = (i: number) => {
+    const here = days[i];
+    const can = (other: PlannedDay | undefined) =>
+      here !== undefined &&
+      other !== undefined &&
+      editing === null &&
+      loggedOn(here.week, here.day) === null &&
+      loggedOn(other.week, other.day) === null;
+    const go = (by: -1 | 1) => () => {
+      if (here) change(moveDayWork(draft, here.week, here.day, by));
+    };
+    return {
+      ...(can(days[i - 1]) ? { up: go(-1) } : {}),
+      ...(can(days[i + 1]) ? { down: go(1) } : {}),
+    };
+  };
 
   return (
     <Page title={draft.name || 'Block'}>
@@ -361,7 +386,7 @@ function BlockEditor({
         ))}
       </div>
 
-      {days.map((d) => (
+      {days.map((d, i) => (
         <DayCard
           key={`${String(d.week)}-${String(d.day)}`}
           day={d}
@@ -380,6 +405,7 @@ function BlockEditor({
           onRemove={() => {
             change(removeDay(draft, d.week, d.day));
           }}
+          onMove={dayMoves(i)}
         />
       ))}
       {days.length === 0 && <p className="text-iron-2">No days in week {week} yet.</p>}
@@ -538,6 +564,7 @@ function DayCard({
   blockId,
   loggedId,
   dirty,
+  onMove,
 }: {
   day: PlannedDay;
   unit: 'lb' | 'kg';
@@ -555,6 +582,8 @@ function DayCard({
   loggedId: string | null;
   /** The plan has unsaved changes, which leaving for Log would lose. */
   dirty: boolean;
+  /** Trade this day's exercises with the day before or after; absent where it can't move. */
+  onMove: { up?: () => void; down?: () => void };
 }) {
   const logged = loggedId !== null;
   const headingId = useId();
@@ -581,6 +610,20 @@ function DayCard({
           ) : null}
         </h2>
         <div className="flex items-end gap-2">
+          {onMove.up && (
+            <Button kind="quiet" aria-label={`Move day ${String(day.day)} up`} onClick={onMove.up}>
+              ↑
+            </Button>
+          )}
+          {onMove.down && (
+            <Button
+              kind="quiet"
+              aria-label={`Move day ${String(day.day)} down`}
+              onClick={onMove.down}
+            >
+              ↓
+            </Button>
+          )}
           <div>
             <label htmlFor={dateId} className="sr-only">
               Date of day {day.day}
@@ -653,6 +696,17 @@ function DayCard({
                       }}
                     >
                       ↑
+                    </Button>
+                  )}
+                  {i < day.items.length - 1 && (
+                    <Button
+                      kind="quiet"
+                      aria-label={`Move ${names.get(p.exerciseId) ?? 'exercise'} down`}
+                      onClick={() => {
+                        move(i, 1);
+                      }}
+                    >
+                      ↓
                     </Button>
                   )}
                   <Button

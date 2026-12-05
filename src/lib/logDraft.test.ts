@@ -9,6 +9,7 @@ import {
   phoneCopy,
   sessionForPlanned,
   swapEntry,
+  moveEntry,
   toSession,
   withPlan,
   withUnit,
@@ -131,7 +132,7 @@ describe('withPlan', () => {
     expect(must(d.entries[1]).planned?.id).toBe('rx2');
   });
 
-  it('links an exercise added by hand to its planned line, and keeps extras after the plan', () => {
+  it('links an exercise added by hand to its planned line, keeping the order it was logged in', () => {
     const d = withPlan(
       draftFromSession(
         's1',
@@ -144,15 +145,32 @@ describe('withPlan', () => {
       ref,
       'lb',
     );
+    // The plan line not logged yet goes after the one before it in the plan.
     expect(d.entries.map((e) => [e.exerciseId, e.prescriptionId])).toEqual([
+      ['curl', undefined],
       ['sq', 'rx1'],
       ['pu', 'rx2'],
-      ['curl', undefined],
     ]);
-    expect(must(d.entries[0]).sets.map((s) => s.done)).toEqual([true]);
+    expect(must(d.entries[1]).sets.map((s) => s.done)).toEqual([true]);
     const r = toSession(d, 'lb', (id) => id === 'pu');
     if (!r.ok) throw new Error(r.reason);
-    expect(r.session.entries.map((e) => e.prescriptionId)).toEqual(['rx1', undefined]);
+    expect(r.session.entries.map((e) => e.prescriptionId)).toEqual([undefined, 'rx1']);
+  });
+
+  it('keeps exercises in the order they were moved to', () => {
+    const d = withPlan(
+      draftFromSession(
+        's1',
+        saved([
+          { exerciseId: 'pu', prescriptionId: 'rx2', sets: [{ ...set, load: null }] },
+          { exerciseId: 'sq', prescriptionId: 'rx1', sets: [set] },
+        ]),
+        'lb',
+      ),
+      ref,
+      'lb',
+    );
+    expect(d.entries.map((e) => e.prescriptionId)).toEqual(['rx2', 'rx1']);
   });
 
   it('leaves a draft alone without a plan, and changes nothing the second time', () => {
@@ -162,6 +180,18 @@ describe('withPlan', () => {
     expect(withPlan(once, ref, 'lb').entries.map((e) => e.key)).toEqual(
       once.entries.map((e) => e.key),
     );
+  });
+});
+
+describe('moveEntry', () => {
+  it('moves an exercise up or down one place, and not past either end', () => {
+    const d = draftFromPlan('a', '2026-11-26', ref, 'lb');
+    const [first, second] = d.entries.map((e) => e.key);
+    const down = moveEntry(d, must(first), 1);
+    expect(down.entries.map((e) => e.key)).toEqual([second, first]);
+    expect(moveEntry(down, must(first), -1).entries.map((e) => e.key)).toEqual([first, second]);
+    expect(moveEntry(d, must(first), -1)).toBe(d);
+    expect(moveEntry(d, must(second), 1)).toBe(d);
   });
 });
 

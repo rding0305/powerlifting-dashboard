@@ -337,6 +337,60 @@ describe('Today and Log', () => {
     ).toBe(true);
   });
 
+  it('moves exercises up and down in a session, and keeps the order on coming back', async () => {
+    const calls = stubApi({
+      ...withPlan,
+      exercises: [
+        ...withPlan.exercises,
+        {
+          id: 'lat',
+          data: {
+            name: 'Lateral Raise',
+            aliases: [],
+            role: 'accessory',
+            primary: ['side-delts'],
+            secondary: [],
+            loadType: 'dumbbell',
+            defaultUnit: 'lb',
+          },
+        },
+      ],
+    });
+    window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+    render(<App />);
+    const user = userEvent.setup();
+    await user.selectOptions(
+      await screen.findByRole('combobox', { name: 'Add an exercise' }),
+      'Lateral Raise',
+    );
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    const order = () =>
+      screen
+        .getAllByRole('heading', { level: 2 })
+        .map((h) => h.textContent)
+        .filter((t) => t === 'Squat' || t === 'Lateral Raise');
+    expect(order()).toEqual(['Squat', 'Lateral Raise']);
+    // The first can't go up, the last can't go down.
+    expect(screen.queryByRole('button', { name: 'Move Squat up' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Move Lateral Raise down' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Move Lateral Raise up' }));
+    expect(order()).toEqual(['Lateral Raise', 'Squat']);
+
+    // The squat's first set, now the second card.
+    const done = screen.getAllByRole('button', { name: 'Set 1 done' })[1];
+    if (!done) throw new Error('no squat set');
+    await user.click(done);
+    await waitFor(() => {
+      expect(calls.some((c) => c.path === '/api/edit/save')).toBe(true);
+    });
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Today' }),
+    );
+    await user.click(await screen.findByRole('link', { name: 'Edit this session' }));
+    await screen.findByRole('button', { name: 'Move Squat up' });
+    expect(order()).toEqual(['Lateral Raise', 'Squat']);
+  });
+
   it('keeps a planned day open on its own athlete when it was opened from another tab', async () => {
     stubApi(withPlan);
     window.localStorage.setItem('athlete', 'a2');
