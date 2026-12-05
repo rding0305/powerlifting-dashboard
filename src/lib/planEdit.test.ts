@@ -8,6 +8,7 @@ import {
   progress,
   removeDay,
   removeWeek,
+  repeatWeek,
   skipDay,
   swapExercise,
   swapTargets,
@@ -258,5 +259,55 @@ describe('swapping an exercise in the plan', () => {
 
   it('finds nothing for a line that is no longer in the plan', () => {
     expect(swapTargets(plan, 2, 3, 'gone', 'later', none)).toEqual([]);
+  });
+});
+
+describe('repeating a week', () => {
+  const three: Block = {
+    ...block,
+    weeks: 3,
+    days: [
+      { week: 1, day: 1, date: '2026-11-23', items: [rx()], skipped: { reason: 'sick' } },
+      ...block.days.slice(1),
+      { week: 3, day: 1, date: '2026-12-07', items: [rx({ id: 'p3' })] },
+      { week: 3, day: 2, items: [] },
+    ],
+  };
+
+  it('puts a copy of the week right after it and moves later weeks back one, a week later', () => {
+    const b = repeatWeek(three, 1, newId);
+    expect(b.weeks).toBe(4);
+    expect(b.days.map((d) => [d.week, d.day, d.date])).toEqual([
+      [1, 1, '2026-11-23'],
+      [1, 2, '2026-11-25'],
+      [2, 1, '2026-11-30'],
+      [2, 2, '2026-12-02'],
+      [3, 1, '2026-12-07'],
+      [4, 1, '2026-12-14'],
+      [4, 2, undefined],
+    ]);
+    // The copy has the same loads and reps, fresh ids, and no skip.
+    const copy = b.days[2];
+    const withoutId = (p: Prescription) => ({ ...p, id: '' });
+    expect(copy?.items.map(withoutId)).toEqual([withoutId(rx())]);
+    expect(copy?.items[0]?.id).not.toBe('p1');
+    expect(copy?.skipped).toBeUndefined();
+    // The repeated week itself is the same objects, untouched.
+    expect(b.days[0]).toBe(three.days[0]);
+    expect(b.days[5]?.items).toBe(three.days[3]?.items);
+  });
+
+  it('repeats the last week at the end', () => {
+    const b = repeatWeek(three, 3, newId);
+    expect(b.weeks).toBe(4);
+    expect(b.days.slice(-2).map((d) => [d.week, d.day, d.date])).toEqual([
+      [4, 1, '2026-12-14'],
+      [4, 2, undefined],
+    ]);
+  });
+
+  it('never grows a block past 20 weeks', () => {
+    const full: Block = { ...block, weeks: 20 };
+    expect(repeatWeek(full, 1, newId)).toBe(full);
   });
 });

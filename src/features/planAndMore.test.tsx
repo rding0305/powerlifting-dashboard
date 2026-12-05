@@ -350,6 +350,57 @@ describe('Block editor safeguards', () => {
     });
   });
 
+  it('repeats a week right after it, but not when a later week has logged sessions', async () => {
+    const logged = (week: number) => ({
+      id: `s${String(week)}`,
+      data: {
+        athleteId: 'a1',
+        date: '2026-11-02',
+        planned: { blockId: 'b2', week, day: 1 },
+        type: 'normal',
+        entries: [],
+        createdAt: '2026-11-02T20:00:00.000Z',
+      },
+    });
+    const calls = stubApi(base, [logged(1)]);
+    window.history.pushState({}, '', '/plan/b2?view=edit');
+    const { container } = render(<App />);
+    const user = userEvent.setup();
+    // A session in the week itself doesn't stop a repeat.
+    await user.click(await screen.findByRole('button', { name: 'Repeat week 1' }));
+    expect(screen.getByRole('button', { name: 'Week 2' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Week 3' })).toBeVisible();
+    await expectNoAxeViolations(container);
+    await user.click(screen.getByRole('button', { name: 'Save block' }));
+    const days = (saved(calls)[0] as { data: { weeks: number; days: Record<string, unknown>[] } })
+      .data;
+    expect(days.weeks).toBe(3);
+    expect(days.days).toMatchObject([
+      { week: 1, day: 1, date: '2026-11-02', items: [{ id: 'rx1', sets: rx.sets }] },
+      { week: 2, day: 1, date: '2026-11-09', items: [{ sets: rx.sets, load: rx.load }] },
+    ]);
+  });
+
+  it('refuses to repeat a week when a later week has a logged session', async () => {
+    stubApi(base, [
+      {
+        id: 's2',
+        data: {
+          athleteId: 'a1',
+          date: '2026-11-09',
+          planned: { blockId: 'b2', week: 2, day: 1 },
+          type: 'normal',
+          entries: [],
+          createdAt: '2026-11-09T20:00:00.000Z',
+        },
+      },
+    ]);
+    window.history.pushState({}, '', '/plan/b2?view=edit');
+    render(<App />);
+    expect(await screen.findByRole('button', { name: 'Repeat week 1' })).toBeDisabled();
+    expect(screen.getByText(/Week 1 can’t be repeated or removed/)).toBeVisible();
+  });
+
   it('shows what was last logged of each exercise while planning the next week', async () => {
     const twoWeeks = {
       ...base,

@@ -176,6 +176,36 @@ export function removeWeek(block: Block, week: number): Block {
   return { ...block, weeks: block.weeks - 1, days };
 }
 
+/**
+ * Do a week again: a copy of it (same loads and reps, fresh ids, no skips) goes right after it,
+ * dated a week later, and later weeks move back one and a week later. The inverse of removeWeek,
+ * and like it the caller refuses when a later week has a logged session. At most 20 weeks.
+ */
+export function repeatWeek(block: Block, week: number, newId: IdMaker): Block {
+  if (block.weeks >= 20) return block;
+  const later = (d: PlannedDay): PlannedDay => ({
+    ...d,
+    week: d.week + 1,
+    ...(d.date ? { date: addDays(d.date, 7) } : {}),
+  });
+  const copies = block.days
+    .filter((d) => d.week === week)
+    .map(({ week: w, day, date, items }) =>
+      later({
+        week: w,
+        day,
+        ...(date ? { date } : {}),
+        items: items.map((p) => ({ ...p, id: newId() })),
+      }),
+    );
+  const days = [
+    ...block.days.filter((d) => d.week <= week),
+    ...copies,
+    ...block.days.filter((d) => d.week > week).map(later),
+  ].sort((a, b) => a.week - b.week || a.day - b.day);
+  return { ...block, weeks: block.weeks + 1, days };
+}
+
 /** Remove a day; later days in the week keep their numbers (sessions point at them). */
 export function removeDay(block: Block, week: number, day: number): Block {
   return { ...block, days: block.days.filter((d) => !(d.week === week && d.day === day)) };

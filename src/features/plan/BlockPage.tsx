@@ -14,7 +14,7 @@ import { Segmented } from '../../app/Segmented';
 import { Button, Page, Problem } from '../../app/ui';
 import { formatDay, todayIn } from '../../lib/dates';
 import { accessoryRows, dayGrid, liftRows } from '../../lib/planViews';
-import { addDay, copyWeek, removeDay, removeWeek, setDay } from '../../lib/planEdit';
+import { addDay, copyWeek, removeDay, removeWeek, repeatWeek, setDay } from '../../lib/planEdit';
 import {
   blockSchema,
   BLOCK_TYPES,
@@ -252,6 +252,8 @@ function BlockEditor({
   const loggedWeeks = new Set(logged.flatMap((x) => (x.data.planned ? [x.data.planned.week] : [])));
   // Removing a week renumbers the ones after it, and sessions point at week numbers.
   const weekLocked = [...loggedWeeks].some((w) => w >= week);
+  // Repeating moves the weeks after this one, and sessions point at week numbers.
+  const laterLogged = [...loggedWeeks].some((w) => w > week);
 
   return (
     <Page title={draft.name || 'Block'}>
@@ -399,6 +401,16 @@ function BlockEditor({
         >
           Add a week
         </Button>
+        <Button
+          kind="quiet"
+          disabled={laterLogged || editing !== null || draft.weeks >= 20}
+          onClick={() => {
+            change(repeatWeek(draft, week, newId));
+            setWeek(week + 1);
+          }}
+        >
+          Repeat week {week}
+        </Button>
         {draft.weeks > 1 && (
           <Button
             kind="subtle"
@@ -412,11 +424,22 @@ function BlockEditor({
           </Button>
         )}
       </div>
-      {draft.weeks > 1 && weekLocked && (
+      {laterLogged ? (
         <p className="text-small text-iron-2">
-          Week {week} can’t be removed: it or a later week has logged sessions.
+          Week {week} can’t be repeated or removed: a later week has logged sessions.
         </p>
+      ) : (
+        draft.weeks > 1 &&
+        weekLocked && (
+          <p className="text-small text-iron-2">
+            Week {week} can’t be removed: it has logged sessions.
+          </p>
+        )
       )}
+      <p className="text-small text-iron-2">
+        Repeat puts a copy of week {week} right after it, same loads and reps, and moves the later
+        weeks back a week.
+      </p>
 
       <CopyWeekForm
         key={week}

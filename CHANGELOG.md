@@ -7,6 +7,8 @@ All notable changes to this project are recorded here, in
 
 ### Added
 
+- Plan → block editor: Repeat week puts a copy of the week right after it, same loads and reps,
+  and moves the later weeks back a week. Refused when a later week has logged sessions.
 - More → Exercises: merge an exercise into another when one movement was logged under two names.
   Every logged set and plan line moves to the kept exercise, so Last time, Progress and reports
   read one history; the old name stays as another name for it.
