@@ -113,7 +113,7 @@ function GridDay({
             <tr className="text-iron-2">
               <th
                 scope="col"
-                className="sticky left-0 z-10 bg-surface pr-2 text-left align-bottom font-normal"
+                className="sticky left-0 z-[1] bg-surface pr-2 text-left align-bottom font-normal"
               >
                 Exercise
               </th>
@@ -141,7 +141,7 @@ function GridDay({
               <tr key={i}>
                 <th
                   scope="row"
-                  className="sticky left-0 z-10 max-w-32 bg-surface py-1 pr-2 text-left align-top font-semibold"
+                  className="sticky left-0 z-[1] max-w-32 bg-surface py-1 pr-2 text-left align-top font-semibold"
                 >
                   {r.label}
                 </th>
@@ -188,7 +188,7 @@ function GridDay({
               </tr>
             ))}
             <tr>
-              <th scope="row" className="sticky left-0 z-10 bg-surface pr-2 text-left">
+              <th scope="row" className="sticky left-0 z-[1] bg-surface pr-2 text-left">
                 <span className="sr-only">Add</span>
               </th>
               {weeks.map(({ week, planned }) => (
