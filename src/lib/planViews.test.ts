@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accessoryRows, dayGrid, liftRows } from './planViews.js';
+import { accessoryRows, dayGrid, editGrid, liftRows } from './planViews.js';
 import type { Block, Exercise, Prescription, Session } from './schemas.js';
 
 const lb = (value: number) => ({ value, unit: 'lb' as const });
@@ -405,5 +405,62 @@ describe('accessoryRows', () => {
       planned: false,
       added: true,
     });
+  });
+});
+
+describe('editGrid', () => {
+  const names = new Map([
+    ['sq', 'Squat'],
+    ['psq', 'Paused Squat'],
+    ['row', 'DB Row'],
+  ]);
+
+  it('lines each day up by position, a column per week, with the change in top weight', () => {
+    const [day1, day2] = editGrid(block, names, 'lb');
+    expect(day1?.weeks.map((w) => [w.week, w.planned?.date])).toEqual([
+      [1, '2026-11-02'],
+      [2, '2026-11-09'],
+      [3, '2026-11-16'],
+    ]);
+    expect(day1?.rows.map((r) => r.label)).toEqual(['Squat', 'Squat', 'DB Row']);
+    expect(day1?.rows[0]?.cells.map((c) => [c.text, c.change])).toEqual([
+      ['4 singles, work up', null],
+      ['1 @ 190', null],
+      ['1 @ 195', '+5'],
+    ]);
+    expect(day1?.rows[1]?.cells.map((c) => [c.text, c.change])).toEqual([
+      ['4 × 3 @ 180', null],
+      ['4 × 3 @ 182.5', '+2.5'],
+      ['6 × 2 @ 185', '+2.5'],
+    ]);
+    expect(day1?.rows[2]?.cells.map((c) => c.item?.id ?? null)).toEqual(['c', null, null]);
+    expect(day2?.rows[0]?.cells.map((c) => c.text)).toEqual([
+      '4 × 3 @ 160',
+      '4 × 3 @ 162.5',
+      '6 × 2 @ 165',
+    ]);
+  });
+
+  it('names a cell whose exercise differs from its row, and compares only the same exercise', () => {
+    const swapped: Block = {
+      ...block,
+      days: block.days.map((d) =>
+        d.week === 2 && d.day === 2 ? { ...d, items: [rx('g', 'row', 2, 8, 120)] } : d,
+      ),
+    };
+    const day2 = editGrid(swapped, names, 'lb')[1];
+    expect(day2?.rows[0]?.cells.map((c) => [c.other, c.change])).toEqual([
+      [null, null],
+      ['DB Row', null],
+      [null, null],
+    ]);
+  });
+
+  it('marks a week without that day', () => {
+    const short: Block = {
+      ...block,
+      days: block.days.filter((d) => !(d.week === 3 && d.day === 2)),
+    };
+    expect(editGrid(short, names, 'lb')[1]?.weeks[2]).toEqual({ week: 3, planned: null });
   });
 });

@@ -7,6 +7,9 @@ All notable changes to this project are recorded here, in
 
 ### Added
 
+- Weeks side by side in the block editor: Edit → Layout → "Weeks side by side" shows each day as
+  a grid with a column per week; tap a cell to edit it there, with the change in top weight from
+  the week before. The choice is remembered on the device.
 - Weight per set in the block editor: "Load as → Per set" gives each set its own weight (e.g. a
   work-up 410, 430, 450). Today, the plan views and the log prefill show each set's weight.
 - Weekly incline walk target: set minutes a week in More → Targets; Today's Daily log shows this

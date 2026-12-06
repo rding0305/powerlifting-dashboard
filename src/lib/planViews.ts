@@ -345,3 +345,65 @@ export function accessoryRows(
   }
   return [...rows.values()].sort((a, b) => a.day - b.day);
 }
+
+export interface EditGridCell {
+  week: number;
+  /** The exercise planned in this row that week, or null (a shorter day, or no such day). */
+  item: Prescription | null;
+  /** The cell's exercise name when it isn't the row's. */
+  other: string | null;
+  /** "6 × 2 @ 272.5", or empty without an item. */
+  text: string;
+  /** The heaviest planned weight against the week before, same exercise: "+5", "−20", or null. */
+  change: string | null;
+}
+
+export interface EditGridDay {
+  day: number;
+  /** Each week's planned day with this number, or null when that week has none. */
+  weeks: { week: number; planned: PlannedDay | null }[];
+  /** Rows by position in the day: the first exercise of each week, then the second, and so on. */
+  rows: { label: string; cells: EditGridCell[] }[];
+}
+
+/**
+ * The block as an editing grid (coach, 2026-12-05): one table per day number, a row per position
+ * in the day, a column per week, so a progression can be planned across weeks side by side.
+ */
+export function editGrid(
+  block: Block,
+  names: ReadonlyMap<string, string>,
+  unit: Unit,
+): EditGridDay[] {
+  const weeks = Array.from({ length: block.weeks }, (_, i) => i + 1);
+  const dayNumbers = [...new Set(block.days.map((d) => d.day))].sort((a, b) => a - b);
+  const nameOf = (id: string) => names.get(id) ?? 'Unknown exercise';
+  return dayNumbers.map((day) => {
+    const planned = weeks.map((week) => ({
+      week,
+      planned: block.days.find((d) => d.week === week && d.day === day) ?? null,
+    }));
+    const length = Math.max(0, ...planned.map((w) => w.planned?.items.length ?? 0));
+    const rows = Array.from({ length }, (_, i) => {
+      const items = planned.map((w) => w.planned?.items[i] ?? null);
+      const first = items.find((x) => x !== null);
+      const cells = items.map((item, k): EditGridCell => {
+        const before = k > 0 ? (items[k - 1] ?? null) : null;
+        const top = item ? plannedTopWeight(item.load) : null;
+        const prev =
+          item && before?.exerciseId === item.exerciseId ? plannedTopWeight(before.load) : null;
+        const diff = top && prev ? round(inUnit(top, unit) - inUnit(prev, unit)) : 0;
+        return {
+          week: planned[k]?.week ?? k + 1,
+          item,
+          other:
+            item && first && item.exerciseId !== first.exerciseId ? nameOf(item.exerciseId) : null,
+          text: item ? compact(item, unit) : '',
+          change: diff === 0 ? null : `${diff > 0 ? '+' : '−'}${String(Math.abs(diff))}`,
+        };
+      });
+      return { label: first ? nameOf(first.exerciseId) : '', cells };
+    });
+    return { day, weeks: planned, rows };
+  });
+}

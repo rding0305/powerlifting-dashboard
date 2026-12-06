@@ -306,6 +306,100 @@ describe('Weight per set', () => {
   });
 });
 
+describe('Weeks side by side', () => {
+  const twoWeeks = {
+    ...base,
+    blocks: [
+      {
+        id: 'b3',
+        data: {
+          ...block('Mesocycle 5', '2026-11-02', 'active'),
+          days: [
+            { week: 1, day: 1, date: '2026-11-02', items: [rx] },
+            {
+              week: 2,
+              day: 1,
+              date: '2026-11-09',
+              items: [
+                { ...rx, id: 'rx2', load: { kind: 'weight', weight: { value: 275, unit: 'lb' } } },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  };
+
+  it('edits any week from one grid, shows the change on the week before, and remembers it', async () => {
+    const calls = stubApi(twoWeeks);
+    window.history.pushState({}, '', '/plan/b3?view=edit');
+    const { container, unmount } = render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('radio', { name: 'Weeks side by side' }));
+    const day = screen.getByRole('region', { name: 'Day 1' });
+    expect(within(day).getByRole('columnheader', { name: /Week 2/ })).toBeVisible();
+    expect(
+      within(day).getByRole('button', {
+        name: 'Week 2: Squat, 3 × 4 @ 275, +5 on the week before. Edit',
+      }),
+    ).toBeVisible();
+    await expectNoAxeViolations(container);
+
+    await user.click(within(day).getByRole('button', { name: /^Week 2: Squat/ }));
+    expect(within(day).getByRole('heading', { name: /^Week 2, .*: Squat$/ })).toBeVisible();
+    await user.clear(screen.getByLabelText('Sets'));
+    await user.type(screen.getByLabelText('Sets'), '5');
+    await user.clear(screen.getByLabelText('Load'));
+    await user.type(screen.getByLabelText('Load'), '280');
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(
+      within(day).getByRole('button', {
+        name: 'Week 2: Squat, 5 × 4 @ 280, +10 on the week before. Edit',
+      }),
+    ).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Save block' }));
+    const days = (saved(calls)[0] as { data: { days: { week: number; items: unknown[] }[] } }).data
+      .days;
+    expect(days.find((d) => d.week === 2)?.items[0]).toMatchObject({
+      id: 'rx2',
+      sets: 5,
+      load: { kind: 'weight', weight: { value: 280, unit: 'lb' } },
+    });
+    expect(days.find((d) => d.week === 1)?.items[0]).toMatchObject({ id: 'rx1', sets: 3 });
+
+    unmount();
+    render(<App />);
+    expect(await screen.findByRole('radio', { name: 'Weeks side by side' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+  });
+
+  it('adds to and removes from one week only', async () => {
+    const calls = stubApi(twoWeeks);
+    window.history.pushState({}, '', '/plan/b3?view=edit');
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('radio', { name: 'Weeks side by side' }));
+    await user.click(screen.getByRole('button', { name: 'Add an exercise to week 1 day 1' }));
+    await user.selectOptions(screen.getByLabelText('Exercise'), 'sq');
+    await user.type(screen.getByLabelText('Load'), '200');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByRole('button', { name: 'Week 1: Squat, 3 × 5 @ 200. Edit' })).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: /^Week 2: Squat/ }));
+    await user.click(screen.getByRole('button', { name: 'Remove from week 2' }));
+    expect(screen.queryByRole('button', { name: /^Week 2: Squat/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Save block' }));
+    const days = (saved(calls)[0] as { data: { days: { week: number; items: unknown[] }[] } }).data
+      .days;
+    expect(days.find((d) => d.week === 1)?.items).toHaveLength(2);
+    expect(days.find((d) => d.week === 2)?.items).toHaveLength(0);
+  });
+});
+
 describe('Block editor safeguards', () => {
   it('sends the block as loaded, and after a change elsewhere restarts from the latest', async () => {
     const calls = stubApi(base, [], [], [], (b) => {
