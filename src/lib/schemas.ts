@@ -413,3 +413,19 @@ export const noteSchema = z.strictObject({
   createdAt: z.iso.datetime(),
 });
 export type Note = z.infer<typeof noteSchema>;
+
+export const IDEA_STATUSES = ['parked', 'tried', 'dropped'] as const;
+
+/**
+ * A training idea parked for a later block instead of changing the plan mid-block (coach,
+ * 2026-12-06). Reports never read these: an idea isn't a fact about the athlete.
+ */
+export const ideaSchema = z.strictObject({
+  athleteId: recordIdSchema,
+  text: textSchema(500).pipe(z.string().min(1)),
+  status: z.enum(IDEA_STATUSES),
+  /** The day it was marked tried or dropped. */
+  decidedOn: isoDateSchema.optional(),
+  createdAt: z.iso.datetime(),
+});
+export type Idea = z.infer<typeof ideaSchema>;

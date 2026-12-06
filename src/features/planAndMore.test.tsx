@@ -193,6 +193,68 @@ describe('Plan', () => {
   });
 });
 
+describe('Parking lot', () => {
+  const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const idea = (text: string, createdAt: string, rest: object = {}) => ({
+    athleteId: 'a1',
+    text,
+    status: 'parked',
+    createdAt,
+    ...rest,
+  });
+  const withIdeas = {
+    ...base,
+    ideas: [
+      { id: 'i1', data: idea('Conventional as the main deadlift', ago(50)) },
+      { id: 'i2', data: idea('Cable lateral raises on Sunday', ago(3)) },
+      {
+        id: 'i3',
+        data: idea('Speed work', ago(90), { status: 'dropped', decidedOn: '2026-11-01' }),
+      },
+      { id: 'k1', data: { ...idea('Koby’s idea', ago(1)), athleteId: 'a2' } },
+    ],
+  };
+
+  it('shows how long each idea has waited, parks a new one, and marks one tried', async () => {
+    const calls = stubApi(withIdeas);
+    window.history.pushState({}, '', '/plan');
+    const { container } = render(<App />);
+    const lot = await screen.findByRole('region', { name: 'Parking lot' });
+    expect(within(lot).getByText('Parked 7 weeks, ready to consider')).toBeVisible();
+    expect(within(lot).getByText(/^Parked [23] days$/)).toBeVisible();
+    expect(within(lot).queryByText('Koby’s idea')).toBeNull();
+    const decided = within(lot).getByRole('region', { name: 'Decided' });
+    expect(within(decided).getByText('Speed work')).toBeVisible();
+    await expectNoAxeViolations(container);
+
+    const user = userEvent.setup();
+    await user.type(within(lot).getByLabelText('New idea'), 'Belt squats instead of hack');
+    await user.click(within(lot).getByRole('button', { name: 'Park it' }));
+    await user.click(
+      within(lot).getByRole('button', { name: 'Mark tried: Cable lateral raises on Sunday' }),
+    );
+    expect(saved(calls)).toEqual([
+      {
+        kind: 'idea',
+        data: { athleteId: 'a1', text: 'Belt squats instead of hack', status: 'parked' },
+      },
+      expect.objectContaining({
+        kind: 'idea',
+        id: 'i2',
+        data: { ...withIdeas.ideas[1]?.data, status: 'tried', decidedOn: today },
+      }),
+    ]);
+  });
+
+  it('says so when nothing is parked', async () => {
+    stubApi(base);
+    window.history.pushState({}, '', '/plan');
+    render(<App />);
+    const lot = await screen.findByRole('region', { name: 'Parking lot' });
+    expect(within(lot).getByText('Nothing parked.')).toBeVisible();
+  });
+});
+
 describe('Reps per set', () => {
   it('plans each set’s own reps, and a new set starts at the last one', async () => {
     const calls = stubApi(base);

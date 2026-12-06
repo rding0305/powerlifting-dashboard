@@ -12,6 +12,7 @@ import {
   blockSchema,
   dayLogSchema,
   exerciseSchema,
+  ideaSchema,
   meetSchema,
   noteSchema,
   sessionSchema,
@@ -42,6 +43,7 @@ const baseSchema = z.object({
   blocks: rec(blockSchema),
   meets: rec(meetSchema),
   notes: rec(noteSchema),
+  ideas: rec(ideaSchema).default([]),
   targets: rec(targetSchema),
   status: appStatusSchema.optional(),
   /** The key phones sign up for reminders with; null or absent when not set up. */

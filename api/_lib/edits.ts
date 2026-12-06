@@ -43,11 +43,12 @@ export const SAVABLE = [
   'block',
   'meet',
   'note',
+  'idea',
   'target',
   'session',
 ] as const;
 /** Athletes and exercises are archived or renamed, never deleted: sessions point at them. */
-export const DELETABLE = ['block', 'meet', 'note', 'target', 'session', 'day'] as const;
+export const DELETABLE = ['block', 'meet', 'note', 'idea', 'target', 'session', 'day'] as const;
 
 export const saveBodySchema = z.strictObject({
   kind: z.enum(SAVABLE),
@@ -84,7 +85,7 @@ export const dayBodySchema = z.strictObject({
   }),
 });
 
-const withAthlete = new Set<Kind>(['block', 'meet', 'note', 'target', 'session']);
+const withAthlete = new Set<Kind>(['block', 'meet', 'note', 'idea', 'target', 'session']);
 
 async function requireAthlete(store: RecordStore, athleteId: unknown): Promise<void> {
   if (typeof athleteId !== 'string' || !(await store.get('athlete', athleteId, athleteSchema))) {
@@ -129,7 +130,7 @@ export async function saveRecord(
     const previous = existing as { createdAt?: string } | null;
     data = { ...data, createdAt: previous?.createdAt ?? now.toISOString() };
   }
-  if (kind === 'note') {
+  if (kind === 'note' || kind === 'idea') {
     const previous = existing as { createdAt?: string } | null;
     data = { ...data, createdAt: previous?.createdAt ?? now.toISOString() };
   }

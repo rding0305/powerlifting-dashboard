@@ -58,8 +58,8 @@ export function makeDataHandler(deps: DataDeps): Handler {
     const action = url.searchParams.get('action');
 
     if (action === 'base') {
-      const [athletes, exercises, blocks, meets, notes, targets] = await Promise.all(
-        (['athlete', 'exercise', 'block', 'meet', 'note', 'target'] as const).map((k) =>
+      const [athletes, exercises, blocks, meets, notes, ideas, targets] = await Promise.all(
+        (['athlete', 'exercise', 'block', 'meet', 'note', 'idea', 'target'] as const).map((k) =>
           all(deps.store, k),
         ),
       );
@@ -72,7 +72,17 @@ export function makeDataHandler(deps: DataDeps): Handler {
         problems: problems.map((p) => ({ ...p, at: p.at.toISOString() })),
       };
       const push = deps.config.pushPublicKey ? { publicKey: deps.config.pushPublicKey } : null;
-      return json(200, { athletes, exercises, blocks, meets, notes, targets, status, push });
+      return json(200, {
+        athletes,
+        exercises,
+        blocks,
+        meets,
+        notes,
+        ideas,
+        targets,
+        status,
+        push,
+      });
     }
 
     if (action === 'reports') {

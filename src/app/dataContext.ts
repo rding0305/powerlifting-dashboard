@@ -1,6 +1,16 @@
 /** Everything the signed-in app reads, and the writes, shared by every tab. */
 import { createContext, use } from 'react';
-import type { Athlete, Block, DayLog, Exercise, Meet, Note, Session, Target } from '../lib/schemas';
+import type {
+  Athlete,
+  Block,
+  DayLog,
+  Exercise,
+  Idea,
+  Meet,
+  Note,
+  Session,
+  Target,
+} from '../lib/schemas';
 import type { AppStatus } from '../lib/status';
 
 export interface Rec<T> {
@@ -14,6 +24,8 @@ export interface AppData {
   blocks: Rec<Block>[];
   meets: Rec<Meet>[];
   notes: Rec<Note>[];
+  /** The parking lot: ideas saved for a later block. */
+  ideas: Rec<Idea>[];
   targets: Rec<Target>[];
   sessions: Rec<Session>[];
   days: Rec<DayLog>[];
@@ -23,8 +35,9 @@ export interface AppData {
   push: { publicKey: string } | null;
 }
 
-export type SavableKind = 'athlete' | 'exercise' | 'block' | 'meet' | 'note' | 'target' | 'session';
-export type DeletableKind = 'block' | 'meet' | 'note' | 'target' | 'session' | 'day';
+export type SavableKind =
+  'athlete' | 'exercise' | 'block' | 'meet' | 'note' | 'idea' | 'target' | 'session';
+export type DeletableKind = 'block' | 'meet' | 'note' | 'idea' | 'target' | 'session' | 'day';
 
 export interface DayValues {
   bodyweight?: { value: number; unit: 'lb' | 'kg' } | null;

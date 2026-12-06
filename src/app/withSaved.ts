@@ -8,12 +8,13 @@ export const COLLECTION: Record<SavableKind, Exclude<keyof AppData, 'status' | '
   block: 'blocks',
   meet: 'meets',
   note: 'notes',
+  idea: 'ideas',
   target: 'targets',
   session: 'sessions',
 };
 
 /** Kinds the server gives a `createdAt` on save. */
-const STAMPED = new Set<SavableKind>(['session', 'note']);
+const STAMPED = new Set<SavableKind>(['session', 'note', 'idea']);
 
 interface AnyRec {
   id: string;

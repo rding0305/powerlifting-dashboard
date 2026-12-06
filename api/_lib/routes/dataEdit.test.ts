@@ -200,6 +200,43 @@ describe('save and delete', () => {
     expect(records[0]?.data.createdAt).toBe('2026-11-26T17:00:00.000Z');
   });
 
+  it('parks an idea with a server createdAt, keeps it when decided, and lists it in base', async () => {
+    const id = await athlete();
+    const created = await post('save', {
+      kind: 'idea',
+      data: { athleteId: id, text: 'Conventional as the main deadlift', status: 'parked' },
+    });
+    expect(created.status).toBe(200);
+    const ideaId = created.body['id'] as string;
+    now = new Date('2026-12-10T17:00:00Z');
+    expect(
+      (
+        await post('save', {
+          kind: 'idea',
+          id: ideaId,
+          data: {
+            athleteId: id,
+            text: 'Conventional as the main deadlift',
+            status: 'tried',
+            decidedOn: '2026-12-10',
+          },
+        })
+      ).status,
+    ).toBe(200);
+    const ideas = (await get('action=base')).body['ideas'] as {
+      data: { status: string; createdAt: string };
+    }[];
+    expect(ideas[0]?.data).toMatchObject({
+      status: 'tried',
+      createdAt: '2026-11-26T17:00:00.000Z',
+    });
+    expect(
+      (await post('save', { kind: 'idea', data: { athleteId: id, text: 'x', status: 'maybe' } }))
+        .status,
+    ).toBe(422);
+    expect((await post('delete', { kind: 'idea', id: ideaId })).status).toBe(200);
+  });
+
   it('never deletes athletes or exercises', async () => {
     expect((await post('delete', { kind: 'athlete', id: 'x' })).status).toBe(422);
     expect((await post('delete', { kind: 'exercise', id: 'x' })).status).toBe(422);

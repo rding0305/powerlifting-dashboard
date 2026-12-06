@@ -15,6 +15,7 @@ export const KINDS = [
   'block',
   'meet',
   'note',
+  'idea',
   'target',
   'session',
   'day',

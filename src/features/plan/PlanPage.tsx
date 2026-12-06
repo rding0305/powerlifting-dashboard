@@ -12,6 +12,7 @@ import { Button, Page, Problem } from '../../app/ui';
 import { formatDay, todayIn } from '../../lib/dates';
 import { blockEnd, nextBlockFrom } from '../../lib/planEdit';
 import { BLOCK_TYPES, type Block } from '../../lib/schemas';
+import { ParkingLot } from './ParkingLot';
 import { field, newId, STATUS_LABEL, TYPE_LABEL } from './shared';
 
 export function PlanPage() {
@@ -81,6 +82,7 @@ export function PlanPage() {
         ))}
         {blocks.length === 0 && <li className="px-4 py-3 text-iron-2">No blocks yet.</li>}
       </ul>
+      <ParkingLot athleteId={selected.id} />
     </Page>
   );
 }

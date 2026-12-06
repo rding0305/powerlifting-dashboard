@@ -3,6 +3,14 @@
 All notable changes to this project are recorded here, in
 [Keep a Changelog](https://keepachangelog.com) format with date-based sections.
 
+## 2026-12-06
+
+### Added
+
+- Parking lot on Plan: write down a training idea for a later block instead of changing the
+  plan mid-block. Each idea shows how long it has been parked (ready to consider after six
+  weeks); mark it Tried or Drop, and decided ones are listed below. Reports don't read them.
+
 ## 2026-12-05
 
 ### Added

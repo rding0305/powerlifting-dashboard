@@ -158,6 +158,7 @@ function restoreContract(name: string, emptyBackend: () => Promise<RecordBackend
         block: 1,
         meet: 1,
         note: 1,
+        idea: 0,
         target: 0,
         session: 2,
         day: 0,
