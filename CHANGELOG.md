@@ -7,6 +7,8 @@ All notable changes to this project are recorded here, in
 
 ### Added
 
+- Weight per set in the block editor: "Load as → Per set" gives each set its own weight (e.g. a
+  work-up 410, 430, 450). Today, the plan views and the log prefill show each set's weight.
 - Weekly incline walk target: set minutes a week in More → Targets; Today's Daily log shows this
   week's minutes against it with a bar, and how many walks. Tracking only, no points.
 

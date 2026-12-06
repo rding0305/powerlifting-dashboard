@@ -14,7 +14,7 @@ import {
   swapExercise,
   swapTargets,
 } from './planEdit.js';
-import type { Block, Prescription } from './schemas.js';
+import { prescriptionSchema, type Block, type Prescription } from './schemas.js';
 
 let n = 0;
 const newId = () => `id${String(++n)}`;
@@ -79,6 +79,22 @@ describe('progress per set', () => {
       newId,
     );
     expect(p.reps).toEqual({ kind: 'perSet', each: [8, 1] });
+  });
+
+  it('adds the load step to every set’s own weight, in that list’s unit', () => {
+    const p = progress(
+      rx({ sets: 2, load: { kind: 'perSet', unit: 'lb', each: [410, 450] } }),
+      { load: { value: 5, unit: 'lb' }, reps: 0 },
+      newId,
+    );
+    expect(p.load).toEqual({ kind: 'perSet', unit: 'lb', each: [415, 455] });
+  });
+
+  it('needs one weight for each set', () => {
+    const base = { id: 'p', exerciseId: 'e', reps: { kind: 'fixed', n: 1 }, tag: 'top' };
+    const load = { kind: 'perSet', unit: 'lb', each: [410, 430] };
+    expect(prescriptionSchema.safeParse({ ...base, sets: 2, load }).success).toBe(true);
+    expect(prescriptionSchema.safeParse({ ...base, sets: 3, load }).success).toBe(false);
   });
 });
 

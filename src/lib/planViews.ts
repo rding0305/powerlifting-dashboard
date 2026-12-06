@@ -6,7 +6,7 @@
  */
 import type { Unit } from './commonSchemas.js';
 import type { Block, Exercise, LoggedSet, PlannedDay, Prescription, Session } from './schemas.js';
-import { setGroups, setsRepsText, type Rec } from './today.js';
+import { perSetLoadText, plannedTopWeight, setGroups, setsRepsText, type Rec } from './today.js';
 import { enteredText, fromKg, toKg } from './units.js';
 
 export type CellStatus = 'done' | 'skipped' | 'missed' | 'next' | 'planned';
@@ -34,8 +34,18 @@ function setsReps(p: Prescription): string {
 
 /** "1 @ 305", "6 × 2 @ 270", "4 singles, work up", "2 × 8" or "9, 8 @ 60". */
 function compact(p: Prescription, unit: Unit): string {
-  const load = p.load.kind === 'weight' ? ` @ ${enteredText(p.load.weight, unit)}` : '';
-  if (p.reps.kind === 'fixed' && p.reps.n === 1 && p.load.kind !== 'weight' && p.sets > 1) {
+  const load =
+    p.load.kind === 'weight'
+      ? ` @ ${enteredText(p.load.weight, unit)}`
+      : p.load.kind === 'perSet'
+        ? ` @ ${perSetLoadText(p.load, unit)}`
+        : '';
+  if (
+    p.reps.kind === 'fixed' &&
+    p.reps.n === 1 &&
+    (p.load.kind === 'open' || p.load.kind === 'percent') &&
+    p.sets > 1
+  ) {
     return `${String(p.sets)} singles, work up`;
   }
   return p.sets === 1 && p.reps.kind === 'fixed' && p.reps.n === 1
@@ -184,7 +194,8 @@ export function liftRows(
         }
       } else {
         // Converted, unlike the text views: these cells compare loads week to week.
-        const load = p.load.kind === 'weight' ? inUnit(p.load.weight, unit) : null;
+        const top = plannedTopWeight(p.load);
+        const load = top ? inUnit(top, unit) : null;
         cell = {
           week: d.week,
           load,
@@ -220,7 +231,9 @@ function accessoryPlan(p: Prescription, unit: Unit): string {
       ? ` @ ${enteredText(p.load.weight, unit)}`
       : p.load.kind === 'percent'
         ? ` @ ${String(p.load.percent)}%`
-        : '';
+        : p.load.kind === 'perSet'
+          ? ` @ ${perSetLoadText(p.load, unit)}`
+          : '';
   const rpe = p.rpe
     ? ` · RPE ${String(p.rpe.min)}${p.rpe.max !== p.rpe.min ? `–${String(p.rpe.max)}` : ''}`
     : '';

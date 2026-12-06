@@ -3,7 +3,16 @@
  * drift, and compliance with the plan. Pure functions over stored records; weights in kg.
  */
 import { weekStart } from './days.js';
-import type { Block, Exercise, Lift, LoggedSet, Muscle, Session, SkipReason } from './schemas.js';
+import type {
+  Block,
+  Exercise,
+  Lift,
+  LoggedSet,
+  Muscle,
+  PlannedLoad,
+  Session,
+  SkipReason,
+} from './schemas.js';
 import { toKg } from './units.js';
 
 /** Rep-time differences below this are frame-stepping noise (one frame at 30 fps ≈ 0.033 s). */
@@ -153,6 +162,13 @@ export interface Drift {
   /** Last week minus first week, only when both weeks have the measure. */
   rpeChange: number | null;
   repTimeChange: number | null;
+}
+
+/** The planned load in kg: the one weight, or the average of a per-set list; null if none. */
+function plannedKg(load: PlannedLoad): number | null {
+  if (load.kind === 'weight') return toKg(load.weight);
+  if (load.kind !== 'perSet') return null;
+  return mean(load.each.map((value) => toKg({ value, unit: load.unit })));
 }
 
 const mean = (xs: readonly number[]) =>
@@ -306,10 +322,10 @@ export function daysCompliance(
         exerciseId: p.exerciseId,
         plannedSets: p.sets,
         loggedSets: sets.length,
-        loadDiffKg:
-          p.load.kind === 'weight' && avg !== null
-            ? Math.round((avg - toKg(p.load.weight)) * 100) / 100
-            : null,
+        loadDiffKg: (() => {
+          const planned = plannedKg(p.load);
+          return planned !== null && avg !== null ? Math.round((avg - planned) * 100) / 100 : null;
+        })(),
         swappedFor: swaps[0]?.exerciseId ?? null,
         swappedSets: swaps.flatMap((e) => e.sets).filter(isWorkingSet).length,
       });

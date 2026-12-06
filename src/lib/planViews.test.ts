@@ -172,6 +172,31 @@ describe('dayGrid', () => {
     expect(g.cells.get('1-1')?.lines[1]).toMatch(/ × max/);
   });
 
+  it('shows each set’s own weight', () => {
+    const first = block.days[0];
+    if (!first) throw new Error('fixture');
+    const [main] = first.items;
+    if (!main) throw new Error('fixture');
+    const ladder: Block = {
+      ...block,
+      days: [
+        {
+          ...first,
+          items: [
+            {
+              ...main,
+              sets: 3,
+              reps: { kind: 'fixed', n: 1 },
+              load: { kind: 'perSet', unit: 'lb', each: [410, 430, 450] },
+            },
+          ],
+        },
+      ],
+    };
+    const g = dayGrid('b1', ladder, [], exercises, 'lb', '2026-11-01');
+    expect(g.cells.get('1-1')?.lines[0]).toBe('3 × 1 @ 410, 430, 450');
+  });
+
   it('shows skipped days as skipped, and the next day after a skipped one as next up', () => {
     const skipped: Block = {
       ...block,

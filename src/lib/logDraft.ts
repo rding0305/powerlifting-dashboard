@@ -5,7 +5,7 @@
  */
 import type { Unit } from './commonSchemas.js';
 import type { Exercise, Gear, LoggedSet, Prescription, Session, SetTag } from './schemas.js';
-import type { PlannedRef } from './today.js';
+import { plannedWeightAt, type PlannedRef } from './today.js';
 
 export interface DraftSet {
   load: number | null;
@@ -59,8 +59,13 @@ const key = () => `e${String(Date.now())}${String(counter++)}`;
  * blank or percentage load falls back to the athlete's unit.
  */
 function setsFor(p: Prescription, athleteUnit: Unit): DraftSet[] {
-  const load = p.load.kind === 'weight' ? p.load.weight.value : null;
-  const unit = p.load.kind === 'weight' ? p.load.weight.unit : athleteUnit;
+  const loadOf = (i: number) => plannedWeightAt(p.load, i)?.value ?? null;
+  const unit =
+    p.load.kind === 'weight'
+      ? p.load.weight.unit
+      : p.load.kind === 'perSet'
+        ? p.load.unit
+        : athleteUnit;
   const repsOf = (i: number) =>
     p.reps.kind === 'fixed'
       ? p.reps.n
@@ -70,7 +75,7 @@ function setsFor(p: Prescription, athleteUnit: Unit): DraftSet[] {
           ? (p.reps.each[i] ?? null)
           : null;
   return Array.from({ length: p.sets }, (_, i) => ({
-    load,
+    load: loadOf(i),
     unit,
     reps: repsOf(i),
     rpe: null,

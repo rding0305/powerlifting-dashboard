@@ -173,6 +173,12 @@ export const plannedLoadSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('percent'), percent: z.number().min(1).max(120) }),
   /** Blank: work up, or bodyweight. */
   z.strictObject({ kind: z.literal('open') }),
+  /** A weight for each set in order, e.g. a work-up 410, 430, 450 (coach, 2026-12-05). */
+  z.strictObject({
+    kind: z.literal('perSet'),
+    unit: unitSchema,
+    each: z.array(z.number().min(0).max(2000)).min(1).max(30),
+  }),
 ]);
 export type PlannedLoad = z.infer<typeof plannedLoadSchema>;
 
@@ -206,6 +212,10 @@ export const prescriptionSchema = z
   .refine((p) => p.reps.kind !== 'perSet' || p.reps.each.length === p.sets, {
     message: 'Reps per set need one number for each set',
     path: ['reps'],
+  })
+  .refine((p) => p.load.kind !== 'perSet' || p.load.each.length === p.sets, {
+    message: 'Weights per set need one weight for each set',
+    path: ['load'],
   });
 export type Prescription = z.infer<typeof prescriptionSchema>;
 

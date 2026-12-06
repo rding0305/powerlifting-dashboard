@@ -20,6 +20,7 @@ const quarter = (n: number) => Math.round(n * 4) / 4;
 
 /** One prescription moved on by a progression, with a fresh id. */
 export function progress(p: Prescription, step: Progression, newId: IdMaker): Prescription {
+  const stepLoad = step.load;
   const load =
     p.load.kind === 'weight' && step.load
       ? {
@@ -29,7 +30,12 @@ export function progress(p: Prescription, step: Progression, newId: IdMaker): Pr
             unit: p.load.weight.unit,
           },
         }
-      : p.load;
+      : p.load.kind === 'perSet' && stepLoad
+        ? (() => {
+            const by = fromKg(toKg(stepLoad), p.load.unit);
+            return { ...p.load, each: p.load.each.map((v) => quarter(v + by)) };
+          })()
+        : p.load;
   const reps =
     p.reps.kind === 'fixed'
       ? { kind: 'fixed' as const, n: Math.max(1, p.reps.n + step.reps) }

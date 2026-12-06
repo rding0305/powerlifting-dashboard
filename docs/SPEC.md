@@ -40,7 +40,8 @@ then uploaded, number-checked and reviewed on a Review tab.
   start date, weeks, days per week, goal, optional meet. **Planned days** (week, day, date) hold
   ordered **prescriptions**: exercise, sets × reps (number, range, AMRAP, or reps for each set,
   e.g. 9 then 8), load (lb/kg, % of
-  e1RM, or blank), target RPE or range, note. A planned day can be marked **skipped** with a
+  e1RM, blank, or a weight for each set, e.g. a work-up 410, 430, 450 (coach, 2026-12-05)),
+  target RPE or range, note. A planned day can be marked **skipped** with a
   reason (sick, pain or injury, travel, schedule, other) and an optional note; a session logged
   for it later still counts as done (coach, 2026-11-27).
 - **Logged sessions:** date, planned day or unplanned, type (normal, max test, meet), bodyweight,

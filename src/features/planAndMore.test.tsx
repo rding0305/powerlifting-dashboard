@@ -248,6 +248,64 @@ describe('Reps per set', () => {
   });
 });
 
+describe('Weight per set', () => {
+  it('plans each set’s own weight, and a new set starts at the last one', async () => {
+    const calls = stubApi(base);
+    window.history.pushState({}, '', '/plan/b2?view=edit');
+    const { container } = render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
+    await user.selectOptions(screen.getByLabelText('Exercise'), 'sq');
+    const sets = screen.getByLabelText('Sets');
+    await user.clear(sets);
+    await user.type(sets, '2');
+    await user.clear(screen.getByLabelText('Reps'));
+    await user.type(screen.getByLabelText('Reps'), '1');
+    await user.selectOptions(screen.getByLabelText('Load as'), 'perSet');
+    expect(screen.queryByLabelText('Load')).not.toBeInTheDocument();
+    const weights = screen.getByRole('group', { name: 'Weight per set' });
+    await user.type(within(weights).getByLabelText('Set 1'), '410');
+    const second = within(weights).getByLabelText('Set 2');
+    await user.clear(second);
+    await user.type(second, '430');
+    await expectNoAxeViolations(container);
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByText('2 × 1 @ 410, 430 lb')).toBeVisible();
+
+    const [, editNew] = screen.getAllByRole('button', { name: 'Edit' });
+    if (!editNew) throw new Error('The new exercise has no Edit button.');
+    await user.click(editNew);
+    await user.clear(screen.getByLabelText('Sets'));
+    await user.type(screen.getByLabelText('Sets'), '3');
+    const again = screen.getByRole('group', { name: 'Weight per set' });
+    expect(within(again).getByLabelText('Set 3')).toHaveValue('430');
+    await user.clear(within(again).getByLabelText('Set 3'));
+    await user.type(within(again).getByLabelText('Set 3'), '450');
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByText('3 × 1 @ 410, 430, 450 lb')).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Save block' }));
+    const items = (saved(calls)[0] as { data: { days: { items: Record<string, unknown>[] }[] } })
+      .data.days[0]?.items;
+    expect(items?.[1]).toMatchObject({
+      sets: 3,
+      load: { kind: 'perSet', unit: 'lb', each: [410, 430, 450] },
+    });
+  });
+
+  it('asks for every set’s weight', async () => {
+    stubApi(base);
+    window.history.pushState({}, '', '/plan/b2?view=edit');
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
+    await user.selectOptions(screen.getByLabelText('Exercise'), 'sq');
+    await user.selectOptions(screen.getByLabelText('Load as'), 'perSet');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByText('Give every set a weight (0–2000).')).toBeVisible();
+  });
+});
+
 describe('Block editor safeguards', () => {
   it('sends the block as loaded, and after a change elsewhere restarts from the latest', async () => {
     const calls = stubApi(base, [], [], [], (b) => {

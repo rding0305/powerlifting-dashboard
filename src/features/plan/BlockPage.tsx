@@ -828,7 +828,18 @@ function PrescriptionForm({
         : null,
   );
   const [loadUnit, setLoadUnit] = useState<'lb' | 'kg'>(
-    initial?.load.kind === 'weight' ? initial.load.weight.unit : unit,
+    initial?.load.kind === 'weight'
+      ? initial.load.weight.unit
+      : initial?.load.kind === 'perSet'
+        ? initial.load.unit
+        : unit,
+  );
+  // A weight for each set; boxes past the end of the list start at the last one typed.
+  const [loadEach, setLoadEach] = useState<(number | null)[]>(
+    initial?.load.kind === 'perSet' ? initial.load.each : [],
+  );
+  const loadEachShown = Array.from({ length: setCount }, (_, i) =>
+    i < loadEach.length ? (loadEach[i] ?? null) : (loadEach[loadEach.length - 1] ?? load),
   );
   const [rpeMin, setRpeMin] = useState<number | null>(initial?.rpe?.min ?? null);
   const [rpeMax, setRpeMax] = useState<number | null>(initial?.rpe?.max ?? null);
@@ -867,13 +878,19 @@ function PrescriptionForm({
       setError('Reps must be at least 1 (a range needs a higher top).');
       return;
     }
+    if (loadKind === 'perSet' && !loadEachShown.every((w) => w !== null && w >= 0 && w <= 2000)) {
+      setError('Give every set a weight (0–2000).');
+      return;
+    }
     const loadValue: Prescription['load'] =
       loadKind === 'open'
         ? { kind: 'open' }
         : loadKind === 'percent'
           ? { kind: 'percent', percent: load ?? 0 }
-          : { kind: 'weight', weight: { value: load ?? 0, unit: loadUnit } };
-    if (loadKind !== 'open' && load === null) {
+          : loadKind === 'perSet'
+            ? { kind: 'perSet', unit: loadUnit, each: loadEachShown.map((w) => w ?? 0) }
+            : { kind: 'weight', weight: { value: load ?? 0, unit: loadUnit } };
+    if ((loadKind === 'weight' || loadKind === 'percent') && load === null) {
       setError('Enter a load, or choose “Work up”.');
       return;
     }
@@ -1015,16 +1032,19 @@ function PrescriptionForm({
             className={field}
             value={loadKind}
             onChange={(e) => {
-              const k = (['weight', 'percent', 'open'] as const).find((x) => x === e.target.value);
+              const k = (['weight', 'percent', 'open', 'perSet'] as const).find(
+                (x) => x === e.target.value,
+              );
               if (k) setLoadKind(k);
             }}
           >
             <option value="weight">Weight</option>
             <option value="percent">% of e1RM</option>
             <option value="open">Work up</option>
+            <option value="perSet">Per set</option>
           </select>
         </div>
-        {loadKind !== 'open' && (
+        {(loadKind === 'weight' || loadKind === 'percent') && (
           <div>
             <label htmlFor={ids.load} className="font-semibold">
               {loadKind === 'percent' ? 'Percent' : 'Load'}
@@ -1032,7 +1052,7 @@ function PrescriptionForm({
             <NumberInput id={ids.load} className={field} value={load} onValue={setLoad} />
           </div>
         )}
-        {loadKind === 'weight' && (
+        {(loadKind === 'weight' || loadKind === 'perSet') && (
           <div>
             <label htmlFor={ids.unit} className="font-semibold">
               Unit
@@ -1051,6 +1071,32 @@ function PrescriptionForm({
           </div>
         )}
       </div>
+      {loadKind === 'perSet' && (
+        <fieldset>
+          <legend className="font-semibold">Weight per set</legend>
+          {setCount === 0 ? (
+            <p className="text-small text-iron-2">Enter 1–30 sets first.</p>
+          ) : (
+            <div className="grid grid-cols-4 gap-2">
+              {loadEachShown.map((w, i) => (
+                <div key={i}>
+                  <label htmlFor={`${ids.load}-${String(i)}`} className="text-small">
+                    Set {i + 1}
+                  </label>
+                  <NumberInput
+                    id={`${ids.load}-${String(i)}`}
+                    className={field}
+                    value={w}
+                    onValue={(v) => {
+                      setLoadEach(loadEachShown.map((x, j) => (j === i ? v : x)));
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </fieldset>
+      )}
       <div className="grid grid-cols-3 gap-2">
         <div>
           <label htmlFor={ids.rpeMin} className="font-semibold">

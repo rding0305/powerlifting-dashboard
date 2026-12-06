@@ -87,6 +87,30 @@ describe('draftFromPlan', () => {
     expect(d.entries[0]?.sets.map((s) => s.reps)).toEqual([9, 8]);
   });
 
+  it('prefills each set with its own planned weight, in the plan’s unit', () => {
+    const day = must(block.days[0]);
+    const perSet: PlannedRef = {
+      ...ref,
+      day: {
+        ...day,
+        items: [
+          {
+            ...must(day.items[0]),
+            sets: 3,
+            reps: { kind: 'fixed', n: 1 },
+            load: { kind: 'perSet', unit: 'kg', each: [180, 190, 200] },
+          },
+        ],
+      },
+    };
+    const d = draftFromPlan('a', '2026-11-26', perSet, 'lb');
+    expect(d.entries[0]?.sets.map((s) => [s.load, s.unit])).toEqual([
+      [180, 'kg'],
+      [190, 'kg'],
+      [200, 'kg'],
+    ]);
+  });
+
   it('starts an empty unplanned draft without a plan', () => {
     expect(draftFromPlan('a', '2026-11-26', null, 'kg')).toMatchObject({
       entries: [],

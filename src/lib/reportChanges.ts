@@ -87,7 +87,13 @@ function without<T extends object>(o: T, key: keyof T): T {
 /** The prescription an edit makes. */
 function edited(p: Prescription, c: Extract<ReportChange, { op: 'edit' }>): Prescription {
   // Reps per set carry their own set count, so a reps change without sets keeps the two in step.
-  const sets = c.sets ?? (c.reps?.kind === 'perSet' ? c.reps.each.length : undefined);
+  const sets =
+    c.sets ??
+    (c.reps?.kind === 'perSet'
+      ? c.reps.each.length
+      : c.load?.kind === 'perSet'
+        ? c.load.each.length
+        : undefined);
   let next: Prescription = {
     ...p,
     ...(sets === undefined ? {} : { sets }),

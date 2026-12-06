@@ -167,6 +167,19 @@ describe('text', () => {
     ).toBe('9, 8 @ 60 lb');
   });
 
+  it('lists each set’s weight when sets have their own', () => {
+    expect(
+      prescriptionText({
+        id: 'p',
+        exerciseId: 'e',
+        sets: 3,
+        reps: { kind: 'fixed', n: 1 },
+        load: { kind: 'perSet', unit: 'lb', each: [410, 430, 450] },
+        tag: 'top',
+      }),
+    ).toBe('3 × 1 @ 410, 430, 450 lb');
+  });
+
   it('reads logged sets like the plan, sets × reps @ load, each group with its rep times', () => {
     expect(
       setsText(

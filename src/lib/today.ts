@@ -2,11 +2,12 @@
  * What Today shows: the athlete's planned day for a date (or the next one), and what they did
  * last time on each exercise.
  */
-import type { Unit } from './commonSchemas.js';
+import type { Unit, Weight } from './commonSchemas.js';
 import type {
   Block,
   LoggedSet,
   PlannedDay,
+  PlannedLoad,
   Prescription,
   Reps,
   Session,
@@ -156,6 +157,30 @@ export function setsRepsText(p: Pick<Prescription, 'sets' | 'reps'>): string {
   return p.reps.kind === 'perSet' ? repsText(p.reps) : `${String(p.sets)} × ${repsText(p.reps)}`;
 }
 
+/** The planned weight of set `i` (from 0): the one weight, or that set's own; null if none. */
+export function plannedWeightAt(load: PlannedLoad, i: number): Weight | null {
+  if (load.kind === 'weight') return load.weight;
+  if (load.kind !== 'perSet') return null;
+  const value = load.each[i];
+  return value === undefined ? null : { value, unit: load.unit };
+}
+
+/** The heaviest planned weight: the one weight, or the top of a per-set list. */
+export function plannedTopWeight(load: PlannedLoad): Weight | null {
+  if (load.kind === 'weight') return load.weight;
+  if (load.kind !== 'perSet') return null;
+  return { value: Math.max(...load.each), unit: load.unit };
+}
+
+/** "410, 430, 450", with the unit when it isn't `unit` (or always, when `unit` is null). */
+export function perSetLoadText(
+  load: Extract<PlannedLoad, { kind: 'perSet' }>,
+  unit: Unit | null,
+): string {
+  const list = load.each.map(String).join(', ');
+  return load.unit === unit ? list : `${list} ${load.unit}`;
+}
+
 /** "3 × 4 @ 272.5 lb" for a prescription, in the unit it was planned in. */
 export function prescriptionText(p: Prescription): string {
   const load =
@@ -163,7 +188,9 @@ export function prescriptionText(p: Prescription): string {
       ? ` @ ${String(p.load.weight.value)} ${p.load.weight.unit}`
       : p.load.kind === 'percent'
         ? ` @ ${String(p.load.percent)}%`
-        : '';
+        : p.load.kind === 'perSet'
+          ? ` @ ${perSetLoadText(p.load, null)}`
+          : '';
   const rpe = p.rpe
     ? ` · RPE ${String(p.rpe.min)}${p.rpe.max !== p.rpe.min ? `–${String(p.rpe.max)}` : ''}`
     : '';
