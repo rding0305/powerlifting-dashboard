@@ -140,14 +140,25 @@ describe('next block', () => {
 });
 
 describe('days', () => {
-  it('adds a day after the week’s last day and grows days per week', () => {
+  it('adds a day after the week’s last day, a week after the same day, and grows days per week', () => {
     const b = addDay(block, 2);
     expect(b.days.filter((d) => d.week === 2).map((d) => [d.day, d.date])).toEqual([
       [1, '2026-11-30'],
-      [2, '2026-12-01'],
+      [2, '2026-12-02'],
     ]);
-    const c = addDay(addDay(b, 2), 2);
-    expect(c.daysPerWeek).toBe(4);
+    const c = addDay(b, 2);
+    expect(c.days.find((d) => d.week === 2 && d.day === 3)?.date).toBe('2026-12-03');
+    expect(addDay(c, 2).daysPerWeek).toBe(4);
+  });
+
+  it('adds a chosen day number, dated from the week after when the week before has none', () => {
+    const b = addDay(block, 2, 2);
+    expect(b.days.find((d) => d.week === 2 && d.day === 2)?.date).toBe('2026-12-02');
+    const w3 = addDay({ ...block, weeks: 3 }, 3, 2);
+    expect(w3.days.find((d) => d.week === 3 && d.day === 2)?.date).toBe('2026-12-07');
+    const empty: Block = { ...block, days: [{ week: 2, day: 1, date: '2026-12-03', items: [] }] };
+    expect(addDay(empty, 1, 1).days[0]).toEqual({ week: 1, day: 1, date: '2026-11-26', items: [] });
+    expect(addDay(block, 1, 1)).toBe(block);
   });
 
   it('removes a day without renumbering the rest', () => {

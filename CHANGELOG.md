@@ -7,6 +7,9 @@ All notable changes to this project are recorded here, in
 
 ### Added
 
+- Block start date is editable in the block settings. In Weeks side by side, each week's day has
+  its own date box and a missing day can be added; a new day is dated a week after the same day
+  the week before.
 - Weeks side by side in the block editor: Edit → Layout → "Weeks side by side" shows each day as
   a grid with a column per week; tap a cell to edit it there, with the change in top weight from
   the week before. The choice is remembered on the device.

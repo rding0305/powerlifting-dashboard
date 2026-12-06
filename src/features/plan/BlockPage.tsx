@@ -374,6 +374,23 @@ function BlockEditor({
           </div>
         </div>
         <div>
+          <label htmlFor={ids.start} className="font-semibold">
+            Start date
+          </label>
+          <input
+            id={ids.start}
+            type="date"
+            className={field}
+            value={draft.startDate}
+            onChange={(e) => {
+              if (e.target.value) change({ ...draft, startDate: e.target.value });
+            }}
+          />
+          <p className="mt-1 text-small text-iron-2">
+            When the block starts. Each day keeps its own date; change those on the days.
+          </p>
+        </div>
+        <div>
           <label htmlFor={ids.goal} className="font-semibold">
             Goal
           </label>
@@ -423,10 +440,13 @@ function BlockEditor({
             onDayChange={(next) => {
               change(setDay(draft, next));
             }}
+            onAddDay={(w, d) => {
+              change(addDay(draft, w, d));
+            }}
           />
           <p className="text-small text-iron-2">
-            Dates, logging, and moving or removing a day are in One week. The week tools below act
-            on the week chosen here.
+            Logging, and moving or removing a day, are in One week. The week tools below act on the
+            week chosen here.
           </p>
           {weekTabs}
         </>

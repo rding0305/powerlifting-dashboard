@@ -2,7 +2,7 @@
  * Plan (blocks list, new block, block editor) and More → Targets and Exercises, against a stubbed
  * API: what each screen shows and exactly what it sends to save.
  */
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../app/App';
@@ -397,6 +397,36 @@ describe('Weeks side by side', () => {
       .days;
     expect(days.find((d) => d.week === 1)?.items).toHaveLength(2);
     expect(days.find((d) => d.week === 2)?.items).toHaveLength(0);
+  });
+});
+
+describe('Block dates', () => {
+  it('moves a day’s date and adds a missing day from the grid, and edits the start date', async () => {
+    const calls = stubApi(base);
+    window.history.pushState({}, '', '/plan/b2?view=edit');
+    render(<App />);
+    const user = userEvent.setup();
+    const start = await screen.findByLabelText('Start date');
+    expect(start).toHaveValue('2026-11-02');
+    fireEvent.change(start, { target: { value: '2026-11-09' } });
+
+    await user.click(screen.getByRole('radio', { name: 'Weeks side by side' }));
+    const date = screen.getByLabelText('Date of week 1 day 1');
+    fireEvent.change(date, { target: { value: '2026-11-12' } });
+    await user.click(screen.getByRole('button', { name: 'Add day 1 to week 2' }));
+    expect(screen.getByLabelText('Date of week 2 day 1')).toHaveValue('2026-11-19');
+
+    await user.click(screen.getByRole('button', { name: 'Save block' }));
+    const data = (
+      saved(calls)[0] as {
+        data: { startDate: string; days: { week: number; day: number; date: string }[] };
+      }
+    ).data;
+    expect(data.startDate).toBe('2026-11-09');
+    expect(data.days.map((d) => [d.week, d.day, d.date])).toEqual([
+      [1, 1, '2026-11-12'],
+      [2, 1, '2026-11-19'],
+    ]);
   });
 });
 

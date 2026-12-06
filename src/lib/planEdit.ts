@@ -112,19 +112,33 @@ export function nextBlockFrom(block: Block, name: string, start: string, newId: 
   };
 }
 
-/** An empty day at the end of a week, dated the day after the week's last day if it has one. */
-export function addDay(block: Block, week: number): Block {
+/**
+ * An empty day in a week: day `dayNumber`, or after the week's last day. Its date follows the same
+ * day a week before or after (so a Mon/Wed/Fri/Sun pattern carries on), else the day after the
+ * week's last dated day, else the week's first day.
+ */
+export function addDay(block: Block, week: number, dayNumber?: number): Block {
   const inWeek = block.days.filter((d) => d.week === week);
-  const dayNumber = Math.max(0, ...inWeek.map((d) => d.day)) + 1;
+  const n = dayNumber ?? Math.max(0, ...inWeek.map((d) => d.day)) + 1;
+  if (inWeek.some((d) => d.day === n)) return block;
+  const dateOf = (w: number) => block.days.find((d) => d.week === w && d.day === n)?.date;
+  const before = dateOf(week - 1);
+  const after = dateOf(week + 1);
   const lastDate = inWeek
     .flatMap((d) => (d.date ? [d.date] : []))
     .sort()
     .pop();
-  const date = lastDate ? addDays(lastDate, 1) : addDays(block.startDate, (week - 1) * 7);
-  const day: PlannedDay = { week, day: dayNumber, date, items: [] };
+  const date = before
+    ? addDays(before, 7)
+    : after
+      ? addDays(after, -7)
+      : lastDate
+        ? addDays(lastDate, 1)
+        : addDays(block.startDate, (week - 1) * 7);
+  const day: PlannedDay = { week, day: n, date, items: [] };
   return {
     ...block,
-    daysPerWeek: Math.max(block.daysPerWeek, dayNumber),
+    daysPerWeek: Math.max(block.daysPerWeek, n),
     days: [...block.days, day].sort((a, b) => a.week - b.week || a.day - b.day),
   };
 }

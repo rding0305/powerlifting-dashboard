@@ -10,11 +10,7 @@ import { formatDay } from '../../lib/dates';
 import { editGrid, type EditGridCell } from '../../lib/planViews';
 import type { Block, Exercise, PlannedDay } from '../../lib/schemas';
 import { PrescriptionForm } from './PrescriptionForm';
-
-const shortDay = (date: string) =>
-  new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(
-    new Date(`${date}T00:00:00Z`),
-  );
+import { field } from './shared';
 
 export function WeekGrid({
   block,
@@ -26,6 +22,7 @@ export function WeekGrid({
   editing,
   setEditing,
   onDayChange,
+  onAddDay,
 }: {
   block: Block;
   unit: 'lb' | 'kg';
@@ -39,6 +36,8 @@ export function WeekGrid({
   editing: string | null;
   setEditing: (key: string | null) => void;
   onDayChange: (day: PlannedDay) => void;
+  /** Add day `day` to week `week` (a week without it yet). */
+  onAddDay: (week: number, day: number) => void;
 }) {
   const days = editGrid(block, names, unit);
   if (days.length === 0) return <p className="text-iron-2">No days planned yet.</p>;
@@ -58,6 +57,7 @@ export function WeekGrid({
           editing={editing}
           setEditing={setEditing}
           onDayChange={onDayChange}
+          onAddDay={onAddDay}
         />
       ))}
     </>
@@ -76,6 +76,7 @@ function GridDay({
   editing,
   setEditing,
   onDayChange,
+  onAddDay,
 }: {
   dayNumber: number;
   weeks: { week: number; planned: PlannedDay | null }[];
@@ -88,8 +89,10 @@ function GridDay({
   editing: string | null;
   setEditing: (key: string | null) => void;
   onDayChange: (day: PlannedDay) => void;
+  onAddDay: (week: number, day: number) => void;
 }) {
   const headingId = useId();
+  const dateId = useId();
   const formHeadingId = useId();
   const keyOf = (week: number, id: string) => `${String(week)}-${String(dayNumber)}:${id}`;
   // The open form, when it belongs to this day.
@@ -113,7 +116,7 @@ function GridDay({
             <tr className="text-iron-2">
               <th
                 scope="col"
-                className="sticky left-0 z-[1] bg-surface pr-2 text-left align-bottom font-normal"
+                className="sticky left-0 z-[1] bg-surface pr-2 text-left align-top font-normal"
               >
                 Exercise
               </th>
@@ -121,7 +124,7 @@ function GridDay({
                 <th
                   key={week}
                   scope="col"
-                  className="min-w-28 px-1 text-left align-bottom font-normal"
+                  className="min-w-28 px-1 text-left align-top font-normal"
                 >
                   <span className="flex items-center gap-1.5 font-semibold text-iron">
                     Week {week}
@@ -131,7 +134,35 @@ function GridDay({
                       </span>
                     )}
                   </span>
-                  {planned?.date && <span className="block">{shortDay(planned.date)}</span>}
+                  {planned ? (
+                    <>
+                      <label htmlFor={`${dateId}-${String(week)}`} className="sr-only">
+                        Date of week {week} day {dayNumber}
+                      </label>
+                      <input
+                        id={`${dateId}-${String(week)}`}
+                        type="date"
+                        className={`${field} w-auto px-2 text-small`}
+                        value={planned.date ?? ''}
+                        onChange={(e) => {
+                          const rest = { ...planned };
+                          delete rest.date;
+                          onDayChange(e.target.value ? { ...rest, date: e.target.value } : rest);
+                        }}
+                      />
+                    </>
+                  ) : (
+                    <Button
+                      kind="quiet"
+                      disabled={editing !== null}
+                      aria-label={`Add day ${String(dayNumber)} to week ${String(week)}`}
+                      onClick={() => {
+                        onAddDay(week, dayNumber);
+                      }}
+                    >
+                      Add day
+                    </Button>
+                  )}
                 </th>
               ))}
             </tr>
@@ -205,7 +236,7 @@ function GridDay({
                       Add
                     </Button>
                   ) : (
-                    <span className="px-1 text-iron-2">No day {dayNumber}</span>
+                    <span className="px-1 text-iron-2">–</span>
                   )}
                 </td>
               ))}
