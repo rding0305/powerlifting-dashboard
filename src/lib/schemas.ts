@@ -328,6 +328,11 @@ export const sessionSchema = z.strictObject({
   /** What was worn (absent: not noted). */
   gear: gearSchema.optional(),
   entries: z.array(sessionEntrySchema).max(30),
+  /**
+   * Plan lines taken off this session on purpose (Remove exercise), so reopening it doesn't put
+   * them back (coach, 2026-12-07).
+   */
+  removed: z.array(recordIdSchema).max(30).optional(),
   /** When the session was first saved: points count only if within 3 days of `date`. */
   createdAt: z.iso.datetime(),
 });

@@ -44,6 +44,8 @@ export interface Draft {
   cardioMinutes: number | null;
   /** Absent on drafts saved by older versions of the app. */
   gear?: Gear;
+  /** Plan lines removed on purpose, so the plan doesn't bring them back; absent when none. */
+  removed?: string[];
   /**
    * True when the phone has changes the server doesn't have yet, false once they're saved.
    * Absent on a draft no one has changed, and on drafts kept by older versions of the app.
@@ -129,6 +131,9 @@ export function draftFromPlan(
 export function withPlan(d: Draft, ref: PlannedRef | null, unit: Unit): Draft {
   if (!ref) return d;
   const onPlan = new Set(ref.day.items.map((p) => p.id));
+  const removed = new Set(d.removed);
+  // Plan lines something on the screen is logged for: a removal mark on them no longer applies.
+  const claimed = new Set<string>();
   const rest = [...d.entries];
   // Each draft entry linked to its plan line, and which line (by plan position) it belongs to.
   const linked = new Map<DraftEntry, DraftEntry>();
@@ -152,7 +157,8 @@ export function withPlan(d: Draft, ref: PlannedRef | null, unit: Unit): Draft {
     for (const e of mine) linked.set(e, { ...unlinked(e), prescriptionId: p.id, planned: p });
     for (const e of swaps) linked.set(e, { ...e, planned: p });
     for (const e of [...mine, ...swaps]) lineOf.set(e, at);
-    if (mine.length === 0 && swaps.length === 0) {
+    if (mine.length > 0 || swaps.length > 0) claimed.add(p.id);
+    else if (!removed.has(p.id)) {
       missing.push({
         at,
         entry: {
@@ -175,7 +181,46 @@ export function withPlan(d: Draft, ref: PlannedRef | null, unit: Unit): Draft {
     });
     out.splice(after + 1, 0, { entry: m.entry, at: m.at });
   }
-  return { ...d, entries: out.map((o) => o.entry) };
+  return withRemoved(
+    { ...d, entries: out.map((o) => o.entry) },
+    [...removed].filter((id) => onPlan.has(id) && !claimed.has(id)),
+  );
+}
+
+/** The draft with these plan lines marked removed (the field left off when there are none). */
+function withRemoved(d: Draft, lines: string[]): Draft {
+  const out = { ...d };
+  delete out.removed;
+  return lines.length > 0 ? { ...out, removed: lines } : out;
+}
+
+/** The plan line an entry stands for: its own, or the one it was swapped in for. */
+const planLineOf = (e: DraftEntry) => e.prescriptionId ?? e.replaces;
+
+/**
+ * Take an exercise off the session. A planned one is marked removed, so reopening the session
+ * doesn't bring it back, unless something else on the screen is still logged for its plan line.
+ */
+export function removeEntry(d: Draft, entryKey: string): Draft {
+  const entry = d.entries.find((e) => e.key === entryKey);
+  if (!entry) return d;
+  const entries = d.entries.filter((e) => e.key !== entryKey);
+  const line = planLineOf(entry);
+  const others = d.removed ?? [];
+  const mark =
+    line !== undefined && !entries.some((e) => planLineOf(e) === line) && !others.includes(line);
+  return withRemoved({ ...d, entries }, mark ? [...others, line] : others);
+}
+
+/** Undo removeEntry: the exercise goes back where it was and its plan line is no longer removed. */
+export function restoreEntry(d: Draft, entry: DraftEntry, index: number): Draft {
+  const entries = [...d.entries];
+  entries.splice(Math.min(index, entries.length), 0, entry);
+  const line = planLineOf(entry);
+  return withRemoved(
+    { ...d, entries },
+    (d.removed ?? []).filter((id) => id !== line),
+  );
 }
 
 /** Move an exercise one place up (-1) or down (1); past either end, the draft is unchanged. */
@@ -220,6 +265,7 @@ export function draftFromSession(id: string, s: Session, unit: Unit): Draft {
     pain: s.pain ?? null,
     cardioMinutes: s.cardioMinutes ?? null,
     ...(s.gear ? { gear: s.gear } : {}),
+    ...(s.removed?.length ? { removed: s.removed } : {}),
   };
 }
 
@@ -379,6 +425,7 @@ export function toSession(
         : {}),
       ...(d.cardioMinutes === null ? {} : { cardioMinutes: d.cardioMinutes }),
       ...(d.gear && hasGear(d.gear) ? { gear: d.gear } : {}),
+      ...(d.removed?.length ? { removed: d.removed } : {}),
     },
   };
 }

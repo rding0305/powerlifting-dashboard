@@ -24,6 +24,8 @@ import {
   newEntry,
   nextSet,
   phoneCopy,
+  removeEntry,
+  restoreEntry,
   sessionForPlanned,
   swapEntry,
   moveEntry,
@@ -311,7 +313,11 @@ function LogEditor({
         const d = latest.current;
         if (closed.current || d.unsaved !== true) break;
         const result = asSession(d);
-        if (!result.ok) break;
+        if (!result.ok) {
+          // A session already saved shouldn't keep saying "Saved" while this change waits.
+          if (d.sessionId) setSaveNote(`Not saved yet. ${result.reason}`);
+          break;
+        }
         setSaveNote('Saving…');
         try {
           const id = await save('session', d.sessionId, result.session);
@@ -436,12 +442,15 @@ function LogEditor({
             what={exercises.get(entry.exerciseId)?.name ?? 'Unknown exercise'}
             onUndo={() => {
               setRemoved(removed.filter((r) => r.entry.key !== entry.key));
-              update({
-                ...draft,
-                entries: rows
-                  .filter((r) => !r.gone || r.entry.key === entry.key)
-                  .map((r) => r.entry),
-              });
+              // Back where it shows now, among the other removed lines.
+              const shown = rows.filter((r) => !r.gone || r.entry.key === entry.key);
+              update(
+                restoreEntry(
+                  draft,
+                  entry,
+                  shown.findIndex((r) => r.entry.key === entry.key),
+                ),
+              );
             }}
           />
         ) : (
@@ -467,7 +476,7 @@ function LogEditor({
             onRemove={() => {
               const index = draft.entries.findIndex((e) => e.key === entry.key);
               setRemoved([...removed, { entry, index }]);
-              update({ ...draft, entries: draft.entries.filter((e) => e.key !== entry.key) });
+              update(removeEntry(draft, entry.key));
             }}
           />
         ),

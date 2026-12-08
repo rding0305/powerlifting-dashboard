@@ -92,7 +92,8 @@ then uploaded, number-checked and reviewed on a Review tab.
   again, and the app saves any session left on a phone when it opens. Each exercise shows the
   plan's note (coach, 2026-12-01). The last set of an exercise can be removed; removing a whole
   exercise asks first when it has logged sets; both can be undone until leaving the screen
-  (coach, 2026-12-02). A planned exercise with no set done can be
+  (coach, 2026-12-02). A removed planned exercise stays off the session when it's reopened
+  (coach, 2026-12-07). A planned exercise with no set done can be
   swapped for another; the swap keeps its place and planned sets and is saved as done instead of
   that plan line, not as the plan (coach, 2026-11-28). Exercises move up and down; the session
   keeps that order when saved and reopened (coach, 2026-12-04).

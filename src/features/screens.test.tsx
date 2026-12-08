@@ -278,6 +278,47 @@ describe('Today and Log', () => {
     });
   });
 
+  it('keeps a removed planned exercise off the session after it is saved and reopened', async () => {
+    const block = withPlan.blocks[0];
+    const day = block?.data.days[0];
+    if (!block || !day) throw new Error('test setup: missing plan');
+    const backOff = {
+      ...day.items[0],
+      id: 'rx2',
+      load: { kind: 'weight' as const, weight: lb(240) },
+    };
+    const twoLines = {
+      ...withPlan,
+      blocks: [
+        { ...block, data: { ...block.data, days: [{ ...day, items: [...day.items, backOff] }] } },
+      ],
+    };
+    const calls = stubApi(twoLines);
+    window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+    render(<App />);
+    const user = userEvent.setup();
+    const [firstDone] = await screen.findAllByRole('button', { name: 'Set 1 done' });
+    if (!firstDone) throw new Error('test setup: no set to mark done');
+    await user.click(firstDone);
+    expect(await screen.findByText('Saved')).toBeVisible();
+    // The back-offs aren't happening today: nothing logged, so no question first.
+    const backOffs = screen.getAllByRole('button', { name: 'Remove exercise Squat' })[1];
+    if (!backOffs) throw new Error('test setup: no second squat');
+    await user.click(backOffs);
+    expect(screen.getAllByRole('heading', { name: 'Squat' })).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Finish session' }));
+    await waitFor(() => {
+      expect(calls.findLast((c) => c.path === '/api/edit/save')?.body).toMatchObject({
+        data: { entries: [{ prescriptionId: 'rx1' }], removed: ['rx2'] },
+      });
+    });
+
+    // Reopened from the server's copy (Finish cleared the phone's): still gone.
+    await user.click(await screen.findByRole('link', { name: 'Edit this session' }));
+    expect(await screen.findByRole('button', { name: 'Finish session' })).toBeVisible();
+    expect(screen.getAllByRole('heading', { name: 'Squat' })).toHaveLength(1);
+  });
+
   it('saves the session and shows the other athlete when their name is tapped while logging', async () => {
     const calls = stubApi(withPlan);
     window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
@@ -1042,7 +1083,8 @@ describe('Today and Log', () => {
       [],
       [
         walkOn('d1', monday, { done: true, minutes: 60 }),
-        walkOn('d2', today, { done: true }),
+        // One daily log per person per day: on a Monday, Monday's walk is today's.
+        ...(monday === today ? [] : [walkOn('d2', today, { done: true })]),
         walkOn('d3', addDays(monday, -1), { done: true, minutes: 90 }),
         {
           id: 'd4',

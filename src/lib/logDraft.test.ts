@@ -6,6 +6,8 @@ import {
   leftoverAction,
   newEntry,
   nextSet,
+  removeEntry,
+  restoreEntry,
   phoneCopy,
   sessionForPlanned,
   swapEntry,
@@ -13,6 +15,7 @@ import {
   toSession,
   withPlan,
   withUnit,
+  type DraftEntry,
 } from './logDraft.js';
 import { sessionSchema, type Block, type Session } from './schemas.js';
 import type { PlannedRef } from './today.js';
@@ -204,6 +207,83 @@ describe('withPlan', () => {
     expect(withPlan(once, ref, 'lb').entries.map((e) => e.key)).toEqual(
       once.entries.map((e) => e.key),
     );
+  });
+});
+
+/** The same exercise added by hand: no plan line. */
+function byHandCopy(e: DraftEntry): DraftEntry {
+  const copy = { ...e };
+  delete copy.prescriptionId;
+  return copy;
+}
+
+describe('removeEntry', () => {
+  it('keeps a removed planned exercise off the session when it is saved and reopened', () => {
+    const d = draftFromPlan('a', '2026-11-26', ref, 'lb');
+    const squat = must(d.entries[0]);
+    const pullups = must(d.entries[1]);
+    const done = {
+      ...d,
+      entries: [
+        { ...squat, sets: squat.sets.map((s) => ({ ...s, done: true })) },
+        { ...pullups, sets: pullups.sets.map((s) => ({ ...s, load: 0, done: true })) },
+      ],
+    };
+    const removed = removeEntry(done, pullups.key);
+    expect(removed.entries.map((e) => e.prescriptionId)).toEqual(['rx1']);
+    expect(removed.removed).toEqual(['rx2']);
+
+    const r = toSession(removed, 'lb', () => false);
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.session.removed).toEqual(['rx2']);
+    expect(
+      sessionSchema.safeParse({ ...r.session, createdAt: '2026-11-26T20:00:00.000Z' }).success,
+    ).toBe(true);
+
+    // Reopened: the plan doesn't bring it back.
+    const reopened = withPlan(
+      draftFromSession('s1', { ...r.session, createdAt: '2026-11-26T20:00:00.000Z' }, 'lb'),
+      ref,
+      'lb',
+    );
+    expect(reopened.entries.map((e) => e.prescriptionId)).toEqual(['rx1']);
+    expect(reopened.removed).toEqual(['rx2']);
+  });
+
+  it('only marks a plan line removed when nothing else on the screen is logged for it', () => {
+    const d = draftFromPlan('a', '2026-11-26', ref, 'lb');
+    const extra = { ...must(d.entries[0]), key: 'extra' };
+    const two = { ...d, entries: [must(d.entries[0]), extra, must(d.entries[1])] };
+    expect(removeEntry(two, 'extra').removed).toBeUndefined();
+    // An exercise not on the plan leaves no mark.
+    const byHand = { ...d, entries: [...d.entries, byHandCopy(extra)] };
+    expect(removeEntry(byHand, 'extra').removed).toBeUndefined();
+  });
+
+  it('undo puts the exercise back where it was and clears the mark', () => {
+    const d = draftFromPlan('a', '2026-11-26', ref, 'lb');
+    const squat = must(d.entries[0]);
+    const removed = removeEntry(d, squat.key);
+    const back = restoreEntry(removed, squat, 0);
+    expect(back.entries.map((e) => e.key)).toEqual(d.entries.map((e) => e.key));
+    expect(back.removed).toBeUndefined();
+  });
+
+  it('brings a removed plan line back when the same exercise is added again by hand', () => {
+    const d = draftFromPlan('a', '2026-11-26', ref, 'lb');
+    const marked = { ...d, removed: ['rx2', 'gone-from-plan'] };
+    const readded = {
+      ...marked,
+      entries: [
+        ...marked.entries.filter((e) => e.prescriptionId !== 'rx2'),
+        { ...byHandCopy(must(d.entries[1])), key: 'again' },
+      ],
+    };
+    const merged = withPlan(readded, ref, 'lb');
+    expect(merged.entries.map((e) => e.prescriptionId)).toEqual(['rx1', 'rx2']);
+    // Only marks for lines still on the plan and still not logged are kept.
+    expect(merged.removed).toBeUndefined();
+    expect(withPlan(marked, ref, 'lb').removed).toBeUndefined();
   });
 });
 
