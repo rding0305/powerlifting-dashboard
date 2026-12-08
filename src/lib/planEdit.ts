@@ -53,7 +53,8 @@ export function progress(p: Prescription, step: Progression, newId: IdMaker): Pr
 
 /**
  * Copy week `from` onto week `to` with a progression (replacing any days already in `to`).
- * Dates move by 7 days per week of distance. Grows the block if `to` is past its end.
+ * Dates move by 7 days per week of distance. Grows the block if `to` is past its end. With
+ * `only`, the step goes to those lines; the rest are copied as they are (coach, 2026-12-08).
  */
 export function copyWeek(
   block: Block,
@@ -61,6 +62,7 @@ export function copyWeek(
   to: number,
   step: Progression,
   newId: IdMaker,
+  only?: (p: Prescription) => boolean,
 ): Block {
   const source = block.days.filter((d) => d.week === from);
   // A copy is a fresh day: a skip stays with the day it was made on.
@@ -68,7 +70,9 @@ export function copyWeek(
     week: to,
     day: d.day,
     ...(d.date ? { date: addDays(d.date, (to - from) * 7) } : {}),
-    items: d.items.map((p) => progress(p, step, newId)),
+    items: d.items.map((p) =>
+      !only || only(p) ? progress(p, step, newId) : { ...p, id: newId() },
+    ),
   }));
   const days = [...block.days.filter((d) => d.week !== to), ...copied].sort(
     (a, b) => a.week - b.week || a.day - b.day,

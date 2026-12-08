@@ -97,7 +97,11 @@ then uploaded, number-checked and reviewed on a Review tab.
   swapped for another; the swap keeps its place and planned sets and is saved as done instead of
   that plan line, not as the plan (coach, 2026-11-28). Exercises move up and down; the session
   keeps that order when saved and reopened (coach, 2026-12-04).
-- **Plan:** blocks as week × day grids; copy week with progression; add or remove a week (later
+- **Plan:** blocks as week × day grids; copy week with progression (the load and rep step go to
+  competition lifts and variations only, or to everything; coach, 2026-12-08); fill one exercise
+  line across weeks: sets × reps by phase, a start load and a weekly step, each week stepped, held
+  or left as is, previewed before it applies; logged weeks and weeks without that day stay as they
+  are, and a week missing the line gets it (coach, 2026-12-08); add or remove a week (later
   weeks move up a week; not before a logged week); repeat a week (a copy right after it, same
   loads and reps, later weeks move back a week; not before a logged week) (coach, 2026-12-04);
   exercises in a day move up and down, and a day trades its exercises with the day before or

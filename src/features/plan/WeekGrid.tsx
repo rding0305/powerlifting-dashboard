@@ -9,6 +9,7 @@ import { Button } from '../../app/ui';
 import { formatDay } from '../../lib/dates';
 import { editGrid, type EditGridCell } from '../../lib/planViews';
 import type { Block, Exercise, PlannedDay } from '../../lib/schemas';
+import { FillButton } from './FillForm';
 import { PrescriptionForm } from './PrescriptionForm';
 import { field } from './shared';
 
@@ -268,6 +269,13 @@ function GridDay({
               setEditing(null);
             }}
           />
+          {open.item && (
+            <FillButton
+              onClick={() => {
+                if (open.item) setEditing(keyOf(open.week, `fill:${open.item.id}`));
+              }}
+            />
+          )}
           {open.item && (
             <div>
               <Button

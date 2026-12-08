@@ -168,6 +168,128 @@ describe('Plan', () => {
     expect(saved(calls)).toHaveLength(1);
   });
 
+  it('fills one line across weeks with phases, a step and a held week, then saves', async () => {
+    const weekly = (w: number) => ({
+      week: w,
+      day: 1,
+      date: `2026-11-${String(w * 7 - 5).padStart(2, '0')}`,
+      items: [{ ...rx, id: `rx${String(w)}` }],
+    });
+    const four = {
+      ...base,
+      blocks: [
+        {
+          id: 'b2',
+          data: {
+            ...block('Mesocycle 4', '2026-11-02', 'draft'),
+            weeks: 4,
+            days: [1, 2, 3, 4].map(weekly),
+          },
+        },
+      ],
+    };
+    const calls = stubApi(four);
+    window.history.pushState({}, '', '/plan/b2?view=edit');
+    const { container } = render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByRole('button', { name: 'Fill across weeks' }));
+    expect(screen.getByRole('heading', { name: 'Fill Squat across weeks' })).toHaveFocus();
+
+    const start = screen.getByLabelText('Week 1 load (lb)');
+    await user.clear(start);
+    await user.type(start, '190');
+    await user.click(screen.getByRole('button', { name: 'Add a phase' }));
+    const from = screen.getAllByLabelText('From week')[0];
+    if (!from) throw new Error('no phase week');
+    await user.type(from, '3');
+    const sets = screen.getAllByLabelText('Sets')[1];
+    const reps = screen.getAllByLabelText('Reps')[1];
+    if (!sets || !reps) throw new Error('no phase fields');
+    await user.clear(sets);
+    await user.type(sets, '4');
+    await user.clear(reps);
+    await user.type(reps, '3');
+    await user.selectOptions(screen.getByLabelText('Week 3'), 'hold');
+    const weeks = within(screen.getByRole('list', { name: 'Weeks' }));
+    expect(weeks.getByText('3 × 4 @ 192.5 lb')).toBeVisible();
+    expect(weeks.getByText('4 × 3 @ 192.5 lb')).toBeVisible();
+    expect(weeks.getByText('4 × 3 @ 195 lb')).toBeVisible();
+    await expectNoAxeViolations(container);
+
+    await user.click(screen.getByRole('button', { name: 'Fill 4 weeks' }));
+    await user.click(screen.getByRole('button', { name: 'Save block' }));
+    const days = (saved(calls)[0] as { data: { days: { items: Record<string, unknown>[] }[] } })
+      .data.days;
+    expect(days.map((d) => d.items[0])).toEqual([
+      { ...rx, id: 'rx1', load: { kind: 'weight', weight: { value: 190, unit: 'lb' } } },
+      { ...rx, id: 'rx2', load: { kind: 'weight', weight: { value: 192.5, unit: 'lb' } } },
+      {
+        ...rx,
+        id: 'rx3',
+        sets: 4,
+        reps: { kind: 'fixed', n: 3 },
+        load: { kind: 'weight', weight: { value: 192.5, unit: 'lb' } },
+      },
+      {
+        ...rx,
+        id: 'rx4',
+        sets: 4,
+        reps: { kind: 'fixed', n: 3 },
+        load: { kind: 'weight', weight: { value: 195, unit: 'lb' } },
+      },
+    ]);
+  });
+
+  it('copies a week with the step on lifts only, unless Everything is chosen', async () => {
+    const withCurl = {
+      ...base,
+      exercises: [
+        ...base.exercises,
+        {
+          id: 'curl',
+          data: { ...exercise('Curl'), role: 'accessory', lift: undefined, loadType: 'dumbbell' },
+        },
+      ],
+      blocks: [
+        {
+          id: 'b2',
+          data: {
+            ...block('Mesocycle 4', '2026-11-02', 'active'),
+            days: [
+              {
+                week: 1,
+                day: 1,
+                date: '2026-11-02',
+                items: [
+                  rx,
+                  {
+                    ...rx,
+                    id: 'rx9',
+                    exerciseId: 'curl',
+                    load: { kind: 'weight', weight: { value: 30, unit: 'lb' } },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    };
+    stubApi(withCurl);
+    window.history.pushState({}, '', '/plan/b2?view=edit');
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Copy to week 2' }));
+    expect(screen.getByText('3 × 4 @ 275 lb')).toBeVisible();
+    expect(screen.getByText('3 × 4 @ 30 lb')).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Week 1' }));
+    await user.click(screen.getByRole('radio', { name: 'Everything' }));
+    await user.click(screen.getByRole('button', { name: 'Copy to week 2' }));
+    expect(screen.getByText('3 × 4 @ 35 lb')).toBeVisible();
+  });
+
   it('adds an exercise to a day only once it is complete', async () => {
     const calls = stubApi(base);
     window.history.pushState({}, '', '/plan/b2?view=edit');

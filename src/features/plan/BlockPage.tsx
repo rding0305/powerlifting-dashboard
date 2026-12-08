@@ -13,6 +13,7 @@ import { NumberInput } from '../../app/NumberInput';
 import { Segmented } from '../../app/Segmented';
 import { Button, Page, Problem } from '../../app/ui';
 import { formatDay, todayIn } from '../../lib/dates';
+import { fillLine } from '../../lib/planFill';
 import { accessoryRows, dayGrid, liftRows } from '../../lib/planViews';
 import {
   addDay,
@@ -32,6 +33,7 @@ import {
 } from '../../lib/schemas';
 import { lastLogged, prescriptionText, setsText } from '../../lib/today';
 import { DaysGrid, LiftsGrid } from './BlockViews';
+import { FillButton, FillForm } from './FillForm';
 import { LastLogged, PrescriptionForm } from './PrescriptionForm';
 import { WeekGrid } from './WeekGrid';
 import { field, newId, STATUS_LABEL, TYPE_LABEL } from './shared';
@@ -259,6 +261,19 @@ function BlockEditor({
   }
 
   const days = draft.days.filter((d) => d.week === week);
+  // The open fill (key `week-day:fill:id`): one line filled across weeks.
+  const fillKey = /^(\d+)-(\d+):fill:(.+)$/.exec(editing ?? '');
+  const fillAt = fillKey
+    ? (() => {
+        const w = Number(fillKey[1]);
+        const d = Number(fillKey[2]);
+        const line = draft.days
+          .find((x) => x.week === w && x.day === d)
+          ?.items.find((p) => p.id === fillKey[3]);
+        return line ? { week: w, day: d, line } : null;
+      })()
+    : null;
+  const roleOf = new Map(data.exercises.map((e) => [e.id, e.data.role]));
   const weeks = Array.from({ length: draft.weeks }, (_, i) => i + 1);
   const loggedWeeks = new Set(logged.flatMap((x) => (x.data.planned ? [x.data.planned.week] : [])));
   // Removing a week renumbers the ones after it, and sessions point at week numbers.
@@ -479,6 +494,24 @@ function BlockEditor({
           {days.length === 0 && <p className="text-iron-2">No days in week {week} yet.</p>}
         </>
       )}
+      {fillAt && (
+        <FillForm
+          key={editing}
+          block={draft}
+          week={fillAt.week}
+          day={fillAt.day}
+          line={fillAt.line}
+          name={names.get(fillAt.line.exerciseId) ?? 'exercise'}
+          isLogged={(w, d) => loggedOn(w, d) !== null}
+          onFill={(plan) => {
+            change(fillLine(draft, plan, (w, d) => loggedOn(w, d) !== null, newId));
+            setEditing(null);
+          }}
+          onCancel={() => {
+            setEditing(null);
+          }}
+        />
+      )}
       <div className="flex flex-wrap gap-2">
         <Button
           kind="quiet"
@@ -543,8 +576,9 @@ function BlockEditor({
         loggedWeeks={loggedWeeks}
         from={week}
         unit={unit}
-        onCopy={(to, step) => {
-          change(copyWeek(draft, week, to, step, newId));
+        onCopy={(to, step, scope) => {
+          const lifts = (p: { exerciseId: string }) => roleOf.get(p.exerciseId) !== 'accessory';
+          change(copyWeek(draft, week, to, step, newId, scope === 'lifts' ? lifts : undefined));
           setWeek(to);
         }}
       />
@@ -737,17 +771,24 @@ function DayCard({
         {day.items.map((p, i) => (
           <li key={p.id} className="py-2">
             {editing === p.id ? (
-              <PrescriptionForm
-                initial={p}
-                unit={unit}
-                exercises={exercises}
-                lastFor={lastFor}
-                onDone={(next) => {
-                  if (next)
-                    onChange({ ...day, items: day.items.map((x) => (x.id === p.id ? next : x)) });
-                  setEditing(null);
-                }}
-              />
+              <div className="flex flex-col gap-2">
+                <PrescriptionForm
+                  initial={p}
+                  unit={unit}
+                  exercises={exercises}
+                  lastFor={lastFor}
+                  onDone={(next) => {
+                    if (next)
+                      onChange({ ...day, items: day.items.map((x) => (x.id === p.id ? next : x)) });
+                    setEditing(null);
+                  }}
+                />
+                <FillButton
+                  onClick={() => {
+                    setEditing(`fill:${p.id}`);
+                  }}
+                />
+              </div>
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -845,9 +886,11 @@ function CopyWeekForm({
   onCopy: (
     to: number,
     step: { load: { value: number; unit: 'lb' | 'kg' } | null; reps: number },
+    scope: 'lifts' | 'all',
   ) => void;
 }) {
   const ids = { to: useId(), load: useId(), reps: useId() };
+  const [scope, setScope] = useState<'lifts' | 'all'>('lifts');
   const [to, setTo] = useState<number | null>(Math.min(20, from + 1));
   const [loadStep, setLoadStep] = useState<number | null>(unit === 'kg' ? 2.5 : 5);
   const [repStep, setRepStep] = useState<number | null>(0);
@@ -857,6 +900,19 @@ function CopyWeekForm({
       <p className="text-small text-iron-2">
         Replaces the target week. New load = planned load + the step (in each load’s own unit).
       </p>
+      <Segmented
+        label="Step applies to"
+        hideLabel={false}
+        options={[
+          ['lifts', 'Lifts and variations'],
+          ['all', 'Everything'],
+        ]}
+        value={scope}
+        onChange={setScope}
+      />
+      {scope === 'lifts' && (
+        <p className="text-small text-iron-2">Accessories are copied as they are.</p>
+      )}
       <div className="grid grid-cols-3 gap-2">
         <div>
           <label htmlFor={ids.to} className="font-semibold">
@@ -890,7 +946,11 @@ function CopyWeekForm({
           disabled={!to || to === from || to > 20 || to < 1 || loggedWeeks.has(to)}
           onClick={() => {
             if (!to) return;
-            onCopy(to, { load: loadStep ? { value: loadStep, unit } : null, reps: repStep ?? 0 });
+            onCopy(
+              to,
+              { load: loadStep ? { value: loadStep, unit } : null, reps: repStep ?? 0 },
+              scope,
+            );
           }}
         >
           Copy to week {to ?? '…'}
