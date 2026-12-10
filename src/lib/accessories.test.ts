@@ -80,8 +80,8 @@ describe('accessoryHistory', () => {
     expect(out).toEqual([
       // 110 × (1 + 9/30) = 143; the 12-rep set is left out of the estimate.
       { date: '2026-11-01', top: { load: lb(110), reps: 9 }, estimate: 143, sets: 2 },
-      // 115 × (1 + 6/30) = 138; the warm-up and the missed set count for nothing.
-      { date: '2026-11-08', top: { load: lb(115), reps: 6 }, estimate: 138, sets: 2 },
+      // 130 × 3 then a miss: the 3 reps done count, 130 × (1 + 3/30) = 143; the warm-up doesn't.
+      { date: '2026-11-08', top: { load: lb(130), reps: 3 }, estimate: 143, sets: 3 },
     ]);
   });
 

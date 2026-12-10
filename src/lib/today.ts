@@ -218,11 +218,17 @@ function groupSets(sets: readonly LoggedSet[], unit: Unit): SetGroup[] {
 
 /**
  * "3 × 4 @ 145 · RPE 7, 7.5, 8", read like the plan. RPE is one number when every set had the
- * same, else each set's ("–" for a set without one). A missed set says so, so it never reads as
- * lifted; a load entered in the other unit keeps it.
+ * same, else each set's ("–" for a set without one). A missed set says so: its reps are the reps
+ * done before the miss ("1 × 5 @ 60 + a missed rep"), and a miss with none done reads
+ * "1 missed @ 345"; a load entered in the other unit keeps it.
  */
 function groupText(g: SetGroup, withTimes: boolean): string {
-  let text = `${String(g.sets.length)} × ${String(g.reps)} @ ${g.load}${g.made ? '' : ' missed'}`;
+  const n = String(g.sets.length);
+  let text = g.made
+    ? `${n} × ${String(g.reps)} @ ${g.load}`
+    : g.reps < 1
+      ? `${n} missed @ ${g.load}`
+      : `${n} × ${String(g.reps)} @ ${g.load} + a missed rep`;
   const rpes = g.sets.map((s) => s.rpe);
   if (rpes.some((r) => r !== undefined)) {
     text += ` · RPE ${

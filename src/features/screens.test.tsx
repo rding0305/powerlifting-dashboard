@@ -240,6 +240,36 @@ describe('Today and Log', () => {
     });
   });
 
+  it('takes the failed rep off when a set is ticked missed, and saves the reps done', async () => {
+    const calls = stubApi(withPlan);
+    window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+    const { container } = render(<App />);
+    const user = userEvent.setup();
+    const missed = await screen.findByLabelText('Missed');
+    expect(screen.getByLabelText('Reps')).toHaveValue('3');
+
+    await user.click(missed);
+    expect(screen.getByLabelText('Reps')).toHaveValue('2');
+    expect(missed).toHaveAccessibleDescription('Reps are the ones you got before the miss.');
+    await expectNoAxeViolations(container);
+    // Unticking puts the rep back.
+    await user.click(missed);
+    expect(screen.getByLabelText('Reps')).toHaveValue('3');
+    expect(screen.queryByText('Reps are the ones you got before the miss.')).toBeNull();
+
+    await user.click(missed);
+    await user.click(screen.getByRole('button', { name: 'Set 1 done' }));
+    await waitFor(() => {
+      expect(calls.findLast((c) => c.path === '/api/edit/save')?.body).toMatchObject({
+        data: { entries: [{ sets: [{ load: lb(275), reps: 2, made: false }] }] },
+      });
+    });
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Today' }),
+    );
+    expect(await screen.findByText('1 × 2 @ 275 + a missed rep')).toBeVisible();
+  });
+
   it('removes the last set or a whole exercise, and undoes both with the logged sets kept', async () => {
     const calls = stubApi(withPlan);
     window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);

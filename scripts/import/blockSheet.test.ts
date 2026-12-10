@@ -183,7 +183,7 @@ describe('meet day and max-out sheets', () => {
     const meet = r.sessions.find((s) => s.data.type === 'meet');
     expect(meet?.data.entries[0]?.sets).toEqual([
       { load: { value: 150, unit: 'kg' }, reps: 1, tag: 'attempt', made: true },
-      { load: { value: 160, unit: 'kg' }, reps: 1, tag: 'attempt', made: false },
+      { load: { value: 160, unit: 'kg' }, reps: 0, tag: 'attempt', made: false },
     ]);
   });
 

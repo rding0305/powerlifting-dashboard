@@ -1025,7 +1025,14 @@ function ActiveSet({
   onChange: (patch: Partial<DraftSet>) => void;
   onUnit: (unit: DraftSet['unit']) => void;
 }) {
-  const ids = { load: useId(), reps: useId(), rpe: useId(), time: useId(), missed: useId() };
+  const ids = {
+    load: useId(),
+    reps: useId(),
+    rpe: useId(),
+    time: useId(),
+    missed: useId(),
+    missedHelp: useId(),
+  };
   const [big, small] = set.unit === 'kg' ? [2.5, 1.25] : [5, 2.5];
   const bump = (by: number) => {
     onChange({ load: Math.max(0, Math.round(((set.load ?? 0) + by) * 4) / 4) });
@@ -1131,8 +1138,14 @@ function ActiveSet({
             type="checkbox"
             className="size-5"
             checked={!set.made}
+            aria-describedby={set.made ? undefined : ids.missedHelp}
             onChange={(e) => {
-              onChange({ made: !e.target.checked });
+              const missed = e.target.checked;
+              // Reps are reps done: the failed rep comes off, and back on if unticked
+              // (coach, 2026-12-09).
+              const reps =
+                set.reps === null ? null : missed ? Math.max(0, set.reps - 1) : set.reps + 1;
+              onChange({ made: !missed, reps });
             }}
           />
           Missed
@@ -1145,6 +1158,11 @@ function ActiveSet({
           Set {String(index + 1)} done
         </Button>
       </div>
+      {!set.made && (
+        <p id={ids.missedHelp} className="text-small text-iron-2">
+          Reps are the ones you got before the miss.
+        </p>
+      )}
     </li>
   );
 }

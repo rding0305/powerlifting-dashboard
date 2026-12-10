@@ -299,12 +299,14 @@ export function importBlockSheet(
             }
             const rpe = effort.value.rpe.length === 1 ? effort.value.rpe[0] : effort.value.rpe[i];
             const setTag: SetTag = ramp ? (i === k - 1 ? 'top' : 'working') : tag;
+            const missed = effort.value.missedLast === true && i === k - 1;
             sets.push(
               loggedSet({
                 load,
-                reps: n,
+                // Reps are reps done: a missed set loses its failed rep (coach, 2026-12-09).
+                reps: missed ? Math.max(0, n - 1) : n,
                 tag: setTag,
-                made: !(effort.value.missedLast === true && i === k - 1),
+                made: !missed,
                 rpe,
                 repTime: effort.value.repTimes[i],
               }),
@@ -385,7 +387,8 @@ export function importBlockSheet(
         current.sets.push(
           loggedSet({
             load: { value: Number(kg[1]), unit: 'kg' },
-            reps: 1,
+            // A failed attempt is 0 reps done (coach, 2026-12-09).
+            reps: result === 'pass' ? 1 : 0,
             tag: 'attempt',
             made: result === 'pass',
           }),

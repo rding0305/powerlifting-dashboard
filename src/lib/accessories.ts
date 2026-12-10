@@ -34,7 +34,8 @@ export interface AccessorySession {
   sets: number;
 }
 
-const counts = (set: LoggedSet) => isWorkingSet(set) && set.made && set.reps >= 1;
+// A missed set counts when a rep was done before the miss (coach, 2026-12-09).
+const counts = (set: LoggedSet) => isWorkingSet(set) && set.reps >= 1;
 
 /** Accessories with a working set, most recently trained first, then by name. */
 export function accessoryOptions(

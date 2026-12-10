@@ -204,13 +204,13 @@ describe('text', () => {
       setsText(
         [
           { load: lb(235), reps: 1, tag: 'working', made: true, repTime: 1.548 },
-          { load: lb(245), reps: 1, tag: 'top', made: false },
+          { load: lb(245), reps: 0, tag: 'top', made: false },
           { load: lb(205), reps: 2, tag: 'back-off', made: true },
-          { load: lb(205), reps: 2, tag: 'back-off', made: false },
+          { load: lb(205), reps: 1, tag: 'back-off', made: false },
         ],
         'lb',
       ),
-    ).toBe('1 × 1 @ 235 · 1.548s; 1 × 1 @ 245 missed; 1 × 2 @ 205; 1 × 2 @ 205 missed');
+    ).toBe('1 × 1 @ 235 · 1.548s; 1 missed @ 245; 1 × 2 @ 205; 1 × 1 @ 205 + a missed rep');
   });
 
   it('shows RPE: one number when every set in a group had it, else each set’s', () => {

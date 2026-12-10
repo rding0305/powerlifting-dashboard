@@ -109,9 +109,9 @@ describe('volume', () => {
     expect(v.accessorySets).toBe(2);
   });
 
-  it('adds tonnage in kg for made sets only', () => {
+  it('adds tonnage in kg for reps done, including the reps before a miss', () => {
     const v = volume(sessions, exercises, '2026-11-23', '2026-11-29');
-    const lbs = 310 * 1 + 250 * 4 * 2 + 240 * 3;
+    const lbs = 310 * 1 + 250 * 4 * 3 + 240 * 3;
     expect(v.lifts.squat.tonnageKg).toBeCloseTo(lbs * KG_PER_LB, 6);
   });
 

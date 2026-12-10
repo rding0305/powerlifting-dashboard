@@ -70,14 +70,19 @@ export interface E1rm {
 }
 
 /**
- * The e1RM a single set supports, in kg, or null when the set can't support one (warm-up,
- * missed, bodyweight-only, submaximal without RPE, or below RPE 6). `amrap` says the set was
- * prescribed AMRAP.
+ * The e1RM a single set supports, in kg, or null when the set can't support one (warm-up, a
+ * miss with no rep done, bodyweight-only, submaximal without RPE, or below RPE 6). A missed set's
+ * completed reps read as RPE 10 (coach, 2026-12-09). `amrap` says the set was prescribed AMRAP.
  */
 export function setE1rm(set: LoggedSet, amrap = false): E1rm | null {
-  if (!set.made || set.load === null || set.reps < 1) return null;
+  if (set.load === null || set.reps < 1) return null;
   if (set.tag === 'warm-up' || set.tag === 'last-warm-up') return null;
   const kg = toKg(set.load);
+  if (!set.made) {
+    // The reps before a failed one were taken to failure: RPE 10, never a tested max.
+    const pct = chartPercent(set.reps, 10);
+    return pct === null ? null : { kg: (kg * 100) / pct, source: 'rpe' };
+  }
   if (set.reps === 1 && (set.tag === 'attempt' || (set.rpe ?? 0) >= 9.5)) {
     return { kg, source: 'tested' };
   }

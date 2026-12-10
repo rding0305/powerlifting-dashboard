@@ -78,7 +78,8 @@ export function volume(
         if (!isWorkingSet(set)) continue;
         if (lift) {
           out.lifts[lift].sets += 1;
-          if (set.made && set.load) out.lifts[lift].tonnageKg += toKg(set.load) * set.reps;
+          // Reps are reps done, so a missed set adds the reps before the miss.
+          if (set.load) out.lifts[lift].tonnageKg += toKg(set.load) * set.reps;
         } else {
           out.accessorySets += 1;
         }

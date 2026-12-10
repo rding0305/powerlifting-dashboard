@@ -367,12 +367,14 @@ export function importPastData(
       for (const g of parsed.groups) {
         for (const reps of g.reps) {
           i += 1;
+          const missed = parsed.missedLast && i === total;
           sets.push(
             loggedSet({
               load: g.load === null || g.load === 0 ? null : { value: g.load, unit },
-              reps,
+              // Reps are reps done: a missed set loses its failed rep (coach, 2026-12-09).
+              reps: missed ? Math.max(0, reps - 1) : reps,
               tag: parsed.tag,
-              made: !(parsed.missedLast && i === total),
+              made: !missed,
               rpe: parsed.rpe,
             }),
           );

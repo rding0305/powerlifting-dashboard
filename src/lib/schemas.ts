@@ -272,6 +272,7 @@ const httpsUrl = z
 export const loggedSetSchema = z.strictObject({
   /** Null for a bodyweight-only set (pull-ups with no added load). */
   load: weightSchema.nullable(),
+  /** Reps completed. A missed set keeps the reps done before the failed one (0 for a single). */
   reps: z.number().int().min(0).max(100),
   rpe: rpeValue.optional(),
   /** Concentric seconds for the timed rep, frame-stepped by hand. */

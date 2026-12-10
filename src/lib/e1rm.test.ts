@@ -69,8 +69,21 @@ describe('setE1rm', () => {
     expect(setE1rm(set({ reps: 2 }))).toBeNull();
   });
 
-  it('gives no estimate for missed sets, warm-ups, or bodyweight-only sets', () => {
-    expect(setE1rm(set({ made: false, rpe: 10 }))).toBeNull();
+  it('reads the reps done before a miss as RPE 10, never as a tested max', () => {
+    // 100 kg × 5 then a failed 6th: 5 reps to failure, 86.3% on the chart.
+    expect(setE1rm(set({ made: false, reps: 5, rpe: 7 }))).toEqual({
+      kg: 10000 / 86.3,
+      source: 'rpe',
+    });
+    // A missed double with the first rep done is a single at RPE 10, not a tested max.
+    expect(setE1rm(set({ made: false, reps: 1, tag: 'attempt' }))).toEqual({
+      kg: 100,
+      source: 'rpe',
+    });
+  });
+
+  it('gives no estimate for a miss with no rep done, warm-ups, or bodyweight-only sets', () => {
+    expect(setE1rm(set({ made: false, reps: 0, rpe: 10 }))).toBeNull();
     expect(setE1rm(set({ tag: 'last-warm-up', rpe: 9.5 }))).toBeNull();
     expect(setE1rm(set({ load: null, rpe: 9 }))).toBeNull();
   });

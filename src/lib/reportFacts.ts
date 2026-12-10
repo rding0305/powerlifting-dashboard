@@ -129,7 +129,7 @@ function context(input: FactsInput) {
           : enteredText(set.load, unit)
     } × ${String(set.reps)}${set.rpe === undefined ? '' : ` @ RPE ${String(set.rpe)}`}${
       set.repTime === undefined ? '' : `, ${String(set.repTime)} s`
-    } (${set.tag}${set.made ? '' : ', missed'})`;
+    } (${set.tag}${set.made ? '' : set.reps < 1 ? ', missed' : ', then a missed rep'})`;
 
   /** Every set of the sessions, with ids the report can ask about. */
   const log = (list: readonly Rec<Session>[]) =>

@@ -62,7 +62,7 @@ const sessions: Session[] = [
   // Gym max without stiff sleeves.
   session(
     '2026-05-01',
-    [s(315, 1, { tag: 'attempt' }), s(330, 1, { tag: 'attempt', made: false })],
+    [s(315, 1, { tag: 'attempt' }), s(330, 0, { tag: 'attempt', made: false })],
     {
       type: 'max-test',
     },

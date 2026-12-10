@@ -51,6 +51,9 @@ then uploaded, number-checked and reviewed on a Review tab.
   stiff, regular or none; belt), prefilled from the last session (coach, 2026-11-26). **Sets:** load and unit, reps,
   RPE (6–10 in halves, optional), concentric rep time in seconds (optional, frame-stepped by hand),
   tag (warm-up, last warm-up, working, top, back-off, attempt), made or missed, optional video URL.
+  A set's reps are the reps completed: ticking Missed takes the failed rep off (60 × 6 missed on
+  the 6th is 60 × 5 missed; a missed single is 0 reps), and a missed set's completed reps count
+  toward set counts, tonnage and e1RM as if at RPE 10, never as a tested max (coach, 2026-12-09).
   Logging a planned day starts prefilled from the prescription.
 - **Meets:** date, name, federation, bodyweight; results are that day's session.
 - **Athlete notes:** standing facts every report reads first.
