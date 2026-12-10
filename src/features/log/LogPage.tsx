@@ -514,6 +514,11 @@ function LogEditor({
             unit={unit}
             last={lastTime(data.sessions, draft.athleteId, entry.exerciseId, draft.date)}
             speed={speedFor(entry.exerciseId)}
+            // An anchor single on its own plan line counts for the single on the next line.
+            singlesAbove={draft.entries
+              .slice(0, draft.entries.indexOf(entry))
+              .filter((e) => e.exerciseId === entry.exerciseId)
+              .flatMap((e) => timedSingles(e.sets))}
             onChange={(fn) => {
               updateEntry(entry.key, fn);
             }}
@@ -756,6 +761,15 @@ const PLATE_BG: Record<Plate['color'], string> = {
   'iron-2': 'bg-iron-2',
 };
 
+/** The made, timed singles among sets marked done, for today's shift of the usual rep time. */
+function timedSingles(sets: readonly DraftSet[]): { kg: number; repTime: number }[] {
+  return sets.flatMap((d) =>
+    d.done && d.made && d.reps === 1 && d.load !== null && d.repTime !== null && d.repTime > 0
+      ? [{ kg: toKg({ value: d.load, unit: d.unit }), repTime: d.repTime }]
+      : [],
+  );
+}
+
 /** What a "steps from last time" line counts from, said for the athlete at the machine. */
 function stepHint(steps: number, last: ReturnType<typeof lastTime>, unit: 'lb' | 'kg'): string {
   const base = heaviestWorking(last?.sets ?? []);
@@ -815,6 +829,7 @@ function EntryCard({
   unit,
   last,
   speed,
+  singlesAbove,
   onChange,
   onRemove,
 }: {
@@ -831,6 +846,8 @@ function EntryCard({
   unit: 'lb' | 'kg';
   last: ReturnType<typeof lastTime>;
   speed: SpeedHistory;
+  /** Today's timed singles of this exercise on the cards above this one. */
+  singlesAbove: { kg: number; repTime: number }[];
   onChange: (fn: (e: DraftEntry) => DraftEntry) => void;
   onRemove: () => void;
 }) {
@@ -856,13 +873,7 @@ function EntryCard({
   /** The rep time to expect for a single, from the usual line and today's singles before it. */
   const expectedFor = (s: DraftSet, i: number): Expected | null => {
     if (!speed.line || s.reps !== 1 || s.load === null || !s.made) return null;
-    const earlier = entry.sets
-      .slice(0, i)
-      .flatMap((d) =>
-        d.done && d.made && d.reps === 1 && d.load !== null && d.repTime !== null && d.repTime > 0
-          ? [{ kg: toKg({ value: d.load, unit: d.unit }), repTime: d.repTime }]
-          : [],
-      );
+    const earlier = [...singlesAbove, ...timedSingles(entry.sets.slice(0, i))];
     return expectedTime(speed.line, toKg({ value: s.load, unit: s.unit }), earlier);
   };
   /** Whether the set's time says how hard it ended: not for a first-rep timer's longer sets. */

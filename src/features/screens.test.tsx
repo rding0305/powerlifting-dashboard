@@ -571,6 +571,58 @@ describe('Today and Log', () => {
     expect(calls.filter((c) => c.path === '/api/edit/save')).toHaveLength(1);
   });
 
+  it('counts an anchor single on its own plan line toward the next line’s single', async () => {
+    const jitter = [0, 0.02, -0.02, 0, 0];
+    const earlier = jitter.map((j, k) => ({
+      id: `past${String(k)}`,
+      data: {
+        athleteId: 'a1',
+        date: addDays(today, -7 * (k + 1)),
+        type: 'normal',
+        entries: [
+          {
+            exerciseId: 'sq',
+            sets: [
+              { load: lb(250), reps: 1, repTime: 1 + j, tag: 'top', made: true },
+              { load: lb(275), reps: 1, repTime: 1.25 + j, tag: 'top', made: true },
+            ],
+          },
+        ],
+        createdAt: `${addDays(today, -7 * (k + 1))}T15:00:00.000Z`,
+      },
+    }));
+    // The anchor at 250 as a last warm-up, then a work-up single with no planned weight.
+    const anchored = structuredClone(withPlan);
+    const day = anchored.blocks[0]?.data.days[0];
+    const single = { exerciseId: 'sq', sets: 1, reps: { kind: 'fixed', n: 1 } };
+    if (day)
+      Object.assign(day, {
+        items: [
+          {
+            ...single,
+            id: 'anchor',
+            load: { kind: 'weight', weight: lb(250) },
+            tag: 'last-warm-up',
+          },
+          { ...single, id: 'top', load: { kind: 'open' }, rpe: { min: 8, max: 8 }, tag: 'top' },
+        ],
+      });
+    stubApi(anchored, earlier);
+    window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+    render(<App />);
+    const user = userEvent.setup();
+    // The anchor ran 0.1 s slower than usual today.
+    const [time] = await screen.findAllByLabelText('Rep time (s)');
+    const [done] = screen.getAllByRole('button', { name: 'Set 1 done' });
+    if (!time || !done) throw new Error('The anchor has no set to log.');
+    await user.type(time, '1.1');
+    await user.click(done);
+    // The work-up single has no time to expect until a weight is typed.
+    expect(screen.queryByText(/Today’s singles point to/)).toBeNull();
+    await user.type(screen.getByLabelText(/^Load/), '275');
+    expect(screen.getByText(/Today’s singles point to about 1\.(3[5-9]|4\d) s\./)).toBeVisible();
+  });
+
   it('tells the athlete what a step up counts from, and fills in the same weight', async () => {
     const stepped = structuredClone(withPlan);
     const day = stepped.blocks[0]?.data.days[0];

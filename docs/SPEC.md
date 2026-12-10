@@ -98,7 +98,8 @@ then uploaded, number-checked and reviewed on a Review tab.
   Rep-time guides under the set being logged (coach, 2026-12-10), from the athlete's own sets of
   that exercise only: for a single, the usual rep time at that load (a line through speed against
   load over the last 12 weeks' singles short of a max, same kind of sleeves for a squat), moved
-  by how today's earlier timed singles ran against it; and, once a rep time is typed, the RPE the
+  by how today's earlier timed singles ran against it (an anchor single on its own plan line
+  counts for the single on the next line); and, once a rep time is typed, the RPE the
   athlete has usually given that rep time over the last 26 weeks. The RPE shows only with 15 or
   more rated sets whose rep times have tracked the ratings (guessing each from the rest misses
   by 0.6 or less on average). They inform; they never change a load or an RPE, and no max is
