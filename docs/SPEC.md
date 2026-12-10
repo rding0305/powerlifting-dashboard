@@ -90,6 +90,14 @@ then uploaded, number-checked and reviewed on a Review tab.
   missed, on Today and in Plan. A day not logged can also be moved to another date: only that
   day moves, never onto a date that already has a planned day, and a skip comes off it.
 - **Log:** prefilled sets, load steppers, reps, RPE chips, rep time, set done; screen stays awake.
+  Rep-time guides under the set being logged (coach, 2026-12-10), from the athlete's own sets of
+  that exercise only: for a single, the usual rep time at that load (a line through speed against
+  load over the last 12 weeks' singles short of a max, same kind of sleeves for a squat), moved
+  by how today's earlier timed singles ran against it; and, once a rep time is typed, the RPE the
+  athlete has usually given that rep time over the last 26 weeks. The RPE shows only with 15 or
+  more rated sets whose rep times have tracked the ratings (guessing each from the rest misses
+  by 0.6 or less on average). They inform; they never change a load or an RPE, and no max is
+  predicted from speed.
   The session saves as it's logged: when a set is marked done, after a pause in any other change,
   and on leaving. The phone keeps its own copy until Finish, so a save with no signal is tried
   again, and the app saves any session left on a phone when it opens. Each exercise shows the

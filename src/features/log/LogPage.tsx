@@ -37,11 +37,30 @@ import {
   type DraftSet,
 } from '../../lib/logDraft';
 import { platesPerSide, type Plate } from '../../lib/plates';
-import { sessionSchema, type Exercise, type Gear } from '../../lib/schemas';
+import { sessionSchema, type Athlete, type Exercise, type Gear } from '../../lib/schemas';
+import {
+  expectedTime,
+  pastSingles,
+  ratedTimes,
+  rpeFromTime,
+  usualLine,
+  type Expected,
+  type Rated,
+  type TimeRpe,
+  type UsualLine,
+} from '../../lib/speedGuide';
+import { toKg } from '../../lib/units';
 import { lastTime, prescriptionText, setsText, type PlannedRef } from '../../lib/today';
 
 const field =
   'block min-h-11 w-full rounded-md border border-iron-2 bg-surface px-3 text-body text-iron tabular';
+/** One exercise's rep-time history for this athlete: the usual line and the rated sets. */
+interface SpeedHistory {
+  line: UsualLine | null;
+  rated: Rated[];
+  timedRep: Athlete['timedRep'];
+}
+
 const RPE_CHOICES = Array.from({ length: 21 }, (_, i) => i / 2);
 const UNITS = [
   ['lb', 'lb'],
@@ -159,6 +178,7 @@ export function LogPage() {
       )}
       athleteName={athlete.data.name}
       unit={unit}
+      timedRep={athlete.data.timedRep}
       plannedName={
         ref ? `${ref.block.name}, week ${String(ref.day.week)} day ${String(ref.day.day)}` : null
       }
@@ -171,12 +191,14 @@ function LogEditor({
   initial,
   athleteName,
   unit,
+  timedRep,
   plannedName,
 }: {
   storageKey: string;
   initial: Draft;
   athleteName: string;
   unit: 'lb' | 'kg';
+  timedRep: Athlete['timedRep'];
   plannedName: string | null;
 }) {
   useWakeLock();
@@ -232,6 +254,21 @@ function LogEditor({
     [data.exercises],
   );
   const [adding, setAdding] = useState('');
+  const pastSessions = useMemo(() => data.sessions.map((s) => s.data), [data.sessions]);
+  /** The athlete's own rep-time history for one exercise, behind the guides under a set. */
+  const speedFor = (exerciseId: string): SpeedHistory => ({
+    line: usualLine(
+      pastSingles(
+        pastSessions,
+        draft.athleteId,
+        exerciseId,
+        draft.date,
+        exercises.get(exerciseId)?.lift === 'squat' ? draft.gear?.sleeves === 'stiff' : null,
+      ),
+    ),
+    rated: ratedTimes(pastSessions, draft.athleteId, exerciseId, draft.date, timedRep),
+    timedRep,
+  });
 
   const keep = (next: Draft) => {
     latest.current = next;
@@ -471,6 +508,7 @@ function LogEditor({
             isLast={draft.entries.at(-1)?.key === entry.key}
             unit={unit}
             last={lastTime(data.sessions, draft.athleteId, entry.exerciseId, draft.date)}
+            speed={speedFor(entry.exerciseId)}
             onChange={(fn) => {
               updateEntry(entry.key, fn);
             }}
@@ -758,6 +796,7 @@ function EntryCard({
   isLast,
   unit,
   last,
+  speed,
   onChange,
   onRemove,
 }: {
@@ -773,6 +812,7 @@ function EntryCard({
   isLast: boolean;
   unit: 'lb' | 'kg';
   last: ReturnType<typeof lastTime>;
+  speed: SpeedHistory;
   onChange: (fn: (e: DraftEntry) => DraftEntry) => void;
   onRemove: () => void;
 }) {
@@ -795,6 +835,20 @@ function EntryCard({
   const setAt = (i: number, patch: Partial<DraftSet>) => {
     onChange((e) => ({ ...e, sets: e.sets.map((s, j) => (j === i ? { ...s, ...patch } : s)) }));
   };
+  /** The rep time to expect for a single, from the usual line and today's singles before it. */
+  const expectedFor = (s: DraftSet, i: number): Expected | null => {
+    if (!speed.line || s.reps !== 1 || s.load === null || !s.made) return null;
+    const earlier = entry.sets
+      .slice(0, i)
+      .flatMap((d) =>
+        d.done && d.made && d.reps === 1 && d.load !== null && d.repTime !== null && d.repTime > 0
+          ? [{ kg: toKg({ value: d.load, unit: d.unit }), repTime: d.repTime }]
+          : [],
+      );
+    return expectedTime(speed.line, toKg({ value: s.load, unit: s.unit }), earlier);
+  };
+  /** Whether the set's time says how hard it ended: not for a first-rep timer's longer sets. */
+  const lastRepTimed = (s: DraftSet) => speed.timedRep !== 'first' || s.reps === 1;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3 rounded-lg bg-surface p-4">
       <div className="flex items-start justify-between gap-2">
@@ -945,6 +999,12 @@ function EntryCard({
               index={i}
               set={s}
               barbell={exercise?.loadType === 'barbell'}
+              expected={expectedFor(s, i)}
+              timeRpe={
+                s.made && s.repTime !== null && s.repTime > 0 && lastRepTimed(s)
+                  ? rpeFromTime(speed.rated, s.repTime)
+                  : null
+              }
               onChange={(patch) => {
                 setAt(i, patch);
               }}
@@ -1022,12 +1082,18 @@ function ActiveSet({
   index,
   set,
   barbell,
+  expected,
+  timeRpe,
   onChange,
   onUnit,
 }: {
   index: number;
   set: DraftSet;
   barbell: boolean;
+  /** The rep time a single at this load usually takes; null when the athlete's sets can't say. */
+  expected: Expected | null;
+  /** The RPE the athlete has usually given the rep time typed in; null when they can't say. */
+  timeRpe: TimeRpe | null;
   onChange: (patch: Partial<DraftSet>) => void;
   onUnit: (unit: DraftSet['unit']) => void;
 }) {
@@ -1038,6 +1104,7 @@ function ActiveSet({
     time: useId(),
     missed: useId(),
     missedHelp: useId(),
+    speed: useId(),
   };
   const [big, small] = set.unit === 'kg' ? [2.5, 1.25] : [5, 2.5];
   const bump = (by: number) => {
@@ -1130,6 +1197,7 @@ function ActiveSet({
           <NumberInput
             id={ids.time}
             className={field}
+            aria-describedby={expected || timeRpe ? ids.speed : undefined}
             value={set.repTime}
             onValue={(v) => {
               onChange({ repTime: v });
@@ -1137,6 +1205,24 @@ function ActiveSet({
           />
         </div>
       </div>
+      {(expected ?? timeRpe) && (
+        <div id={ids.speed} className="flex flex-col gap-1 text-small text-iron-2">
+          {expected && (
+            <p>
+              {expected.today !== null &&
+                `Today’s singles point to about ${String(expected.today)} s. `}
+              Usual for a single here: about {String(expected.usual)} s ({String(expected.low)} to{' '}
+              {String(expected.high)}).
+            </p>
+          )}
+          {timeRpe && (
+            <p>
+              You’ve usually rated this rep time RPE {String(timeRpe.rpe)} ({String(timeRpe.low)} to{' '}
+              {String(timeRpe.high)}).
+            </p>
+          )}
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label htmlFor={ids.missed} className="flex min-h-11 items-center gap-2">
           <input

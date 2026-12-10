@@ -261,6 +261,58 @@ describe('Today and Log', () => {
     });
   });
 
+  it('shows the usual rep time for a single and the RPE its time usually gets', async () => {
+    // Five earlier weeks: a 250 and a 275 single and a rated triple each, slower when heavier.
+    const jitter = [0, 0.02, -0.02, 0, 0];
+    const earlier = jitter.map((j, k) => ({
+      id: `past${String(k)}`,
+      data: {
+        athleteId: 'a1',
+        date: addDays(today, -7 * (k + 1)),
+        type: 'normal',
+        entries: [
+          {
+            exerciseId: 'sq',
+            sets: [
+              { load: lb(250), reps: 1, rpe: 6, repTime: 1 + j, tag: 'top', made: true },
+              { load: lb(275), reps: 1, rpe: 8, repTime: 1.25 + j, tag: 'top', made: true },
+              { load: lb(240), reps: 3, rpe: 7, repTime: 1.1 + j, tag: 'back-off', made: true },
+            ],
+          },
+        ],
+        createdAt: `${addDays(today, -7 * (k + 1))}T15:00:00.000Z`,
+      },
+    }));
+    stubApi(withPlan, earlier);
+    window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+    const { container } = render(<App />);
+    const user = userEvent.setup();
+    const reps = await screen.findByLabelText('Reps');
+    // A triple has no single's time to expect.
+    expect(screen.queryByText(/Usual for a single here/)).toBeNull();
+    await user.clear(reps);
+    await user.type(reps, '1');
+    expect(
+      screen.getByText(/Usual for a single here: about 1\.2\d s \(1\.\d+ to 1\.\d+\)\./),
+    ).toBeVisible();
+    expect(screen.queryByText(/Today’s singles point to/)).toBeNull();
+
+    const time = screen.getByLabelText('Rep time (s)');
+    await user.type(time, '1.25');
+    expect(
+      screen.getByText('You’ve usually rated this rep time RPE 8 (7.5 to 8.5).'),
+    ).toBeVisible();
+    expect(time).toHaveAccessibleDescription(/Usual for a single here.*RPE 8/);
+    await expectNoAxeViolations(container);
+
+    // The next single is expected from today's one too.
+    await user.click(screen.getByRole('button', { name: 'Set 1 done' }));
+    const next = await screen.findByLabelText('Reps');
+    await user.clear(next);
+    await user.type(next, '1');
+    expect(screen.getByText(/Today’s singles point to about 1\.2\d s\./)).toBeVisible();
+  });
+
   it('takes the failed rep off when a set is ticked missed, and saves the reps done', async () => {
     const calls = stubApi(withPlan);
     window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
