@@ -294,6 +294,63 @@ describe('weekCompliance', () => {
     ]);
   });
 
+  it('compares a line planned as steps from last time with the session before', () => {
+    const stepBlock: Block = {
+      ...block,
+      days: [
+        {
+          week: 1,
+          day: 1,
+          items: [
+            {
+              id: 'rx9',
+              exerciseId: 'pulldown',
+              sets: 2,
+              reps: { kind: 'fixed', n: 10 },
+              load: { kind: 'step', steps: 1 },
+              tag: 'working',
+            },
+          ],
+        },
+      ],
+    };
+    const done = session(
+      '2026-11-23',
+      [
+        {
+          exerciseId: 'pulldown',
+          prescriptionId: 'rx9',
+          sets: [set({ load: lb(90) }), set({ load: lb(100) })],
+        },
+      ],
+      { planned: { blockId: 'b1', week: 1, day: 1 } },
+    );
+    const earlier = [
+      session('2026-11-09', [{ exerciseId: 'pulldown', sets: [set({ load: lb(70) })] }]),
+      session('2026-11-16', [
+        {
+          exerciseId: 'pulldown',
+          sets: [set({ load: lb(120), tag: 'warm-up' }), set({ load: lb(90) })],
+        },
+      ]),
+      // Another athlete's session and a later one don't count.
+      session('2026-11-20', [{ exerciseId: 'pulldown', sets: [set({ load: lb(200) })] }], {
+        athleteId: 'b',
+      }),
+      session('2026-11-30', [{ exerciseId: 'pulldown', sets: [set({ load: lb(110) })] }]),
+    ];
+    const step = weekCompliance('b1', stepBlock, 1, [...earlier, done]).prescriptions[0]?.step;
+    expect(step?.planned).toBe(1);
+    expect(step?.fromKg).toBeCloseTo(90 * KG_PER_LB, 4);
+    expect(step?.toKg).toBeCloseTo(100 * KG_PER_LB, 4);
+    // Nothing earlier to count from, or a line with a planned weight: no step to compare.
+    expect(weekCompliance('b1', stepBlock, 1, [done]).prescriptions[0]).toMatchObject({
+      step: null,
+      loadDiffKg: null,
+    });
+    expect(weekCompliance('b1', block, 1, []).prescriptions[0]?.step).toBeNull();
+  });
+
   it('notes an exercise done instead of the planned one, without counting it as planned sets', () => {
     const c = weekCompliance('b1', block, 1, [
       session(

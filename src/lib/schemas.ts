@@ -179,6 +179,11 @@ export const plannedLoadSchema = z.discriminatedUnion('kind', [
     unit: unitSchema,
     each: z.array(z.number().min(0).max(2000)).min(1).max(30),
   }),
+  /**
+   * Steps on a machine's stack from the heaviest working set of the athlete's last session on
+   * the exercise: 1 is one step up, 0 the same weight, -1 one down (coach, 2026-12-10).
+   */
+  z.strictObject({ kind: z.literal('step'), steps: z.number().int().min(-5).max(5) }),
 ]);
 export type PlannedLoad = z.infer<typeof plannedLoadSchema>;
 

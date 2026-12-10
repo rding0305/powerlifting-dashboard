@@ -50,6 +50,7 @@ import {
   type UsualLine,
 } from '../../lib/speedGuide';
 import { toKg } from '../../lib/units';
+import { heaviestWorking } from '../../lib/stepLoad';
 import { lastTime, prescriptionText, setsText, type PlannedRef } from '../../lib/today';
 
 const field =
@@ -157,9 +158,12 @@ export function LogPage() {
   const lastGear = data.sessions
     .filter((s) => s.data.athleteId === athlete.id && s.data.gear && s.data.date <= date)
     .sort((a, b) => b.data.date.localeCompare(a.data.date))[0]?.data.gear;
+  // A line planned as steps from last time counts from the heaviest working set of last time.
+  const stepBase = (exerciseId: string) =>
+    heaviestWorking(lastTime(data.sessions, athlete.id, exerciseId, date)?.sets ?? []);
   const initial = editing
     ? draftFromSession(editing.id, editing.data, unit)
-    : draftFromPlan(athlete.id, date, ref, unit, lastGear);
+    : draftFromPlan(athlete.id, date, ref, unit, lastGear, stepBase);
   const key = draftStorageKey(initial);
   return (
     <LogEditor
@@ -175,6 +179,7 @@ export function LogPage() {
         ) ?? initial,
         ref,
         unit,
+        stepBase,
       )}
       athleteName={athlete.data.name}
       unit={unit}
@@ -751,6 +756,19 @@ const PLATE_BG: Record<Plate['color'], string> = {
   'iron-2': 'bg-iron-2',
 };
 
+/** What a "steps from last time" line counts from, said for the athlete at the machine. */
+function stepHint(steps: number, last: ReturnType<typeof lastTime>, unit: 'lb' | 'kg'): string {
+  const base = heaviestWorking(last?.sets ?? []);
+  if (!base) return 'No earlier weight to count from. Pick a weight and log it.';
+  const from = `${String(base.value)} ${base.unit}`;
+  if (steps === 0) return `Last time’s heaviest set was ${from}.`;
+  const pins =
+    Math.abs(steps) === 1 ? 'the pin one step' : `the pin ${String(Math.abs(steps))} steps`;
+  return `Move ${pins} ${steps > 0 ? 'heavier' : 'lighter'} than ${from}, then type what the stack shows${
+    base.unit === unit ? '' : ` (in ${base.unit})`
+  }.`;
+}
+
 function PlateStrip({ load, unit }: { load: number; unit: 'lb' | 'kg' }) {
   const plates = platesPerSide(load, unit);
   if (!plates) return null;
@@ -862,6 +880,9 @@ function EntryCard({
             </p>
           )}
           {entry.planned && <p className="scoreboard">{prescriptionText(entry.planned)}</p>}
+          {entry.planned?.load.kind === 'step' && !entry.replaces && (
+            <p className="text-small">{stepHint(entry.planned.load.steps, last, unit)}</p>
+          )}
           {entry.planned?.note && <p className="text-small text-iron-2">{entry.planned.note}</p>}
           <p className="text-small text-iron-2">
             {last ? `Last time: ${setsText(last.sets, unit)}` : 'No earlier sets'}

@@ -6,6 +6,7 @@
  */
 import type { Unit } from './commonSchemas.js';
 import type { Block, Exercise, LoggedSet, PlannedDay, Prescription, Session } from './schemas.js';
+import { stepText } from './stepLoad.js';
 import { perSetLoadText, plannedTopWeight, setGroups, setsRepsText, type Rec } from './today.js';
 import { enteredText, fromKg, toKg } from './units.js';
 
@@ -39,7 +40,9 @@ function compact(p: Prescription, unit: Unit): string {
       ? ` @ ${enteredText(p.load.weight, unit)}`
       : p.load.kind === 'perSet'
         ? ` @ ${perSetLoadText(p.load, unit)}`
-        : '';
+        : p.load.kind === 'step'
+          ? ` @ ${stepText(p.load.steps)}`
+          : '';
   if (
     p.reps.kind === 'fixed' &&
     p.reps.n === 1 &&
@@ -233,7 +236,9 @@ function accessoryPlan(p: Prescription, unit: Unit): string {
         ? ` @ ${String(p.load.percent)}%`
         : p.load.kind === 'perSet'
           ? ` @ ${perSetLoadText(p.load, unit)}`
-          : '';
+          : p.load.kind === 'step'
+            ? ` @ ${stepText(p.load.steps)}`
+            : '';
   const rpe = p.rpe
     ? ` · RPE ${String(p.rpe.min)}${p.rpe.max !== p.rpe.min ? `–${String(p.rpe.max)}` : ''}`
     : '';

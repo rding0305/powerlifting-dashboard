@@ -1,12 +1,14 @@
 /**
  * The form for one planned exercise: sets, reps (number, range, AMRAP or per set), load (weight,
- * % of e1RM, work up or per set), RPE, kind and note. Used by the week list and the week grid.
+ * % of e1RM, work up, per set, or for a machine steps from last time), RPE, kind and note. Used
+ * by the week list and the week grid.
  */
 import { useId, useState } from 'react';
 import type { Rec } from '../../app/dataContext';
 import { NumberInput } from '../../app/NumberInput';
 import { Button, Problem } from '../../app/ui';
 import { SET_TAGS, type Exercise, type Prescription } from '../../lib/schemas';
+import { STEP_CHOICES, stepText } from '../../lib/stepLoad';
 import { field, newId } from './shared';
 
 const TAG_LABEL: Record<Prescription['tag'], string> = {
@@ -45,6 +47,8 @@ export function PrescriptionForm({
     max: useId(),
     loadKind: useId(),
     load: useId(),
+    steps: useId(),
+    stepsHelp: useId(),
     unit: useId(),
     rpeMin: useId(),
     rpeMax: useId(),
@@ -100,6 +104,10 @@ export function PrescriptionForm({
   const loadEachShown = Array.from({ length: setCount }, (_, i) =>
     i < loadEach.length ? (loadEach[i] ?? null) : (loadEach[loadEach.length - 1] ?? load),
   );
+  // Steps from last time: for a machine, whose stack the coach may not know.
+  const [steps, setSteps] = useState(initial?.load.kind === 'step' ? initial.load.steps : 1);
+  const machine = exercises.find((e) => e.id === exerciseId)?.data.loadType === 'machine';
+  const stepChoices = [...new Set([...STEP_CHOICES, steps])].sort((a, b) => a - b);
   const [rpeMin, setRpeMin] = useState<number | null>(initial?.rpe?.min ?? null);
   const [rpeMax, setRpeMax] = useState<number | null>(initial?.rpe?.max ?? null);
   const [tag, setTag] = useState<Prescription['tag']>(initial?.tag ?? 'working');
@@ -141,14 +149,20 @@ export function PrescriptionForm({
       setError('Give every set a weight (0–2000).');
       return;
     }
+    if (loadKind === 'step' && !machine) {
+      setError('“Steps from last time” is for machines. Choose another load.');
+      return;
+    }
     const loadValue: Prescription['load'] =
       loadKind === 'open'
         ? { kind: 'open' }
-        : loadKind === 'percent'
-          ? { kind: 'percent', percent: load ?? 0 }
-          : loadKind === 'perSet'
-            ? { kind: 'perSet', unit: loadUnit, each: loadEachShown.map((w) => w ?? 0) }
-            : { kind: 'weight', weight: { value: load ?? 0, unit: loadUnit } };
+        : loadKind === 'step'
+          ? { kind: 'step', steps }
+          : loadKind === 'percent'
+            ? { kind: 'percent', percent: load ?? 0 }
+            : loadKind === 'perSet'
+              ? { kind: 'perSet', unit: loadUnit, each: loadEachShown.map((w) => w ?? 0) }
+              : { kind: 'weight', weight: { value: load ?? 0, unit: loadUnit } };
     if ((loadKind === 'weight' || loadKind === 'percent') && load === null) {
       setError('Enter a load, or choose “Work up”.');
       return;
@@ -291,7 +305,7 @@ export function PrescriptionForm({
             className={field}
             value={loadKind}
             onChange={(e) => {
-              const k = (['weight', 'percent', 'open', 'perSet'] as const).find(
+              const k = (['weight', 'percent', 'open', 'perSet', 'step'] as const).find(
                 (x) => x === e.target.value,
               );
               if (k) setLoadKind(k);
@@ -301,8 +315,31 @@ export function PrescriptionForm({
             <option value="percent">% of e1RM</option>
             <option value="open">Work up</option>
             <option value="perSet">Per set</option>
+            {(machine || loadKind === 'step') && <option value="step">Steps from last time</option>}
           </select>
         </div>
+        {loadKind === 'step' && (
+          <div className="col-span-2">
+            <label htmlFor={ids.steps} className="font-semibold">
+              Steps
+            </label>
+            <select
+              id={ids.steps}
+              className={field}
+              aria-describedby={ids.stepsHelp}
+              value={steps}
+              onChange={(e) => {
+                setSteps(Number(e.target.value));
+              }}
+            >
+              {stepChoices.map((n) => (
+                <option key={n} value={n}>
+                  {n === 0 ? 'Same weight' : stepText(n)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         {(loadKind === 'weight' || loadKind === 'percent') && (
           <div>
             <label htmlFor={ids.load} className="font-semibold">
@@ -330,6 +367,12 @@ export function PrescriptionForm({
           </div>
         )}
       </div>
+      {loadKind === 'step' && (
+        <p id={ids.stepsHelp} className="text-small text-iron-2">
+          Counts from the heaviest working set of their last session on this exercise. They move the
+          pin and type the weight the stack shows.
+        </p>
+      )}
       {loadKind === 'perSet' && (
         <fieldset>
           <legend className="font-semibold">Weight per set</legend>

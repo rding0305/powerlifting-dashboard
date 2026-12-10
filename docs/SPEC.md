@@ -40,7 +40,12 @@ then uploaded, number-checked and reviewed on a Review tab.
   start date, weeks, days per week, goal, optional meet. **Planned days** (week, day, date) hold
   ordered **prescriptions**: exercise, sets × reps (number, range, AMRAP, or reps for each set,
   e.g. 9 then 8), load (lb/kg, % of
-  e1RM, blank, or a weight for each set, e.g. a work-up 410, 430, 450 (coach, 2026-12-05)),
+  e1RM, blank, a weight for each set, e.g. a work-up 410, 430, 450 (coach, 2026-12-05), or for a
+  machine **steps from last time**: 1 step down, the same weight, or 1 or 2 steps up, counted
+  from the heaviest working set of the athlete's last session on that exercise, for a stack
+  whose steps the coach doesn't know. Log says what it counts from; the same weight is filled
+  in, a step up or down is left blank for the weight the stack shows. Copy week and fill keep
+  the step as it is (coach, 2026-12-10)),
   target RPE or range, note. The block editor shows one week at a time or all weeks side by side
   (a grid per day, a column per week, each cell editable in place; coach, 2026-12-05). A planned
   day can be marked **skipped** with a

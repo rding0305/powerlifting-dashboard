@@ -3,7 +3,7 @@
  * are done, and is also kept on the phone (a basement gym may have no signal) until it's
  * finished. Only sets marked done are logged.
  */
-import type { Unit } from './commonSchemas.js';
+import type { Unit, Weight } from './commonSchemas.js';
 import type { Exercise, Gear, LoggedSet, Prescription, Session, SetTag } from './schemas.js';
 import { plannedWeightAt, type PlannedRef } from './today.js';
 
@@ -56,18 +56,29 @@ export interface Draft {
 let counter = 0;
 const key = () => `e${String(Date.now())}${String(counter++)}`;
 
+/** The weight a "steps from last time" line counts from, for an exercise; null if none yet. */
+export type StepBase = (exerciseId: string) => Weight | null;
+
 /**
  * Planned sets, each in the unit the plan was written in (a kg machine stays in kg); only a
- * blank or percentage load falls back to the athlete's unit.
+ * blank or percentage load falls back to the athlete's unit. A line planned as steps from last
+ * time takes last time's unit, and its weight too when the plan is no step (the same weight);
+ * a step up or down is left blank, for the weight the stack shows.
  */
-function setsFor(p: Prescription, athleteUnit: Unit): DraftSet[] {
-  const loadOf = (i: number) => plannedWeightAt(p.load, i)?.value ?? null;
+function setsFor(p: Prescription, athleteUnit: Unit, stepBase?: StepBase): DraftSet[] {
+  const base = p.load.kind === 'step' ? (stepBase?.(p.exerciseId) ?? null) : null;
+  const loadOf = (i: number) =>
+    p.load.kind === 'step'
+      ? p.load.steps === 0
+        ? (base?.value ?? null)
+        : null
+      : (plannedWeightAt(p.load, i)?.value ?? null);
   const unit =
     p.load.kind === 'weight'
       ? p.load.weight.unit
       : p.load.kind === 'perSet'
         ? p.load.unit
-        : athleteUnit;
+        : (base?.unit ?? athleteUnit);
   const repsOf = (i: number) =>
     p.reps.kind === 'fixed'
       ? p.reps.n
@@ -90,7 +101,8 @@ function setsFor(p: Prescription, athleteUnit: Unit): DraftSet[] {
 
 /**
  * A fresh draft for a planned day (or an empty unplanned one when `ref` is null). `gear` is
- * usually what the athlete wore last time.
+ * usually what the athlete wore last time; `stepBase` gives the weight a "steps from last time"
+ * line counts from.
  */
 export function draftFromPlan(
   athleteId: string,
@@ -98,6 +110,7 @@ export function draftFromPlan(
   ref: PlannedRef | null,
   unit: Unit,
   gear?: Gear,
+  stepBase?: StepBase,
 ): Draft {
   return {
     athleteId,
@@ -109,7 +122,7 @@ export function draftFromPlan(
       exerciseId: p.exerciseId,
       prescriptionId: p.id,
       planned: p,
-      sets: setsFor(p, unit),
+      sets: setsFor(p, unit, stepBase),
       note: '',
     })),
     notes: '',
@@ -128,7 +141,7 @@ export function draftFromPlan(
  * done or moved to); a planned exercise not in it yet goes right after the one before it in the
  * plan. Applying it again changes nothing.
  */
-export function withPlan(d: Draft, ref: PlannedRef | null, unit: Unit): Draft {
+export function withPlan(d: Draft, ref: PlannedRef | null, unit: Unit, stepBase?: StepBase): Draft {
   if (!ref) return d;
   const onPlan = new Set(ref.day.items.map((p) => p.id));
   const removed = new Set(d.removed);
@@ -166,7 +179,7 @@ export function withPlan(d: Draft, ref: PlannedRef | null, unit: Unit): Draft {
           exerciseId: p.exerciseId,
           prescriptionId: p.id,
           planned: p,
-          sets: setsFor(p, unit),
+          sets: setsFor(p, unit, stepBase),
           note: '',
         },
       });

@@ -13,6 +13,7 @@ import type {
   Session,
   SkipReason,
 } from './schemas.js';
+import { heaviestWorking } from './stepLoad.js';
 import { toKg } from './units.js';
 
 /** Rep-time differences below this are frame-stepping noise (one frame at 30 fps ≈ 0.033 s). */
@@ -238,6 +239,12 @@ export interface PrescriptionCompliance {
   loggedSets: number;
   /** Mean logged load minus the planned weight (kg), when the plan named a weight. */
   loadDiffKg: number | null;
+  /**
+   * For a line planned as steps from last time, once logged: the steps planned, the heaviest
+   * working set of the session before (kg) and of this one. Null for other lines, or when there
+   * was no earlier weight to step from.
+   */
+  step: { planned: number; fromKg: number; toKg: number } | null;
   /** The exercise done instead (swapped in Log), if any, and its working sets. */
   swappedFor: string | null;
   swappedSets: number;
@@ -287,6 +294,28 @@ export function daysCompliance(
   const missed: DaysCompliance['missedDays'] = [];
   const skipped: DaysCompliance['skippedDays'] = [];
   let loggedDays = 0;
+  /** What a "steps from last time" line was planned from, and what was logged for it. */
+  const stepDone = (
+    planned: number,
+    exerciseId: string,
+    logged: readonly LoggedSet[],
+    done: Session | undefined,
+  ): PrescriptionCompliance['step'] => {
+    const to = heaviestWorking(logged);
+    if (!to || !done) return null;
+    let before: Session | null = null;
+    for (const s of sessions) {
+      if (s.athleteId !== done.athleteId || s.date >= done.date) continue;
+      if (before && s.date <= before.date) continue;
+      if (s.entries.some((e) => e.exerciseId === exerciseId && heaviestWorking(e.sets))) before = s;
+    }
+    const from = before
+      ? heaviestWorking(
+          before.entries.filter((e) => e.exerciseId === exerciseId).flatMap((e) => e.sets),
+        )
+      : null;
+    return from ? { planned, fromKg: toKg(from), toKg: toKg(to) } : null;
+  };
   for (const day of days) {
     const daySessions = linkedTo(day);
     if (daySessions.length > 0) loggedDays += 1;
@@ -327,6 +356,15 @@ export function daysCompliance(
           const planned = plannedKg(p.load);
           return planned !== null && avg !== null ? Math.round((avg - planned) * 100) / 100 : null;
         })(),
+        step:
+          p.load.kind === 'step'
+            ? stepDone(
+                p.load.steps,
+                p.exerciseId,
+                sets,
+                [...daySessions].sort((a, b) => a.date.localeCompare(b.date))[0],
+              )
+            : null,
         swappedFor: swaps[0]?.exerciseId ?? null,
         swappedSets: swaps.flatMap((e) => e.sets).filter(isWorkingSet).length,
       });

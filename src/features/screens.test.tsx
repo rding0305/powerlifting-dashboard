@@ -571,6 +571,67 @@ describe('Today and Log', () => {
     expect(calls.filter((c) => c.path === '/api/edit/save')).toHaveLength(1);
   });
 
+  it('tells the athlete what a step up counts from, and fills in the same weight', async () => {
+    const stepped = structuredClone(withPlan);
+    const day = stepped.blocks[0]?.data.days[0];
+    const machine = (id: string, name: string) => ({
+      id,
+      data: {
+        ...stepped.exercises[0]?.data,
+        name,
+        role: 'accessory',
+        lift: undefined,
+        loadType: 'machine',
+      },
+    });
+    Object.assign(stepped, {
+      exercises: [machine('pd', 'Lat Pulldown'), machine('lc', 'Leg Curl')],
+    });
+    const line = (exerciseId: string, steps: number) => ({
+      id: `rx-${exerciseId}`,
+      exerciseId,
+      sets: 1,
+      reps: { kind: 'fixed', n: 10 },
+      load: { kind: 'step', steps },
+      tag: 'working',
+    });
+    if (day) Object.assign(day, { items: [line('pd', 1), line('lc', 0)] });
+    const past = (exerciseId: string) => ({
+      exerciseId,
+      sets: [
+        { load: lb(60), reps: 10, tag: 'warm-up', made: true },
+        { load: lb(35), reps: 10, tag: 'working', made: true },
+        { load: lb(40), reps: 8, tag: 'working', made: true },
+      ],
+    });
+    const before = addDays(today, -7);
+    stubApi(stepped, [
+      {
+        id: 'past',
+        data: {
+          athleteId: 'a1',
+          date: before,
+          type: 'normal',
+          entries: [past('pd'), past('lc')],
+          createdAt: `${before}T15:00:00.000Z`,
+        },
+      },
+    ]);
+    window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+    const { container } = render(<App />);
+    expect(await screen.findByText('1 × 10 @ 1 step up')).toBeVisible();
+    expect(
+      screen.getByText('Move the pin one step heavier than 40 lb, then type what the stack shows.'),
+    ).toBeVisible();
+    expect(screen.getByText('Last time’s heaviest set was 40 lb.')).toBeVisible();
+    // The step up waits for the stack's number; the same weight is already there.
+    expect(screen.getAllByLabelText(/^Load/).map((x) => (x as HTMLInputElement).value)).toEqual([
+      '',
+      '40',
+    ]);
+    await expectNoAxeViolations(container);
+  });
+
   it('shows the plan’s note on each exercise while logging', async () => {
     const noted = structuredClone(withPlan);
     const item = noted.blocks[0]?.data.days[0]?.items[0];

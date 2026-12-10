@@ -556,6 +556,11 @@ export function weeklyFacts(input: FactsInput) {
               plannedSets: p.plannedSets,
               loggedSets: p.loggedSets,
               loadDiff: p.loadDiffKg === null ? null : c.w(p.loadDiffKg),
+              step: p.step && {
+                planned: p.step.planned,
+                from: c.w(p.step.fromKg),
+                to: c.w(p.step.toKg),
+              },
               swappedFor: p.swappedFor === null ? null : c.exName(p.swappedFor),
               swappedSets: p.swappedSets,
             })),

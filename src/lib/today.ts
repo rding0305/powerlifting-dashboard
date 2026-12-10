@@ -13,6 +13,7 @@ import type {
   Session,
   SkipReason,
 } from './schemas.js';
+import { stepText } from './stepLoad.js';
 import { enteredText } from './units.js';
 
 export interface Rec<T> {
@@ -190,7 +191,9 @@ export function prescriptionText(p: Prescription): string {
         ? ` @ ${String(p.load.percent)}%`
         : p.load.kind === 'perSet'
           ? ` @ ${perSetLoadText(p.load, null)}`
-          : '';
+          : p.load.kind === 'step'
+            ? ` @ ${stepText(p.load.steps)}`
+            : '';
   const rpe = p.rpe
     ? ` · RPE ${String(p.rpe.min)}${p.rpe.max !== p.rpe.min ? `–${String(p.rpe.max)}` : ''}`
     : '';

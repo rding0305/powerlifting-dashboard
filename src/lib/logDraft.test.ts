@@ -114,6 +114,33 @@ describe('draftFromPlan', () => {
     ]);
   });
 
+  it('starts a line planned as steps from last time from last time’s weight', () => {
+    const line = (id: string, steps: number) => ({
+      id,
+      exerciseId: 'pulldown',
+      sets: 2,
+      reps: { kind: 'fixed' as const, n: 10 },
+      load: { kind: 'step' as const, steps },
+      tag: 'working' as const,
+    });
+    const day = { ...must(block.days[0]), items: [line('same', 0), line('up', 1)] };
+    const stepRef: PlannedRef = { blockId: 'b1', block: { ...block, days: [day] }, day };
+    const base = (id: string) => (id === 'pulldown' ? { value: 40, unit: 'kg' as const } : null);
+    const d = draftFromPlan('a', '2026-11-26', stepRef, 'lb', undefined, base);
+    // The same weight is known, so it is filled in; a step up waits for what the stack shows.
+    expect(d.entries[0]?.sets.map((s) => [s.load, s.unit])).toEqual([
+      [40, 'kg'],
+      [40, 'kg'],
+    ]);
+    expect(d.entries[1]?.sets[0]).toMatchObject({ load: null, unit: 'kg', reps: 10 });
+    // With no earlier session there is nothing to count from: blank, in the athlete's unit.
+    const first = draftFromPlan('a', '2026-11-26', stepRef, 'lb');
+    expect(first.entries[0]?.sets[0]).toMatchObject({ load: null, unit: 'lb' });
+    // A planned line brought back onto a draft gets the same start.
+    const back = withPlan({ ...first, entries: [] }, stepRef, 'lb', base);
+    expect(back.entries[0]?.sets[0]).toMatchObject({ load: 40, unit: 'kg' });
+  });
+
   it('starts an empty unplanned draft without a plan', () => {
     expect(draftFromPlan('a', '2026-11-26', null, 'kg')).toMatchObject({
       entries: [],

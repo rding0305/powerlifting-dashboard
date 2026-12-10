@@ -490,6 +490,74 @@ describe('Weight per set', () => {
   });
 });
 
+describe('Steps from last time', () => {
+  const withMachine = {
+    ...base,
+    exercises: [
+      ...base.exercises,
+      {
+        id: 'pd',
+        data: {
+          ...exercise('Lat Pulldown'),
+          role: 'accessory',
+          lift: undefined,
+          primary: ['lats'],
+          loadType: 'machine',
+        },
+      },
+    ],
+  };
+
+  it('plans a machine’s load as steps from last time, without a weight', async () => {
+    const calls = stubApi(withMachine);
+    window.history.pushState({}, '', '/plan/b2?view=edit');
+    const { container } = render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
+    // Only a machine offers it: a barbell's steps are known.
+    await user.selectOptions(screen.getByLabelText('Exercise'), 'sq');
+    expect(screen.queryByRole('option', { name: 'Steps from last time' })).toBeNull();
+    await user.selectOptions(screen.getByLabelText('Exercise'), 'pd');
+    await user.selectOptions(screen.getByLabelText('Load as'), 'step');
+    expect(screen.queryByLabelText('Load')).not.toBeInTheDocument();
+    const steps = screen.getByLabelText('Steps');
+    expect(steps).toHaveValue('1');
+    expect(steps).toHaveAccessibleDescription(/heaviest working set of their last session/);
+    await expectNoAxeViolations(container);
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByText('3 × 5 @ 1 step up')).toBeVisible();
+
+    // Editing keeps the choice; the same weight is one of the steps.
+    const [, editNew] = screen.getAllByRole('button', { name: 'Edit' });
+    if (!editNew) throw new Error('The new exercise has no Edit button.');
+    await user.click(editNew);
+    expect(screen.getByLabelText('Load as')).toHaveValue('step');
+    await user.selectOptions(screen.getByLabelText('Steps'), 'Same weight');
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByText('3 × 5 @ last time’s weight')).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Save block' }));
+    const items = (saved(calls)[0] as { data: { days: { items: Record<string, unknown>[] }[] } })
+      .data.days[0]?.items;
+    expect(items?.[1]).toMatchObject({ exerciseId: 'pd', load: { kind: 'step', steps: 0 } });
+  });
+
+  it('refuses steps once the exercise is changed to one that isn’t a machine', async () => {
+    stubApi(withMachine);
+    window.history.pushState({}, '', '/plan/b2?view=edit');
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
+    await user.selectOptions(screen.getByLabelText('Exercise'), 'pd');
+    await user.selectOptions(screen.getByLabelText('Load as'), 'step');
+    await user.selectOptions(screen.getByLabelText('Exercise'), 'sq');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(
+      screen.getByText('“Steps from last time” is for machines. Choose another load.'),
+    ).toBeVisible();
+  });
+});
+
 describe('Weeks side by side', () => {
   const twoWeeks = {
     ...base,
