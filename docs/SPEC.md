@@ -186,6 +186,8 @@ then uploaded, number-checked and reviewed on a Review tab.
   bodyweight (lb or kg), calories, protein / carbs / fat (g), steps, incline walk (done, optional
   minutes), sleep hours, note. Each field records when it was first entered. A Daily log card on
   Today with a date picker; each box saves when you stop typing, leave it, or leave the app (coach, 2026-12-02).
+  A workout's bodyweight and cardio minutes also go in that day's daily log, cardio as the
+  incline walk; a daily-log entry changed since is left alone (coach, 2026-12-09).
 - Coming back to the app (tab, app switch, phone unlocked) reloads its data, so a tab left open
   shows what another device saved (coach, 2026-12-02).
 - **Targets** (`target` kind, per person, with an effective-from date so changes never rescore

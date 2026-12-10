@@ -211,6 +211,7 @@ function LogEditor({
     painWhere: useId(),
     painWhat: useId(),
     cardio: useId(),
+    dayLink: useId(),
     sleeves: useId(),
     belt: useId(),
   };
@@ -530,6 +531,7 @@ function LogEditor({
             <NumberInput
               id={ids.bw}
               className={field}
+              aria-describedby={ids.dayLink}
               value={draft.bodyweight}
               onValue={(v) => {
                 update({ ...draft, bodyweight: v });
@@ -543,6 +545,7 @@ function LogEditor({
             <NumberInput
               id={ids.cardio}
               className={field}
+              aria-describedby={ids.dayLink}
               integer
               value={draft.cardioMinutes}
               onValue={(v) => {
@@ -550,6 +553,9 @@ function LogEditor({
               }}
             />
           </div>
+          <p id={ids.dayLink} className="col-span-2 text-small text-iron-2">
+            These also go in the daily log, cardio as the incline walk.
+          </p>
         </div>
         <fieldset className="grid grid-cols-2 gap-3">
           <legend className="mb-1 font-semibold">Gear</legend>

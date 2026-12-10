@@ -17,7 +17,9 @@ import {
   noteSchema,
   sessionSchema,
   targetSchema,
+  type Session,
 } from '../lib/schemas';
+import { dayFromSession } from '../lib/dayLink';
 import { appStatusSchema, EMPTY_STATUS } from '../lib/status';
 import { api, ApiError } from './api';
 import { COLLECTION, withSaved } from './withSaved';
@@ -34,6 +36,15 @@ export const HISTORY_MONTHS = 60;
 
 /** Coming back to the app reloads its data if the last load is older than this. */
 export const REFRESH_AFTER_MS = 30_000;
+
+/** The daily-log save a workout save brings with it, or null. */
+function linkedDay(data: AppData, prev: Session | undefined, next: Session) {
+  const day = data.days.find(
+    (d) => d.data.athleteId === next.athleteId && d.data.date === next.date,
+  )?.data;
+  const values = dayFromSession(prev, next, day);
+  return values && { athleteId: next.athleteId, date: next.date, values };
+}
 
 const rec = <T extends z.ZodType>(schema: T) => z.array(z.object({ id: z.string(), data: schema }));
 
@@ -162,11 +173,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
           },
           schema: z.object({ id: z.string() }),
         });
+        // A workout's bodyweight and cardio go into that day's daily log too. A failure here
+        // doesn't undo the saved workout; the next save of it tries again while the day is empty.
+        const day =
+          kind === 'session' && latest.current
+            ? linkedDay(latest.current, loaded as Session | undefined, record as Session)
+            : null;
         // Show the save now: the reload below can fail on a weak signal, and a screen still
         // showing the old data would offer to start the saved session over.
         if (latest.current) {
           show(++started.current, withSaved(latest.current, kind, reply.id, record));
         }
+        if (day) await api('/api/edit/day', { body: day }).catch(() => undefined);
         await reload();
         return reply.id;
       } catch (e) {

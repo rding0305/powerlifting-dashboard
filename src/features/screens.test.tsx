@@ -240,6 +240,27 @@ describe('Today and Log', () => {
     });
   });
 
+  it('puts the workout bodyweight and cardio in the daily log, cardio as the walk', async () => {
+    const calls = stubApi(withPlan);
+    window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+    render(<App />);
+    const user = userEvent.setup();
+    const bw = await screen.findByLabelText('Bodyweight (lb)');
+    expect(bw).toHaveAccessibleDescription(
+      'These also go in the daily log, cardio as the incline walk.',
+    );
+    await user.type(bw, '215.4');
+    await user.type(screen.getByLabelText('Cardio (minutes)'), '30');
+    await user.click(screen.getByRole('button', { name: 'Set 1 done' }));
+    await waitFor(() => {
+      expect(calls.findLast((c) => c.path === '/api/edit/day')?.body).toEqual({
+        athleteId: 'a1',
+        date: today,
+        values: { bodyweight: lb(215.4), inclineWalk: { done: true, minutes: 30 } },
+      });
+    });
+  });
+
   it('takes the failed rep off when a set is ticked missed, and saves the reps done', async () => {
     const calls = stubApi(withPlan);
     window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
