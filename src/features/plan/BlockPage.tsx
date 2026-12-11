@@ -31,12 +31,11 @@ import {
   type Exercise,
   type PlannedDay,
 } from '../../lib/schemas';
-import { lastLogged, prescriptionText, setsText } from '../../lib/today';
 import { DaysGrid, LiftsGrid } from './BlockViews';
-import { FillButton, FillForm } from './FillForm';
-import { LastLogged, PrescriptionForm } from './PrescriptionForm';
+import { DayItems } from './DayItems';
+import { FillForm } from './FillForm';
 import { WeekGrid } from './WeekGrid';
-import { field, newId, STATUS_LABEL, TYPE_LABEL } from './shared';
+import { field, lastLoggedText, newId, STATUS_LABEL, TYPE_LABEL } from './shared';
 
 /** JSON with object keys sorted, so two equal blocks compare equal whatever order keys were set in. */
 function canonical(value: unknown): string {
@@ -218,18 +217,13 @@ function BlockEditor({
     logged.find((s) => s.data.planned?.week === week && s.data.planned.day === day)?.id ?? null;
   const ids = { name: useId(), type: useId(), status: useId(), start: useId(), goal: useId() };
   /** What was last logged of an exercise before a day, to plan from ("week 2 day 1: 30 × 12 × 2"). */
-  const lastFor = (d: PlannedDay) => (exerciseId: string) => {
-    const l = lastLogged(
+  const lastFor = (d: PlannedDay) =>
+    lastLoggedText(
       data.sessions,
       { id: block.id, athleteId: draft.athleteId, startDate: draft.startDate },
-      exerciseId,
-      { week: d.week, day: d.day, date: d.date },
+      d,
+      unit,
     );
-    if (!l) return null;
-    const when =
-      l.week !== null ? `week ${String(l.week)} day ${String(l.day)}` : formatDay(l.date);
-    return `Last logged, ${when}: ${setsText(l.sets, unit)}`;
-  };
 
   const change = (next: Block) => {
     setDraft(next);
@@ -697,13 +691,6 @@ function DayCard({
   const setEditing = (id: string | null) => {
     setOpenForm(id === null ? null : prefix + id);
   };
-  const move = (i: number, by: -1 | 1) => {
-    const items = [...day.items];
-    const [item] = items.splice(i, 1);
-    if (!item) return;
-    items.splice(i + by, 0, item);
-    onChange({ ...day, items });
-  };
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3 rounded-lg bg-surface p-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
@@ -767,106 +754,20 @@ function DayCard({
           </Link>
         </p>
       )}
-      <ol className="flex flex-col divide-y divide-hairline">
-        {day.items.map((p, i) => (
-          <li key={p.id} className="py-2">
-            {editing === p.id ? (
-              <div className="flex flex-col gap-2">
-                <PrescriptionForm
-                  initial={p}
-                  unit={unit}
-                  exercises={exercises}
-                  lastFor={lastFor}
-                  onDone={(next) => {
-                    if (next)
-                      onChange({ ...day, items: day.items.map((x) => (x.id === p.id ? next : x)) });
-                    setEditing(null);
-                  }}
-                />
-                <FillButton
-                  onClick={() => {
-                    setEditing(`fill:${p.id}`);
-                  }}
-                />
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="font-semibold">{names.get(p.exerciseId) ?? 'Unknown exercise'}</p>
-                  <p className="scoreboard">{prescriptionText(p)}</p>
-                  {p.note && <p className="text-small text-iron-2">{p.note}</p>}
-                  <LastLogged text={lastFor(p.exerciseId)} />
-                </div>
-                <div className="flex gap-1">
-                  {i > 0 && (
-                    <Button
-                      kind="quiet"
-                      aria-label={`Move ${names.get(p.exerciseId) ?? 'exercise'} up`}
-                      onClick={() => {
-                        move(i, -1);
-                      }}
-                    >
-                      ↑
-                    </Button>
-                  )}
-                  {i < day.items.length - 1 && (
-                    <Button
-                      kind="quiet"
-                      aria-label={`Move ${names.get(p.exerciseId) ?? 'exercise'} down`}
-                      onClick={() => {
-                        move(i, 1);
-                      }}
-                    >
-                      ↓
-                    </Button>
-                  )}
-                  <Button
-                    kind="quiet"
-                    disabled={openForm !== null}
-                    onClick={() => {
-                      setEditing(p.id);
-                    }}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    kind="subtle"
-                    onClick={() => {
-                      onChange({ ...day, items: day.items.filter((x) => x.id !== p.id) });
-                    }}
-                  >
-                    Remove
-                  </Button>
-                </div>
-              </div>
-            )}
-          </li>
-        ))}
-      </ol>
-      {editing === 'new' ? (
-        <PrescriptionForm
-          initial={null}
-          unit={unit}
-          exercises={exercises}
-          lastFor={lastFor}
-          onDone={(next) => {
-            if (next) onChange({ ...day, items: [...day.items, next] });
-            setEditing(null);
-          }}
-        />
-      ) : (
-        <div>
-          <Button
-            kind="quiet"
-            disabled={openForm !== null}
-            onClick={() => {
-              setEditing('new');
-            }}
-          >
-            Add exercise
-          </Button>
-        </div>
-      )}
+      <DayItems
+        day={day}
+        unit={unit}
+        names={names}
+        exercises={exercises}
+        lastFor={lastFor}
+        onChange={onChange}
+        editing={editing}
+        setEditing={setEditing}
+        locked={openForm !== null}
+        onFill={(id) => {
+          setEditing(`fill:${id}`);
+        }}
+      />
     </section>
   );
 }

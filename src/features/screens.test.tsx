@@ -941,6 +941,60 @@ describe('Today and Log', () => {
     expect(undo.data.days[0]).not.toHaveProperty('skipped');
   });
 
+  it('changes this day’s plan from Today, and Log starts from the new plan', async () => {
+    const calls = stubApi(withPlan);
+    const { container } = render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Mesocycle 5, week 1 day 1' })).toBeVisible();
+    const user = userEvent.setup();
+    const saves = () => calls.filter((c) => c.path === '/api/edit/save');
+
+    // Cancel leaves the plan as it was.
+    await user.click(screen.getByRole('button', { name: 'Change this day’s plan' }));
+    let editor = screen.getByRole('region', { name: 'Change this day’s plan' });
+    // The day's own buttons step aside while its plan is open.
+    expect(screen.queryByRole('link', { name: 'Start session' })).not.toBeInTheDocument();
+    await user.click(within(editor).getByRole('button', { name: 'Remove' }));
+    expect(within(editor).getByText('Unsaved changes.')).toBeVisible();
+    await user.click(within(editor).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByText('2 × 3 @ 275 lb')).toBeVisible();
+    expect(saves()).toHaveLength(0);
+
+    await user.click(screen.getByRole('button', { name: 'Change this day’s plan' }));
+    editor = screen.getByRole('region', { name: 'Change this day’s plan' });
+    const save = within(editor).getByRole('button', { name: 'Save plan' });
+    expect(save).toBeDisabled();
+    await user.click(within(editor).getByRole('button', { name: 'Edit' }));
+    const sets = within(editor).getByLabelText('Sets');
+    await user.clear(sets);
+    await user.type(sets, '1');
+    expect(within(editor).getByText('Finish the open exercise to save.')).toBeVisible();
+    expect(save).toBeDisabled();
+    await user.click(within(editor).getByRole('button', { name: 'Done' }));
+    expect(within(editor).getByText('1 × 3 @ 275 lb')).toBeVisible();
+    await expectNoAxeViolations(container);
+    await user.click(save);
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('region', { name: 'Change this day’s plan' }),
+      ).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('1 × 3 @ 275 lb')).toBeVisible();
+    expect(saves()).toHaveLength(1);
+    const body = saves()[0]?.body as {
+      kind: string;
+      id: string;
+      data: { days: { date: string; items: { id: string; sets: number }[] }[] };
+    };
+    expect(body).toMatchObject({ kind: 'block', id: 'b1' });
+    expect(body.data.days[0]?.date).toBe(today);
+    expect(body.data.days[0]?.items).toEqual([expect.objectContaining({ id: 'rx1', sets: 1 })]);
+
+    await user.click(screen.getByRole('link', { name: 'Start session' }));
+    expect(await screen.findByRole('button', { name: 'Set 1 done' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Set 2 done' })).not.toBeInTheDocument();
+  });
+
   it('moves the day to another date, and refuses a date that already has a planned day', async () => {
     const [b1] = withPlan.blocks;
     if (!b1) throw new Error('setup');

@@ -139,7 +139,9 @@ export function draftFromPlan(
  * later keeps the rest of the day. An exercise added by hand that is on the plan, and has no
  * planned line logged, takes that line. The draft keeps its own order (the order things were
  * done or moved to); a planned exercise not in it yet goes right after the one before it in the
- * plan. Applying it again changes nothing.
+ * plan. A plan changed since the draft began is followed where nothing is done yet: an exercise
+ * with no set done takes its line's new sets, and one whose line is gone (nothing done, no note)
+ * drops off. Applying it again changes nothing.
  */
 export function withPlan(d: Draft, ref: PlannedRef | null, unit: Unit, stepBase?: StepBase): Draft {
   if (!ref) return d;
@@ -167,7 +169,22 @@ export function withPlan(d: Draft, ref: PlannedRef | null, unit: Unit, stepBase?
       if (byHand) mine = [byHand];
     }
     for (const e of [...mine, ...swaps]) rest.splice(rest.indexOf(e), 1);
-    for (const e of mine) linked.set(e, { ...unlinked(e), prescriptionId: p.id, planned: p });
+    const [only] = mine;
+    // The line's sets changed since this entry was set up, and none of its sets is done.
+    const replanned =
+      mine.length === 1 &&
+      only?.planned !== undefined &&
+      only.sets.every((x) => !x.done) &&
+      JSON.stringify(setsFor(only.planned, unit, stepBase)) !==
+        JSON.stringify(setsFor(p, unit, stepBase));
+    for (const e of mine) {
+      linked.set(e, {
+        ...unlinked(e),
+        prescriptionId: p.id,
+        planned: p,
+        ...(replanned ? { sets: setsFor(p, unit, stepBase) } : {}),
+      });
+    }
     for (const e of swaps) linked.set(e, { ...e, planned: p });
     for (const e of [...mine, ...swaps]) lineOf.set(e, at);
     if (mine.length > 0 || swaps.length > 0) claimed.add(p.id);
@@ -185,7 +202,19 @@ export function withPlan(d: Draft, ref: PlannedRef | null, unit: Unit, stepBase?
       });
     }
   });
-  const out = d.entries.map((e) => ({ entry: linked.get(e) ?? e, at: lineOf.get(e) }));
+  // Left over from a plan line that is gone, and never started.
+  const gone = new Set(
+    rest.filter(
+      (e) =>
+        e.prescriptionId !== undefined &&
+        e.planned !== undefined &&
+        e.note === '' &&
+        e.sets.every((x) => !x.done),
+    ),
+  );
+  const out = d.entries
+    .filter((e) => !gone.has(e))
+    .map((e) => ({ entry: linked.get(e) ?? e, at: lineOf.get(e) }));
   for (const m of missing) {
     // After the last entry of an earlier plan line; first if there is none.
     let after = -1;

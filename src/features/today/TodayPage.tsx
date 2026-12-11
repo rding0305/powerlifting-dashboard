@@ -1,11 +1,10 @@
 /**
  * Today: one day at a time (today unless `?day=` says otherwise). Arrows and the week strip move
  * between days; the planned session (with what was logged, or last time), the log button and the
- * daily log all follow the chosen day.
+ * daily log all follow the chosen day. The day's plan can be changed here, for that day only.
  */
 import { Fragment, useId, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { ApiError } from '../../app/api';
 import { useAthlete } from '../../app/athleteContext';
 import { useAppData, useData } from '../../app/dataContext';
 import { Segmented } from '../../app/Segmented';
@@ -39,6 +38,8 @@ import {
   type Rec,
 } from '../../lib/today';
 import { DailyLogCard } from './DailyLogCard';
+import { DayPlanEditor } from './DayPlanEditor';
+import { saveError } from './shared';
 
 const primaryLink =
   'inline-flex min-h-11 items-center rounded-md bg-iron px-4 font-semibold text-on-iron';
@@ -319,6 +320,8 @@ function PlannedDayCard({
   onMoved: (date: string) => void;
 }) {
   const { block, day } = refDay;
+  // Changing this day's plan takes the place of the list and its buttons until saved or cancelled.
+  const [planOpen, setPlanOpen] = useState(false);
   // A swap whose plan line now names the same exercise (the plan was fixed) follows the plan.
   const done = (p: Prescription) =>
     logged?.data.entries
@@ -353,7 +356,16 @@ function PlannedDayCard({
           </p>
         )}
       </div>
-      <ol className="divide-y divide-hairline rounded-lg bg-surface">
+      {planOpen && (
+        <DayPlanEditor
+          refDay={refDay}
+          unit={unit}
+          onClose={() => {
+            setPlanOpen(false);
+          }}
+        />
+      )}
+      <ol className="divide-y divide-hairline rounded-lg bg-surface" hidden={planOpen}>
         {day.items.map((p) => {
           const last = lastTime(sessions, athleteId, p.exerciseId, date);
           const sets = done(p);
@@ -427,13 +439,13 @@ function PlannedDayCard({
         )}
       </ol>
       {/* The athlete's notes close the finished session, under what was done. */}
-      {logged?.data.notes && (
+      {!planOpen && logged?.data.notes && (
         <div className="rounded-lg bg-surface px-4 py-3">
           <p className="font-semibold">Session notes</p>
           <p className="whitespace-pre-line text-iron-2">{logged.data.notes}</p>
         </div>
       )}
-      <div className="flex flex-col items-start gap-3">
+      <div className="flex flex-col items-start gap-3" hidden={planOpen}>
         <Link
           to={
             logged
@@ -444,6 +456,14 @@ function PlannedDayCard({
         >
           {logged ? 'Edit this session' : 'Start session'}
         </Link>
+        <Button
+          kind="subtle"
+          onClick={() => {
+            setPlanOpen(true);
+          }}
+        >
+          Change this day’s plan
+        </Button>
         {!logged && <MoveControl refDay={refDay} athleteId={athleteId} onMoved={onMoved} />}
         {/* A logged day can still lose a skip left on it from before. */}
         {(!logged || day.skipped) && <SkipControl refDay={refDay} />}
@@ -559,14 +579,6 @@ function SwapPlanControl({
 }
 
 const REASONS = SKIP_REASONS.map((r) => [r, SKIP_LABEL[r]] as const);
-
-/** What a failed plan save says. */
-const saveError = (e: unknown) =>
-  e instanceof ApiError && e.status === 409
-    ? 'The plan changed on another phone and has been reloaded. Try again.'
-    : e instanceof ApiError
-      ? e.message
-      : 'Saving failed. Try again.';
 
 /**
  * Move a planned day to another date: only that day moves, and never onto a date that already has

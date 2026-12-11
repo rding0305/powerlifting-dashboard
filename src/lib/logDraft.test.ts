@@ -166,6 +166,62 @@ describe('withPlan', () => {
     made: true,
   };
 
+  describe('a plan changed after the draft began', () => {
+    const day = must(block.days[0]);
+    const [rx1, rx2] = day.items;
+    const changed = (items: Block['days'][number]['items']): PlannedRef => ({
+      blockId: 'b1',
+      block,
+      day: { ...day, items },
+    });
+
+    it('gives an exercise with nothing done its line’s new sets', () => {
+      const started = draftFromPlan('a', '2026-11-26', ref, 'lb');
+      const next = changed([{ ...must(rx1), sets: 2 }, must(rx2)]);
+      const d = withPlan(started, next, 'lb');
+      expect(must(d.entries[0]).sets).toHaveLength(2);
+      expect(must(d.entries[0]).planned?.sets).toBe(2);
+      // The line that didn't change keeps its sets as they were.
+      expect(must(d.entries[1]).sets).toBe(must(started.entries[1]).sets);
+      expect(withPlan(d, next, 'lb')).toEqual(d);
+    });
+
+    it('keeps the sets of an exercise already started', () => {
+      const started = draftFromPlan('a', '2026-11-26', ref, 'lb');
+      const [first, ...others] = started.entries;
+      const begun = {
+        ...must(first),
+        sets: must(first).sets.map((x, i) => (i === 0 ? { ...x, done: true } : x)),
+      };
+      const d = withPlan(
+        { ...started, entries: [begun, ...others] },
+        changed([{ ...must(rx1), sets: 2 }, must(rx2)]),
+        'lb',
+      );
+      expect(must(d.entries[0]).sets.map((x) => x.done)).toEqual([true, false, false]);
+      expect(must(d.entries[0]).planned?.sets).toBe(2);
+    });
+
+    it('drops an exercise whose line is gone, unless a set is done or it has a note', () => {
+      const started = draftFromPlan('a', '2026-11-26', ref, 'lb');
+      const onlySquat = changed([must(rx1)]);
+      expect(withPlan(started, onlySquat, 'lb').entries.map((e) => e.exerciseId)).toEqual(['sq']);
+
+      const [sq, pu] = started.entries;
+      const done = {
+        ...must(pu),
+        sets: must(pu).sets.map((x) => ({ ...x, done: true })),
+      };
+      expect(
+        withPlan({ ...started, entries: [must(sq), done] }, onlySquat, 'lb').entries,
+      ).toHaveLength(2);
+      const noted = { ...must(pu), note: 'felt off' };
+      expect(
+        withPlan({ ...started, entries: [must(sq), noted] }, onlySquat, 'lb').entries,
+      ).toHaveLength(2);
+    });
+  });
+
   it('brings back planned exercises not logged yet, in plan order, with their plan', () => {
     const d = withPlan(
       draftFromSession(
