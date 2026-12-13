@@ -247,6 +247,30 @@ describe('weeklyFacts', () => {
     expect(f.dayNotes).toEqual([{ date: '2026-11-18', note: 'Long shift.' }]);
   });
 
+  it('counts a day’s cardio once when the workout’s minutes also filled that day’s incline walk', () => {
+    // The 11/16 workout logged 30 minutes of cardio, which fills the daily log's incline walk.
+    const days = [
+      ...input().days,
+      {
+        athleteId: 'a1',
+        date: '2026-11-16',
+        inclineWalk: { done: true, minutes: 30 },
+        firstEntered: {},
+      },
+    ];
+    expect(weeklyFacts(input({ days })).cardio).toMatchObject({
+      sessionMinutes: 30,
+      inclineWalkDays: 2,
+      inclineWalkMinutes: 70,
+      totalMinutes: 70,
+    });
+    // A longer walk that day counts as the day's cardio; the workout's minutes are part of it.
+    const longer = days.map((d) =>
+      d.date === '2026-11-16' ? { ...d, inclineWalk: { done: true, minutes: 45 } } : d,
+    );
+    expect(weeklyFacts(input({ days: longer })).cardio.totalMinutes).toBe(85);
+  });
+
   it('lists next week’s planned days for changes, and every set with an id and a quote', () => {
     expect(f.nextWeek).toMatchObject({ blockId: 'b1', week: 4 });
     expect(f.nextWeek?.days.map((d) => d.items[0]?.prescriptionId)).toEqual(['p41', 'p42']);

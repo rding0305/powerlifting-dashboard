@@ -256,15 +256,26 @@ function context(input: FactsInput) {
   const weightDays = (from: string, to: string) =>
     [...weights.keys()].filter((d) => inRange(d, from, to)).length;
 
+  // A workout's cardio fills that day's incline walk (dayLink.ts), so the two are often the same
+  // minutes: each day counts once, as the larger of the two.
   const cardio = (list: readonly Rec<Session>[], from: string, to: string) => {
     const sessionMinutes = list.reduce((a, s) => a + (s.data.cardioMinutes ?? 0), 0);
     const walks = input.days.filter((d) => inRange(d.date, from, to) && d.inclineWalk?.done);
     const walkMinutes = walks.reduce((a, d) => a + (d.inclineWalk?.minutes ?? 0), 0);
+    const byDay = new Map<string, { session: number; walk: number }>();
+    const dayOf = (date: string) => {
+      const got = byDay.get(date) ?? { session: 0, walk: 0 };
+      byDay.set(date, got);
+      return got;
+    };
+    for (const s of list) dayOf(s.data.date).session += s.data.cardioMinutes ?? 0;
+    for (const d of walks) dayOf(d.date).walk += d.inclineWalk?.minutes ?? 0;
+    const totalMinutes = [...byDay.values()].reduce((a, d) => a + Math.max(d.session, d.walk), 0);
     return {
       sessionMinutes,
       inclineWalkDays: walks.length,
       inclineWalkMinutes: walkMinutes,
-      totalMinutes: sessionMinutes + walkMinutes,
+      totalMinutes,
     };
   };
 
