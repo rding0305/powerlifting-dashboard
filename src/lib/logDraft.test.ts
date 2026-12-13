@@ -17,7 +17,7 @@ import {
   withUnit,
   type DraftEntry,
 } from './logDraft.js';
-import { sessionSchema, type Block, type Session } from './schemas.js';
+import { sessionEntrySchema, sessionSchema, type Block, type Session } from './schemas.js';
 import type { PlannedRef } from './today.js';
 
 /** The value, or a thrown error naming the setup mistake (no non-null assertions). */
@@ -476,6 +476,32 @@ describe('gear', () => {
     const r = toSession(d, 'lb', () => false);
     if (!r.ok) throw new Error(r.reason);
     expect(r.session.gear).toBeUndefined();
+  });
+});
+
+describe('how a lift felt', () => {
+  it('saves a rating with its exercise, reads it back, and leaves unrated ones without one', () => {
+    const d = draftFromPlan('a', '2026-11-26', ref, 'lb');
+    const squat = must(d.entries[0]);
+    squat.groove = 'grooved';
+    must(squat.sets[0]).done = true;
+    must(must(d.entries[1]).sets[0]).done = true;
+    const r = toSession(d, 'lb', () => true);
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.session.entries.map((e) => e.groove)).toEqual(['grooved', undefined]);
+    expect('groove' in must(r.session.entries[1])).toBe(false);
+    expect(
+      sessionSchema.safeParse({ ...r.session, createdAt: '2026-11-26T12:00:00Z' }).success,
+    ).toBe(true);
+    const again = draftFromSession('s1', { ...r.session, createdAt: '2026-11-26T12:00:00Z' }, 'lb');
+    expect(again.entries.map((e) => e.groove)).toEqual(['grooved', undefined]);
+  });
+
+  it('refuses a rating that is not off, okay or grooved', () => {
+    const set = { load: { value: 100, unit: 'kg' as const }, reps: 4, tag: 'back-off', made: true };
+    const entry = { exerciseId: 'sq', sets: [set], groove: 'great' };
+    expect(sessionEntrySchema.safeParse(entry).success).toBe(false);
+    expect(sessionEntrySchema.safeParse({ ...entry, groove: 'off' }).success).toBe(true);
   });
 });
 

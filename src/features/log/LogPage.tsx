@@ -37,7 +37,13 @@ import {
   type DraftSet,
 } from '../../lib/logDraft';
 import { platesPerSide, type Plate } from '../../lib/plates';
-import { sessionSchema, type Athlete, type Exercise, type Gear } from '../../lib/schemas';
+import {
+  sessionSchema,
+  type Athlete,
+  type Exercise,
+  type Gear,
+  type Groove,
+} from '../../lib/schemas';
 import {
   expectedTime,
   pastSingles,
@@ -61,6 +67,13 @@ interface SpeedHistory {
   rated: Rated[];
   timedRep: Athlete['timedRep'];
 }
+
+/** The one-tap feel rating under a main lift; tapping the chosen one again clears it. */
+const GROOVE_CHOICES: readonly (readonly [Groove, string])[] = [
+  ['off', 'Off'],
+  ['okay', 'Okay'],
+  ['grooved', 'Grooved'],
+];
 
 const RPE_CHOICES = Array.from({ length: 21 }, (_, i) => i / 2);
 const UNITS = [
@@ -1106,6 +1119,21 @@ function EntryCard({
           </Button>
         )}
       </div>
+      {exercise?.lift && done > 0 && (
+        <Segmented<Groove | ''>
+          label="How it felt"
+          hideLabel={false}
+          options={GROOVE_CHOICES}
+          value={entry.groove ?? ''}
+          onChange={(v) => {
+            onChange((e) => {
+              const out = { ...e };
+              delete out.groove;
+              return v === '' || v === e.groove ? out : { ...out, groove: v };
+            });
+          }}
+        />
+      )}
     </section>
   );
 }

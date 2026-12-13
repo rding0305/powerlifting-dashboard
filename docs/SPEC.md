@@ -53,7 +53,9 @@ then uploaded, number-checked and reviewed on a Review tab.
   for it later still counts as done (coach, 2026-11-27).
 - **Logged sessions:** date, planned day or unplanned, type (normal, max test, meet), bodyweight,
   notes, pain flag with where and what, optional cardio minutes, optional gear (knee sleeves:
-  stiff, regular or none; belt), prefilled from the last session (coach, 2026-11-26). **Sets:** load and unit, reps,
+  stiff, regular or none; belt), prefilled from the last session (coach, 2026-11-26); for each
+  competition lift or variation, an optional one-tap feel rating: off, okay or grooved (coach,
+  2026-12-13). **Sets:** load and unit, reps,
   RPE (6–10 in halves, optional), concentric rep time in seconds (optional, frame-stepped by hand),
   tag (warm-up, last warm-up, working, top, back-off, attempt), made or missed, optional video URL.
   A set's reps are the reps completed: ticking Missed takes the failed rep off (60 × 6 missed on

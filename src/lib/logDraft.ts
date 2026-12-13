@@ -4,7 +4,15 @@
  * finished. Only sets marked done are logged.
  */
 import type { Unit, Weight } from './commonSchemas.js';
-import type { Exercise, Gear, LoggedSet, Prescription, Session, SetTag } from './schemas.js';
+import type {
+  Exercise,
+  Gear,
+  Groove,
+  LoggedSet,
+  Prescription,
+  Session,
+  SetTag,
+} from './schemas.js';
 import { plannedWeightAt, type PlannedRef } from './today.js';
 
 export interface DraftSet {
@@ -28,6 +36,8 @@ export interface DraftEntry {
   planned?: Prescription;
   sets: DraftSet[];
   note: string;
+  /** How grooved the lift felt; absent until rated. */
+  groove?: Groove;
 }
 
 export interface Draft {
@@ -301,6 +311,7 @@ export function draftFromSession(id: string, s: Session, unit: Unit): Draft {
         done: true,
       })),
       note: e.note ?? '',
+      ...(e.groove ? { groove: e.groove } : {}),
     })),
     notes: s.notes ?? '',
     bodyweight: s.bodyweight?.value ?? null,
@@ -400,6 +411,7 @@ export function swapEntry(d: Draft, entryKey: string, exerciseId: string): Draft
     exerciseId,
     ...(back ? { prescriptionId: line } : { replaces: line }),
     ...(byHand ? { sets: byHand.sets, note: byHand.note || entry.note } : {}),
+    ...(byHand?.groove ? { groove: byHand.groove } : {}),
   };
   return {
     ...d,
@@ -444,6 +456,7 @@ export function toSession(
       ...(e.replaces ? { replaces: e.replaces } : {}),
       sets,
       ...(e.note.trim() ? { note: e.note.trim() } : {}),
+      ...(e.groove ? { groove: e.groove } : {}),
     });
   }
   if (entries.length === 0 && d.cardioMinutes === null) {

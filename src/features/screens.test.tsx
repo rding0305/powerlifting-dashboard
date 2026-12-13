@@ -204,6 +204,30 @@ describe('Today and Log', () => {
     expect(screen.queryByRole('link', { name: 'Start session' })).toBeNull();
   });
 
+  it('rates how a main lift felt with one tap once a set is done, and saves it', async () => {
+    const calls = stubApi(withPlan);
+    window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+    const { container } = render(<App />);
+    const user = userEvent.setup();
+    const done = await screen.findByRole('button', { name: 'Set 1 done' });
+    expect(screen.queryByRole('radiogroup', { name: 'How it felt' })).toBeNull();
+    await user.click(done);
+    const felt = await screen.findByRole('radiogroup', { name: 'How it felt' });
+    await user.click(within(felt).getByRole('radio', { name: 'Grooved' }));
+    expect(within(felt).getByRole('radio', { name: 'Grooved' })).toBeChecked();
+    // Tapping the chosen one again clears it; then another choice.
+    await user.click(within(felt).getByRole('radio', { name: 'Grooved' }));
+    expect(within(felt).getByRole('radio', { name: 'Grooved' })).not.toBeChecked();
+    await user.click(within(felt).getByRole('radio', { name: 'Off' }));
+    await expectNoAxeViolations(container);
+    await user.click(screen.getByRole('button', { name: 'Finish session' }));
+    const save = calls.findLast((c) => c.path === '/api/edit/save');
+    expect(save?.body).toMatchObject({
+      kind: 'session',
+      data: { entries: [{ exerciseId: 'sq', groove: 'off', sets: [{ reps: 3 }] }] },
+    });
+  });
+
   it('saves each set as it is marked done, so leaving without Finish loses nothing', async () => {
     const calls = stubApi(withPlan);
     window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);

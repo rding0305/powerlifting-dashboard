@@ -277,6 +277,9 @@ function context(input: FactsInput) {
       pain: s.data.pain ? { where: s.data.pain.where, what: s.data.pain.what } : null,
       cardioMinutes: s.data.cardioMinutes ?? null,
       gear: s.data.gear ?? null,
+      grooves: s.data.entries.flatMap((e) =>
+        e.groove ? [{ exercise: exName(e.exerciseId), groove: e.groove }] : [],
+      ),
     })),
   });
 

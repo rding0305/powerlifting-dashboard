@@ -214,6 +214,26 @@ describe('weeklyFacts', () => {
     expect(g.compliance).toMatchObject({ plannedDays: 2, loggedDays: 2, missedDays: [] });
   });
 
+  it('carries how each rated lift felt, by exercise name', () => {
+    const rated = sessions.map((s) => ({
+      ...s,
+      data: {
+        ...s.data,
+        entries: s.data.entries.map((e, j) => (j === 0 ? { ...e, groove: 'off' as const } : e)),
+      },
+    }));
+    const nameOf = (id: string) => exercises.find((x) => x.id === id)?.data.name;
+    const g = weeklyFacts(input({ sessions: rated }));
+    expect(g.sessions.length).toBeGreaterThan(0);
+    for (const s of g.sessions) {
+      const logged = rated.find((r) => r.data.date === s.date)?.data.entries[0];
+      expect(s.grooves).toEqual(
+        logged ? [{ exercise: nameOf(logged.exerciseId), groove: 'off' }] : [],
+      );
+    }
+    expect(weeklyFacts(input()).sessions.every((s) => s.grooves.length === 0)).toBe(true);
+  });
+
   it('carries cardio, sleep, bodyweight, pain and notes', () => {
     expect(f.cardio).toMatchObject({
       sessionMinutes: 30,

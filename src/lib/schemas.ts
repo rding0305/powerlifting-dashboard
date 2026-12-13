@@ -288,6 +288,10 @@ export const loggedSetSchema = z.strictObject({
 });
 export type LoggedSet = z.infer<typeof loggedSetSchema>;
 
+/** How a lift felt: off, okay or grooved. One tap in Log, so feel can be compared between blocks. */
+export const GROOVES = ['off', 'okay', 'grooved'] as const;
+export type Groove = (typeof GROOVES)[number];
+
 export const sessionEntrySchema = z
   .strictObject({
     exerciseId: recordIdSchema,
@@ -300,6 +304,8 @@ export const sessionEntrySchema = z
     replaces: recordIdSchema.optional(),
     sets: z.array(loggedSetSchema).max(40),
     note: textSchema(300).optional(),
+    /** How grooved the lift felt that day (main lifts and their variations; coach, 2026-12-13). */
+    groove: z.enum(GROOVES).optional(),
   })
   .refine((e) => e.prescriptionId === undefined || e.replaces === undefined, {
     message: 'An entry follows its plan line or replaces it, not both',
