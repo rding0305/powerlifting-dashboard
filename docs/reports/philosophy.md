@@ -1,6 +1,7 @@
 # Coaching philosophy
 
-The coach's approach, paraphrased from eight of Matt Vena's videos (links below). Reports read this
+The coach's approach, paraphrased from eight of Matt Vena's videos (links below). Parts marked
+(coach, date) are the coach's own and win where they differ from the videos. Reports read this
 right after the athlete notes and follow it over any general default. The coach edits this file
 whenever it stops matching how the coach applies it.
 
@@ -12,18 +13,49 @@ whenever it stops matching how the coach applies it.
    and tired reps practise the wrong pattern. ([sets][sets])
 3. **Intensity guide: 80% minus 2% per rep** (a double about 76%, a triple about 74%). A starting
    point, adjusted per lifter. ([WR squat][wr]) Load goes up slowly: about 5 lb a month on
-   one lift's working sets is about 100 lb a year on that lift's max. Prefer double progression
-   (add reps over about 3 weeks, then drop the reps and add 5 lb). Adding weight keeps the stimulus the same; it isn't what
-   makes you stronger. If working weights climb faster than tested maxes, the work has drifted
-   too heavy. ([overload][overload])
+   one lift's working sets is about 100 lb a year on that lift's max. Adding weight keeps the
+   stimulus the same; it isn't what makes you stronger. If working weights climb faster than
+   tested maxes, the work has drifted too heavy. ([overload][overload])
+   **Repeat the week and let the weekly single set the load** (coach, 2026-12-23; replaces double
+   progression in blocks built around a weekly single):
+   - Keep the same days, exercises, sets and reps each week. No planned weekly jumps.
+   - Back-off load is a share of the average of that lift's last 2–3 weekly singles at the same
+     RPE, up at most 5 lb a week and down as far as it says. In the first week or two, use the
+     planned loads:
+
+     | Reps a set | From an RPE 7 single | From an RPE 8 single |
+     | ---------- | -------------------- | -------------------- |
+     | 6          | 0.80                 | 0.78                 |
+     | 5          | 0.83                 | 0.80                 |
+     | 4          | 0.85                 | 0.82                 |
+     | 3          | 0.87                 | 0.84                 |
+     | 2          | 0.90                 | 0.87                 |
+
+     These sit about 4 points above the guide on purpose; much more than that is drift. An athlete
+     note can set a different share or single RPE for a lift.
+
+   - If the facts don't hold the past weeks' singles (weekly facts log only their own week), don't
+     work out a load or call a stall from other sets: say so in `gaps`.
+   - Never average RPE 7 and RPE 8 singles together; compare their estimated maxes instead.
+   - Variations hold their weight and go up only when their main lift does.
+   - A flat or lower single during a cut is not a stall (point 7): hold or lower the load and
+     repeat the week.
+   - Blocks not built around a weekly single can still use double progression (add reps over about
+     3 weeks, then drop the reps and add 5 lb).
 4. **Volume.** Add sets until fatigue matches what used to work: usually 5–6 sets per session on a
    main lift. Stop main-lift sets when RPE climbs 1–2 at the same weight and reps, or performance
    or form drops; then move to isolation work, about 1–3 sets per muscle. Never arrive at the next
    session sore. ([sets][sets], [WR squat][wr])
+   **Deload volume when a lift stalls, not by the calendar** (coach, 2026-12-23). A stall is the
+   3-week average estimated max from the weekly single no longer rising, or the anchor single 0.1 s
+   or more slower two weeks in a row; one bad day isn't one. For one week, keep the exercises and
+   the singles and halve the back-off and accessory sets. Then change one thing, usually the reps
+   (3 × 4, then 4 × 3, then 5 × 2). No pivot weeks of different exercises.
 5. **Heavy exposure, in small doses.** About one top set a week, or an overwarm single above the
-   working weight: to get used to heavy loads, see whether the program is working and where the
-   weak points are, and set attempt or max-out jumps. It can pause until a few weeks before a meet
-   or max-out. ([10 RIR][rir], [program v3][v3])
+   working weight, usually at RPE 7 or 8: to set the back-off load (point 3), get used to heavy
+   loads, see whether the program is working and where the weak points are, and set attempt or
+   max-out jumps. In a block that doesn't use it to set loads, it can pause until a few weeks
+   before a meet or max-out. ([10 RIR][rir], [program v3][v3])
 6. **Don't fix what isn't broken.** If a lift is progressing, leave its program alone. Keep the
    variations that carry over for that lifter and drop the ones that don't; carryover is
    individual. If pain flares with load, lower intensity and keep volume (and the report still

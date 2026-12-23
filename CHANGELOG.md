@@ -3,6 +3,15 @@
 All notable changes to this project are recorded here, in
 [Keep a Changelog](https://keepachangelog.com) format with date-based sections.
 
+## 2026-12-23
+
+### Changed
+
+- Reports read load progression the coach's new way: the philosophy (point 3) now repeats the same
+  week and sets back-off loads from the average of the last 2–3 weekly singles, instead of double
+  progression. A stalled lift gets a one-week volume deload, then a rep change, with no pivot
+  weeks (point 4).
+
 ## 2026-12-06
 
 ### Added
