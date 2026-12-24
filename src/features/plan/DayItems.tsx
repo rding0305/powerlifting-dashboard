@@ -7,6 +7,7 @@ import { Button } from '../../app/ui';
 import type { Exercise, PlannedDay } from '../../lib/schemas';
 import { prescriptionText } from '../../lib/today';
 import { FillButton } from './FillForm';
+import { NewExercise } from './NewExercise';
 import { LastLogged, PrescriptionForm } from './PrescriptionForm';
 
 export function DayItems({
@@ -124,13 +125,12 @@ export function DayItems({
         ))}
       </ol>
       {editing === 'new' ? (
-        <PrescriptionForm
-          initial={null}
+        <NewExercise
           unit={unit}
           exercises={exercises}
           lastFor={lastFor}
-          onDone={(next) => {
-            if (next) onChange({ ...day, items: [...day.items, next] });
+          onDone={(lines) => {
+            if (lines) onChange({ ...day, items: [...day.items, ...lines] });
             setEditing(null);
           }}
         />

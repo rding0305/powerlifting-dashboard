@@ -2,6 +2,7 @@
  * Training maths for Progress and the report facts: volume, the intensity guide, RPE and rep-time
  * drift, and compliance with the plan. Pure functions over stored records; weights in kg.
  */
+import type { Weight } from './commonSchemas.js';
 import { weekStart } from './days.js';
 import type {
   Block,
@@ -10,9 +11,11 @@ import type {
   LoggedSet,
   Muscle,
   PlannedLoad,
+  Prescription,
   Session,
   SkipReason,
 } from './schemas.js';
+import { backOffWeight, lastSingle } from './singleLoad.js';
 import { heaviestWorking } from './stepLoad.js';
 import { toKg } from './units.js';
 
@@ -166,11 +169,28 @@ export interface Drift {
   repTimeChange: number | null;
 }
 
-/** The planned load in kg: the one weight, or the average of a per-set list; null if none. */
-function plannedKg(load: PlannedLoad): number | null {
+/**
+ * The planned load in kg: the one weight, the average of a per-set list, or the share of the
+ * `single` made before it that day; null if none.
+ */
+function plannedKg(load: PlannedLoad, single: Weight | null): number | null {
   if (load.kind === 'weight') return toKg(load.weight);
+  if (load.kind === 'ofSingle') return single ? toKg(backOffWeight(single, load)) : null;
   if (load.kind !== 'perSet') return null;
   return mean(load.each.map((value) => toKg({ value, unit: load.unit })));
+}
+
+/** The last single of a line's exercise made before that line's own sets, or null. */
+function singleBefore(p: Prescription, sessions: readonly Session[]): Weight | null {
+  const s = sessions.find((x) => x.entries.some((e) => e.prescriptionId === p.id));
+  if (!s) return null;
+  const at = s.entries.findIndex((e) => e.prescriptionId === p.id);
+  return lastSingle(
+    s.entries
+      .slice(0, at)
+      .filter((e) => e.exerciseId === p.exerciseId)
+      .flatMap((e) => e.sets),
+  );
 }
 
 const mean = (xs: readonly number[]) =>
@@ -331,6 +351,9 @@ export function daysCompliance(
     // A day skipped on purpose (and not done after all) has no sets that were done short.
     if (daySessions.length === 0 && day.skipped) continue;
     for (const p of day.items) {
+      // A planned warm-up is done by its warm-up sets; other lines count working sets only.
+      const warmUpLine = p.tag === 'warm-up' || p.tag === 'last-warm-up';
+      const counts = (s: LoggedSet) => warmUpLine || isWorkingSet(s);
       const sets = daySessions
         .flatMap((s) => s.entries)
         // A swap whose plan line was since changed to that exercise follows the plan.
@@ -339,7 +362,7 @@ export function daysCompliance(
             e.prescriptionId === p.id || (e.replaces === p.id && e.exerciseId === p.exerciseId),
         )
         .flatMap((e) => e.sets)
-        .filter(isWorkingSet);
+        .filter(counts);
       const swaps = daySessions
         .flatMap((s) => s.entries)
         .filter((e) => e.replaces === p.id && e.exerciseId !== p.exerciseId);
@@ -353,7 +376,7 @@ export function daysCompliance(
         plannedSets: p.sets,
         loggedSets: sets.length,
         loadDiffKg: (() => {
-          const planned = plannedKg(p.load);
+          const planned = plannedKg(p.load, singleBefore(p, daySessions));
           return planned !== null && avg !== null ? Math.round((avg - planned) * 100) / 100 : null;
         })(),
         step:
@@ -366,7 +389,7 @@ export function daysCompliance(
               )
             : null,
         swappedFor: swaps[0]?.exerciseId ?? null,
-        swappedSets: swaps.flatMap((e) => e.sets).filter(isWorkingSet).length,
+        swappedSets: swaps.flatMap((e) => e.sets).filter(counts).length,
       });
     }
   }

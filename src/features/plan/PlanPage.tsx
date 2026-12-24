@@ -1,6 +1,6 @@
 /**
- * Plan: the selected athlete's blocks, newest first, and starting a new one (blank, or the next
- * block from the latest, same days and exercises moved to new dates).
+ * Plan: the selected athlete's blocks, newest first, and starting a new one: blank, or a copy of
+ * one of their blocks moved to new dates (coach, 2026-12-24).
  */
 import { useId, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -8,6 +8,7 @@ import { ApiError } from '../../app/api';
 import { useAthlete } from '../../app/athleteContext';
 import { useAppData, useData } from '../../app/dataContext';
 import { NumberInput } from '../../app/NumberInput';
+import { Segmented } from '../../app/Segmented';
 import { Button, Page, Problem } from '../../app/ui';
 import { formatDay, todayIn } from '../../lib/dates';
 import { blockEnd, nextBlockFrom } from '../../lib/planEdit';
@@ -29,7 +30,6 @@ export function PlanPage() {
   const blocks = data.blocks
     .filter((b) => b.data.athleteId === selected.id)
     .sort((a, b) => b.data.startDate.localeCompare(a.data.startDate));
-  const latest = blocks[0];
 
   return (
     <Page
@@ -50,7 +50,7 @@ export function PlanPage() {
       {creating && (
         <NewBlockForm
           athleteId={selected.id}
-          latest={latest ?? null}
+          blocks={blocks}
           onCancel={() => {
             setCreating(false);
           }}
@@ -87,13 +87,25 @@ export function PlanPage() {
   );
 }
 
+type StartWith = 'blank' | 'copy';
+const START_WITH = [
+  ['blank', 'Blank'],
+  ['copy', 'Copy a block'],
+] as const;
+
+/**
+ * A blank block takes nothing from an earlier one: its length is asked for, not guessed. Copying
+ * suggests the copied block's type and the day after it ends; a type or date the coach picked
+ * stays whichever way the block starts.
+ */
 function NewBlockForm({
   athleteId,
-  latest,
+  blocks,
   onCancel,
 }: {
   athleteId: string;
-  latest: { id: string; data: Block } | null;
+  /** The athlete's blocks, newest first. */
+  blocks: { id: string; data: Block }[];
   onCancel: () => void;
 }) {
   const { save } = useData();
@@ -105,13 +117,18 @@ function NewBlockForm({
     weeks: useId(),
     days: useId(),
     from: useId(),
+    fromHelp: useId(),
   };
-  const [fromLatest, setFromLatest] = useState(latest !== null);
+  const [startWith, setStartWith] = useState<StartWith>('blank');
+  const [copyId, setCopyId] = useState(blocks[0]?.id ?? '');
+  const copied = startWith === 'copy' ? blocks.find((b) => b.id === copyId)?.data : undefined;
   const [name, setName] = useState('');
-  const [type, setType] = useState<Block['type']>(latest?.data.type ?? 'strength');
-  const [start, setStart] = useState(latest ? blockEnd(latest.data) : todayIn(new Date()));
-  const [weeks, setWeeks] = useState<number | null>(latest?.data.weeks ?? 3);
-  const [days, setDays] = useState<number | null>(latest?.data.daysPerWeek ?? 4);
+  const [pickedType, setPickedType] = useState<Block['type'] | null>(null);
+  const [pickedStart, setPickedStart] = useState<string | null>(null);
+  const type = pickedType ?? copied?.type ?? 'strength';
+  const start = pickedStart ?? (copied ? blockEnd(copied) : todayIn(new Date()));
+  const [weeks, setWeeks] = useState<number | null>(null);
+  const [days, setDays] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -122,8 +139,8 @@ function NewBlockForm({
       return;
     }
     let block: Block;
-    if (fromLatest && latest) {
-      block = { ...nextBlockFrom(latest.data, name.trim(), start, newId), type };
+    if (copied) {
+      block = { ...nextBlockFrom(copied, name.trim(), start, newId), type };
     } else {
       if (!weeks || !days || weeks > 20 || days > 7) {
         setError('Weeks must be 1–20 and days per week 1–7.');
@@ -159,19 +176,41 @@ function NewBlockForm({
       }}
     >
       <h2 className="text-lead font-semibold">New block</h2>
-      {latest && (
-        <label htmlFor={ids.from} className="flex min-h-11 items-center gap-2">
-          <input
+      {blocks.length > 0 && (
+        <Segmented
+          label="Start with"
+          hideLabel={false}
+          options={START_WITH}
+          value={startWith}
+          onChange={setStartWith}
+        />
+      )}
+      {copied && (
+        <div>
+          <label htmlFor={ids.from} className="font-semibold">
+            Block to copy
+          </label>
+          <select
             id={ids.from}
-            type="checkbox"
-            className="size-5"
-            checked={fromLatest}
+            className={field}
+            aria-describedby={ids.fromHelp}
+            value={copyId}
             onChange={(e) => {
-              setFromLatest(e.target.checked);
+              setCopyId(e.target.value);
             }}
-          />
-          Start from {latest.data.name} (same days and exercises)
-        </label>
+          >
+            {blocks.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.data.name}, from {formatDay(b.data.startDate)}
+              </option>
+            ))}
+          </select>
+          <p id={ids.fromHelp} className="mt-1 text-small text-iron-2">
+            Copies all {copied.weeks === 1 ? '1 week' : `${String(copied.weeks)} weeks`}: exercises,
+            sets, reps, weights, RPE and notes. Dates move to the new start, and the original stays
+            as it is.
+          </p>
+        </div>
       )}
       <div>
         <label htmlFor={ids.name} className="font-semibold">
@@ -199,7 +238,7 @@ function NewBlockForm({
             value={type}
             onChange={(e) => {
               const t = BLOCK_TYPES.find((x) => x === e.target.value);
-              if (t) setType(t);
+              if (t) setPickedType(t);
             }}
           >
             {BLOCK_TYPES.map((t) => (
@@ -219,12 +258,12 @@ function NewBlockForm({
             className={field}
             value={start}
             onChange={(e) => {
-              if (e.target.value) setStart(e.target.value);
+              if (e.target.value) setPickedStart(e.target.value);
             }}
           />
         </div>
       </div>
-      {!(fromLatest && latest) && (
+      {!copied && (
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label htmlFor={ids.weeks} className="font-semibold">

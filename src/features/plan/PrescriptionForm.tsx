@@ -1,13 +1,14 @@
 /**
  * The form for one planned exercise: sets, reps (number, range, AMRAP or per set), load (weight,
- * % of e1RM, work up, per set, or for a machine steps from last time), RPE, kind and note. Used
- * by the week list and the week grid.
+ * % of e1RM, work up, per set, % of the day's single, or for a machine steps from last time), RPE,
+ * kind and note. Used by the week list and the week grid.
  */
 import { useId, useState } from 'react';
 import type { Rec } from '../../app/dataContext';
 import { NumberInput } from '../../app/NumberInput';
 import { Button, Problem } from '../../app/ui';
 import { SET_TAGS, type Exercise, type Prescription } from '../../lib/schemas';
+import { Segmented } from '../../app/Segmented';
 import { STEP_CHOICES, stepText } from '../../lib/stepLoad';
 import { field, newId } from './shared';
 
@@ -24,6 +25,32 @@ const TAG_LABEL: Record<Prescription['tag'], string> = {
 /** The last logged sets, shown while planning so the next week can be set from them. */
 export function LastLogged({ text }: { text: string | null }) {
   return text ? <p className="text-small text-iron-2 tabular">{text}</p> : null;
+}
+
+/** What back-offs off the single round to, in the unit the single is lifted in. */
+export function RoundTo({
+  unit,
+  value,
+  onChange,
+}: {
+  unit: 'lb' | 'kg';
+  value: 2.5 | 5;
+  onChange: (value: 2.5 | 5) => void;
+}) {
+  return (
+    <Segmented
+      label="Round to the nearest"
+      hideLabel={false}
+      options={[
+        ['2.5', `2.5 ${unit}`],
+        ['5', `5 ${unit}`],
+      ]}
+      value={value === 5 ? '5' : '2.5'}
+      onChange={(v) => {
+        onChange(v === '5' ? 5 : 2.5);
+      }}
+    />
+  );
 }
 
 export function PrescriptionForm({
@@ -86,7 +113,7 @@ export function PrescriptionForm({
   const [load, setLoad] = useState<number | null>(
     initial?.load.kind === 'weight'
       ? initial.load.weight.value
-      : initial?.load.kind === 'percent'
+      : initial?.load.kind === 'percent' || initial?.load.kind === 'ofSingle'
         ? initial.load.percent
         : null,
   );
@@ -103,6 +130,10 @@ export function PrescriptionForm({
   );
   const loadEachShown = Array.from({ length: setCount }, (_, i) =>
     i < loadEach.length ? (loadEach[i] ?? null) : (loadEach[loadEach.length - 1] ?? load),
+  );
+  // Back-offs at a share of the day's single: what they round to.
+  const [roundTo, setRoundTo] = useState<2.5 | 5>(
+    initial?.load.kind === 'ofSingle' ? initial.load.roundTo : unit === 'kg' ? 2.5 : 5,
   );
   // Steps from last time: for a machine, whose stack the coach may not know.
   const [steps, setSteps] = useState(initial?.load.kind === 'step' ? initial.load.steps : 1);
@@ -153,16 +184,22 @@ export function PrescriptionForm({
       setError('“Steps from last time” is for machines. Choose another load.');
       return;
     }
+    if (loadKind === 'ofSingle' && !(load !== null && load >= 40 && load <= 100)) {
+      setError('The share of the single must be 40–100%.');
+      return;
+    }
     const loadValue: Prescription['load'] =
       loadKind === 'open'
         ? { kind: 'open' }
         : loadKind === 'step'
           ? { kind: 'step', steps }
-          : loadKind === 'percent'
-            ? { kind: 'percent', percent: load ?? 0 }
-            : loadKind === 'perSet'
-              ? { kind: 'perSet', unit: loadUnit, each: loadEachShown.map((w) => w ?? 0) }
-              : { kind: 'weight', weight: { value: load ?? 0, unit: loadUnit } };
+          : loadKind === 'ofSingle'
+            ? { kind: 'ofSingle', percent: load ?? 0, roundTo }
+            : loadKind === 'percent'
+              ? { kind: 'percent', percent: load ?? 0 }
+              : loadKind === 'perSet'
+                ? { kind: 'perSet', unit: loadUnit, each: loadEachShown.map((w) => w ?? 0) }
+                : { kind: 'weight', weight: { value: load ?? 0, unit: loadUnit } };
     if ((loadKind === 'weight' || loadKind === 'percent') && load === null) {
       setError('Enter a load, or choose “Work up”.');
       return;
@@ -305,7 +342,7 @@ export function PrescriptionForm({
             className={field}
             value={loadKind}
             onChange={(e) => {
-              const k = (['weight', 'percent', 'open', 'perSet', 'step'] as const).find(
+              const k = (['weight', 'percent', 'ofSingle', 'open', 'perSet', 'step'] as const).find(
                 (x) => x === e.target.value,
               );
               if (k) setLoadKind(k);
@@ -313,6 +350,7 @@ export function PrescriptionForm({
           >
             <option value="weight">Weight</option>
             <option value="percent">% of e1RM</option>
+            <option value="ofSingle">% of the single</option>
             <option value="open">Work up</option>
             <option value="perSet">Per set</option>
             {(machine || loadKind === 'step') && <option value="step">Steps from last time</option>}
@@ -340,10 +378,10 @@ export function PrescriptionForm({
             </select>
           </div>
         )}
-        {(loadKind === 'weight' || loadKind === 'percent') && (
+        {(loadKind === 'weight' || loadKind === 'percent' || loadKind === 'ofSingle') && (
           <div>
             <label htmlFor={ids.load} className="font-semibold">
-              {loadKind === 'percent' ? 'Percent' : 'Load'}
+              {loadKind === 'weight' ? 'Load' : 'Percent'}
             </label>
             <NumberInput id={ids.load} className={field} value={load} onValue={setLoad} />
           </div>
@@ -367,6 +405,14 @@ export function PrescriptionForm({
           </div>
         )}
       </div>
+      {loadKind === 'ofSingle' && (
+        <>
+          <RoundTo unit={unit} value={roundTo} onChange={setRoundTo} />
+          <p className="text-small text-iron-2">
+            Counts from the single of this exercise made earlier that day. Log fills the weight in.
+          </p>
+        </>
+      )}
       {loadKind === 'step' && (
         <p id={ids.stepsHelp} className="text-small text-iron-2">
           Counts from the heaviest working set of their last session on this exercise. They move the

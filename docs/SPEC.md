@@ -45,7 +45,9 @@ then uploaded, number-checked and reviewed on a Review tab.
   from the heaviest working set of the athlete's last session on that exercise, for a stack
   whose steps the coach doesn't know. Log says what it counts from; the same weight is filled
   in, a step up or down is left blank for the weight the stack shows. Copy week and fill keep
-  the step as it is (coach, 2026-12-10)),
+  the step as it is (coach, 2026-12-10)), or for back-offs **% of the single**: 40–100% of the
+  last single of that exercise made earlier in the session (not a warm-up or a back-off), rounded to 2.5 or 5, halfway going
+  down (coach, 2026-12-24)),
   target RPE or range, note. The block editor shows one week at a time or all weeks side by side
   (a grid per day, a column per week, each cell editable in place; coach, 2026-12-05). A planned
   day can be marked **skipped** with a
@@ -110,6 +112,14 @@ then uploaded, number-checked and reviewed on a Review tab.
   more rated sets whose rep times have tracked the ratings (guessing each from the rest misses
   by 0.6 or less on average). They inform; they never change a load or an RPE, and no max is
   predicted from speed.
+  A last warm-up, single and back-offs of one exercise in a row, with the back-offs planned as a
+  % of the single, share one card and move as one (coach, 2026-12-24). Once the last warm-up
+  single is done and rated RPE 6 or more, the single shows a weight to try for its planned RPE
+  and about how long it should take. The RPE chart sets that weight; the athlete's own rep times
+  move it by 5 lb at most, because on the coach's past singles RPE alone came closer than speed
+  alone. It is applied only by tapping it. The back-offs fill in from the single made that day
+  and follow it if it is corrected; a finished set or a weight typed in never changes, and after
+  a missed single, or with none left above, the weight is left for the athlete to choose.
   The session saves as it's logged: when a set is marked done, after a pause in any other change,
   and on leaving. The phone keeps its own copy until Finish, so a save with no signal is tried
   again, and the app saves any session left on a phone when it opens. Each exercise shows the
@@ -129,7 +139,10 @@ then uploaded, number-checked and reviewed on a Review tab.
   loads and reps, later weeks move back a week; not before a logged week) (coach, 2026-12-04);
   exercises in a day move up and down, and a day trades its exercises with the day before or
   after it (dates stay; not with a logged day) (coach, 2026-12-04);
-  start next block from this one; meets. While
+  add a last warm-up, single and back-offs in one go, the % starting from the coach's shares for
+  sets of 2–6 after an RPE 7 or 8 single (coach, 2026-12-24);
+  start a new block blank, asking for its weeks and days a week, or as a copy of any of the
+  athlete's blocks (coach, 2026-12-24); meets. While
   editing, each exercise shows what was last logged of it before that day (an earlier week of
   the block, the same day number first, or before the block) (coach, 2026-11-28). The Lifts
   view also lists each day's accessories with the weeks across, every logged set or else the

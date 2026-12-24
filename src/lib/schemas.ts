@@ -184,6 +184,15 @@ export const plannedLoadSchema = z.discriminatedUnion('kind', [
    * the exercise: 1 is one step up, 0 the same weight, -1 one down (coach, 2026-12-10).
    */
   z.strictObject({ kind: z.literal('step'), steps: z.number().int().min(-5).max(5) }),
+  /**
+   * Back-offs at a share of the single of the same exercise made earlier in the session, rounded
+   * to 2.5 or 5 in that single's unit (coach, 2026-12-24).
+   */
+  z.strictObject({
+    kind: z.literal('ofSingle'),
+    percent: z.number().min(40).max(100),
+    roundTo: z.union([z.literal(2.5), z.literal(5)]),
+  }),
 ]);
 export type PlannedLoad = z.infer<typeof plannedLoadSchema>;
 

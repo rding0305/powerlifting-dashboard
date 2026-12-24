@@ -3,6 +3,21 @@
 All notable changes to this project are recorded here, in
 [Keep a Changelog](https://keepachangelog.com) format with date-based sections.
 
+## 2026-12-24
+
+### Added
+
+- Single + back-offs: Add exercise → "Single + back-offs" plans a last warm-up, a single at an RPE
+  and back-offs at a % of the single, rounded to 2.5 or 5. Log shows the three as one card, suggests
+  the single from the last warm-up's RPE and rep time (tap to use it), and fills the back-offs in
+  from the single lifted that day. Any line can use "Load as → % of the single".
+
+### Changed
+
+- New block starts blank. It used to copy the latest block unless a box was unticked, and even then
+  kept that block's type, weeks and days a week. "Copy a block" now copies any of the athlete's
+  blocks and says what comes along.
+
 ## 2026-12-06
 
 ### Added

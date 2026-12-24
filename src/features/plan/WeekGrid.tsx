@@ -10,6 +10,7 @@ import { formatDay } from '../../lib/dates';
 import { editGrid, type EditGridCell } from '../../lib/planViews';
 import type { Block, Exercise, PlannedDay } from '../../lib/schemas';
 import { FillButton } from './FillForm';
+import { NewExercise } from './NewExercise';
 import { PrescriptionForm } from './PrescriptionForm';
 import { field } from './shared';
 
@@ -253,22 +254,37 @@ function GridDay({
             {open.planned.date ? `, ${formatDay(open.planned.date)}` : ''}:{' '}
             {open.item ? nameOf(open.item.exerciseId) : 'new exercise'}
           </h3>
-          <PrescriptionForm
-            key={editing}
-            initial={open.item}
-            unit={unit}
-            exercises={exercises}
-            lastFor={lastFor(open.planned)}
-            onDone={(next) => {
-              if (next) {
-                const items = open.item
-                  ? open.planned.items.map((x) => (x.id === open.item?.id ? next : x))
-                  : [...open.planned.items, next];
-                onDayChange({ ...open.planned, items });
-              }
-              setEditing(null);
-            }}
-          />
+          {open.item ? (
+            <PrescriptionForm
+              key={editing}
+              initial={open.item}
+              unit={unit}
+              exercises={exercises}
+              lastFor={lastFor(open.planned)}
+              onDone={(next) => {
+                if (next) {
+                  onDayChange({
+                    ...open.planned,
+                    items: open.planned.items.map((x) => (x.id === open.item?.id ? next : x)),
+                  });
+                }
+                setEditing(null);
+              }}
+            />
+          ) : (
+            <NewExercise
+              key={editing}
+              unit={unit}
+              exercises={exercises}
+              lastFor={lastFor(open.planned)}
+              onDone={(lines) => {
+                if (lines) {
+                  onDayChange({ ...open.planned, items: [...open.planned.items, ...lines] });
+                }
+                setEditing(null);
+              }}
+            />
+          )}
           {open.item && (
             <FillButton
               onClick={() => {

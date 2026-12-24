@@ -6,6 +6,7 @@
  */
 import type { Unit } from './commonSchemas.js';
 import type { Block, Exercise, LoggedSet, PlannedDay, Prescription, Session } from './schemas.js';
+import { ofSingleText } from './singleLoad.js';
 import { stepText } from './stepLoad.js';
 import { perSetLoadText, plannedTopWeight, setGroups, setsRepsText, type Rec } from './today.js';
 import { enteredText, fromKg, toKg } from './units.js';
@@ -33,7 +34,11 @@ function setsReps(p: Prescription): string {
   return p.reps.kind === 'amrap' ? `${String(p.sets)} × max` : setsRepsText(p);
 }
 
-/** "1 @ 305", "6 × 2 @ 270", "4 singles, work up", "2 × 8" or "9, 8 @ 60". */
+/** "8" or "7–8". */
+const rpeText = (rpe: NonNullable<Prescription['rpe']>) =>
+  rpe.min === rpe.max ? String(rpe.min) : `${String(rpe.min)}–${String(rpe.max)}`;
+
+/** "1 @ 305", "1 @ RPE 8", "6 × 2 @ 270", "4 singles, work up", "2 × 8" or "9, 8 @ 60". */
 function compact(p: Prescription, unit: Unit): string {
   const load =
     p.load.kind === 'weight'
@@ -42,7 +47,9 @@ function compact(p: Prescription, unit: Unit): string {
         ? ` @ ${perSetLoadText(p.load, unit)}`
         : p.load.kind === 'step'
           ? ` @ ${stepText(p.load.steps)}`
-          : '';
+          : p.load.kind === 'ofSingle'
+            ? ` @ ${ofSingleText(p.load)}`
+            : '';
   if (
     p.reps.kind === 'fixed' &&
     p.reps.n === 1 &&
@@ -51,8 +58,10 @@ function compact(p: Prescription, unit: Unit): string {
   ) {
     return `${String(p.sets)} singles, work up`;
   }
+  // A single to work up to has only its RPE to go by.
+  const target = load === '' && p.rpe ? ` @ RPE ${rpeText(p.rpe)}` : '';
   return p.sets === 1 && p.reps.kind === 'fixed' && p.reps.n === 1
-    ? `1${load}`
+    ? `1${load}${target}`
     : `${setsReps(p)}${load}`;
 }
 
@@ -124,7 +133,11 @@ export interface LiftRow {
 
 const LIFT_ORDER = { squat: 0, bench: 1, deadlift: 2 } as const;
 const isTop = (p: Prescription) =>
-  p.tag === 'top' || (p.reps.kind === 'fixed' && p.reps.n === 1 && p.load.kind !== 'weight');
+  p.tag === 'top' ||
+  (p.reps.kind === 'fixed' &&
+    p.reps.n === 1 &&
+    p.load.kind !== 'weight' &&
+    p.load.kind !== 'ofSingle');
 
 /** "4 × 3", grouping logged sets by the most common reps. */
 function doneText(sets: readonly LoggedSet[]): string {
@@ -148,7 +161,8 @@ export function liftRows(
     const logged = sessionFor(sessions, blockId, d);
     for (const p of d.items) {
       const e = exercises.get(p.exerciseId);
-      if (!e?.lift) continue;
+      // A planned warm-up is neither the top single nor the work.
+      if (!e?.lift || p.tag === 'warm-up' || p.tag === 'last-warm-up') continue;
       const group = isTop(p) ? 'top' : 'work';
       const key = `${p.exerciseId}:${group}`;
       const row =
@@ -202,7 +216,12 @@ export function liftRows(
         cell = {
           week: d.week,
           load,
-          detail: group === 'top' ? '' : setsReps(p),
+          detail:
+            group === 'top'
+              ? ''
+              : p.load.kind === 'ofSingle'
+                ? `${setsReps(p)}, ${String(p.load.percent)}%`
+                : setsReps(p),
           planned: true,
         };
       }
@@ -238,10 +257,10 @@ function accessoryPlan(p: Prescription, unit: Unit): string {
           ? ` @ ${perSetLoadText(p.load, unit)}`
           : p.load.kind === 'step'
             ? ` @ ${stepText(p.load.steps)}`
-            : '';
-  const rpe = p.rpe
-    ? ` · RPE ${String(p.rpe.min)}${p.rpe.max !== p.rpe.min ? `–${String(p.rpe.max)}` : ''}`
-    : '';
+            : p.load.kind === 'ofSingle'
+              ? ` @ ${ofSingleText(p.load)}`
+              : '';
+  const rpe = p.rpe ? ` · RPE ${rpeText(p.rpe)}` : '';
   return `${setsReps(p)}${load}${rpe}`;
 }
 

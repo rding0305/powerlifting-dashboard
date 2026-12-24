@@ -7,7 +7,7 @@
  *
  * URL: /log?date=…&block=…&week=…&day=… (planned), /log?date=… (unplanned), /log?session=… (edit).
  */
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ApiError } from '../../app/api';
 import { useAthlete } from '../../app/athleteContext';
@@ -21,12 +21,15 @@ import {
   draftFromPlan,
   draftFromSession,
   draftStorageKey,
+  entryGroups,
+  followSingle,
   newEntry,
   nextSet,
   phoneCopy,
   removeEntry,
   restoreEntry,
   sessionForPlanned,
+  singleFor,
   swapEntry,
   moveEntry,
   toSession,
@@ -55,6 +58,9 @@ import {
   type TimeRpe,
   type UsualLine,
 } from '../../lib/speedGuide';
+import type { Weight } from '../../lib/commonSchemas';
+import { MIN_ESTIMATE_RPE } from '../../lib/e1rm';
+import { suggestSingle, targetRpe, type OfSingleLoad } from '../../lib/singleLoad';
 import { toKg } from '../../lib/units';
 import { heaviestWorking } from '../../lib/stepLoad';
 import { lastTime, prescriptionText, setsText, type PlannedRef } from '../../lib/today';
@@ -183,16 +189,18 @@ export function LogPage() {
       key={key}
       storageKey={key}
       // Every planned exercise shows, logged or not, so saving partway loses nothing.
-      initial={withPlan(
-        phoneCopy(
-          readDraft(key),
-          editing,
+      initial={followSingle(
+        withPlan(
+          phoneCopy(
+            readDraft(key),
+            editing,
+            unit,
+            (id) => data.exercises.find((e) => e.id === id)?.data.loadType === 'bodyweight',
+          ) ?? initial,
+          ref,
           unit,
-          (id) => data.exercises.find((e) => e.id === id)?.data.loadType === 'bodyweight',
-        ) ?? initial,
-        ref,
-        unit,
-        stepBase,
+          stepBase,
+        ),
       )}
       athleteName={athlete.data.name}
       unit={unit}
@@ -310,7 +318,7 @@ function LogEditor({
     // A change built from an earlier render keeps the session id a save has made since.
     const withId =
       prev.sessionId && !next.sessionId ? { ...next, sessionId: prev.sessionId } : next;
-    keep({ ...withId, unsaved: true });
+    keep({ ...followSingle(withId), unsaved: true });
     // A set just marked done saves now; typing waits for a pause.
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(
@@ -325,6 +333,65 @@ function LogEditor({
   // The exercises as shown: a removed one keeps its place, as a line with Undo.
   const rows = draft.entries.map((entry) => ({ entry, gone: false }));
   for (const r of [...removed].reverse()) rows.splice(r.index, 0, { entry: r.entry, gone: true });
+
+  // A last warm-up, single and back-offs share one card, a removed line between them included.
+  const cards: { group: DraftEntry[] | null; rows: typeof rows }[] = [];
+  const joined = entryGroups(draft.entries).filter((g) => g.length > 1);
+  rows.forEach((row, i) => {
+    const open = cards[cards.length - 1];
+    const inOpen = (r: (typeof rows)[number]) => !r.gone && open?.group?.includes(r.entry);
+    const joins = inOpen(row) === true || (row.gone && rows.slice(i).some(inOpen));
+    if (joins) open?.rows.push(row);
+    else {
+      const group = row.gone ? undefined : joined.find((g) => g.includes(row.entry));
+      cards.push({ group: group ?? null, rows: [row] });
+    }
+  });
+
+  /** What to try for a single planned at an RPE, from the last warm-up single done above it. */
+  const tipFor = (entry: DraftEntry): SingleTip | null => {
+    const plan = entry.planned;
+    const target = plan ? targetRpe(plan) : null;
+    if (!plan || entry.replaces || target === null) return null;
+    if (plan.reps.kind !== 'fixed' || plan.reps.n !== 1) return null;
+    if (plan.load.kind !== 'open' && plan.load.kind !== 'percent') return null;
+    if (plan.tag === 'warm-up' || plan.tag === 'last-warm-up') return null;
+    const warmUps = draft.entries
+      .slice(0, draft.entries.indexOf(entry))
+      .filter((e) => e.exerciseId === entry.exerciseId)
+      .flatMap((e) => e.sets)
+      .filter((s) => s.tag === 'last-warm-up' && s.reps === 1);
+    if (warmUps.length === 0) return null;
+    const w = warmUps.findLast((s) => s.done && s.made);
+    if (typeof w?.load !== 'number') {
+      return { text: 'Log the last warm-up with its RPE to get a weight to try.', use: null };
+    }
+    if (w.rpe === null) {
+      return { text: 'Rate the last warm-up’s RPE to get a weight to try.', use: null };
+    }
+    if (w.rpe < MIN_ESTIMATE_RPE) {
+      return {
+        text: `RPE ${String(w.rpe)} is too easy to suggest a weight from. Choose this one by feel.`,
+        use: null,
+      };
+    }
+    const weight = { value: w.load, unit: w.unit };
+    const s = suggestSingle(
+      { weight, rpe: w.rpe, repTime: w.repTime },
+      target,
+      speedFor(entry.exerciseId).line,
+      // Singles only, whichever rep this athlete times.
+      ratedTimes(pastSessions, draft.athleteId, entry.exerciseId, draft.date, 'first'),
+    );
+    if (!s) return null;
+    const time = s.seconds === null ? '' : `, about ${s.seconds.toFixed(1)} s`;
+    const moved = s.speed ? `, moved ${s.speed} a little for its rep time` : '';
+    return {
+      text: `Try ${weightText(s.weight)} for RPE ${String(target)}${time}.`,
+      why: `From ${weightText(weight)} at RPE ${String(w.rpe)}${moved}.`,
+      use: s.weight,
+    };
+  };
 
   /** The session to save, or why it can't be saved yet. */
   function asSession(d: Draft) {
@@ -486,63 +553,88 @@ function LogEditor({
     }
   }
 
+  /** One exercise (or, in a group, one step of it), or the line a removed one leaves. */
+  const card = ({ entry, gone }: (typeof rows)[number], inGroup: boolean) =>
+    gone ? (
+      <RemovedLine
+        key={entry.key}
+        what={exercises.get(entry.exerciseId)?.name ?? 'Unknown exercise'}
+        onUndo={() => {
+          setRemoved(removed.filter((r) => r.entry.key !== entry.key));
+          // Back where it shows now, among the other removed lines.
+          const shown = rows.filter((r) => !r.gone || r.entry.key === entry.key);
+          update(
+            restoreEntry(
+              draft,
+              entry,
+              shown.findIndex((r) => r.entry.key === entry.key),
+            ),
+          );
+        }}
+      />
+    ) : (
+      <EntryCard
+        key={entry.key}
+        entry={entry}
+        exercise={exercises.get(entry.exerciseId)}
+        plannedName={entry.planned ? exercises.get(entry.planned.exerciseId)?.name : undefined}
+        choices={sortedExercises}
+        onSwap={(exerciseId) => {
+          update(swapEntry(draft, entry.key, exerciseId));
+        }}
+        onMove={(by) => {
+          update(moveEntry(draft, entry.key, by));
+        }}
+        isFirst={draft.entries[0]?.key === entry.key}
+        isLast={draft.entries.at(-1)?.key === entry.key}
+        unit={unit}
+        last={lastTime(data.sessions, draft.athleteId, entry.exerciseId, draft.date)}
+        speed={speedFor(entry.exerciseId)}
+        // An anchor single on its own plan line counts for the single on the next line.
+        singlesAbove={draft.entries
+          .slice(0, draft.entries.indexOf(entry))
+          .filter((e) => e.exerciseId === entry.exerciseId)
+          .flatMap((e) => timedSingles(e.sets))}
+        step={inGroup ? stepName(entry) : null}
+        tip={tipFor(entry)}
+        single={singleFor(draft, entry)}
+        onChange={(fn) => {
+          updateEntry(entry.key, fn);
+        }}
+        onRemove={() => {
+          const index = draft.entries.findIndex((e) => e.key === entry.key);
+          setRemoved([...removed, { entry, index }]);
+          update(removeEntry(draft, entry.key));
+        }}
+      />
+    );
+
   return (
     <Page title={plannedName ?? (draft.sessionId ? 'Edit session' : 'Unplanned session')}>
       <p className="-mt-4 text-iron-2">
         {athleteName} · {formatDay(draft.date)}
       </p>
-      {rows.map(({ entry, gone }) =>
-        gone ? (
-          <RemovedLine
-            key={entry.key}
-            what={exercises.get(entry.exerciseId)?.name ?? 'Unknown exercise'}
-            onUndo={() => {
-              setRemoved(removed.filter((r) => r.entry.key !== entry.key));
-              // Back where it shows now, among the other removed lines.
-              const shown = rows.filter((r) => !r.gone || r.entry.key === entry.key);
-              update(
-                restoreEntry(
-                  draft,
-                  entry,
-                  shown.findIndex((r) => r.entry.key === entry.key),
-                ),
-              );
-            }}
-          />
-        ) : (
-          <EntryCard
-            key={entry.key}
-            entry={entry}
-            exercise={exercises.get(entry.exerciseId)}
-            plannedName={entry.planned ? exercises.get(entry.planned.exerciseId)?.name : undefined}
-            choices={sortedExercises}
-            onSwap={(exerciseId) => {
-              update(swapEntry(draft, entry.key, exerciseId));
-            }}
-            onMove={(by) => {
-              update(moveEntry(draft, entry.key, by));
-            }}
-            isFirst={draft.entries[0]?.key === entry.key}
-            isLast={draft.entries.at(-1)?.key === entry.key}
+      {cards.flatMap(({ group, rows: shownRows }) => {
+        const [first] = group ?? [];
+        if (!first) return shownRows.map((r) => card(r, false));
+        // Named for its back-offs: they make it a group, and any other step can be removed.
+        const backOffs = group?.findLast((e) => e.planned?.load.kind === 'ofSingle') ?? first;
+        return (
+          <GroupCard
+            key={`group-${backOffs.key}`}
+            name={exercises.get(first.exerciseId)?.name ?? 'Unknown exercise'}
+            last={lastTime(data.sessions, draft.athleteId, first.exerciseId, draft.date)}
             unit={unit}
-            last={lastTime(data.sessions, draft.athleteId, entry.exerciseId, draft.date)}
-            speed={speedFor(entry.exerciseId)}
-            // An anchor single on its own plan line counts for the single on the next line.
-            singlesAbove={draft.entries
-              .slice(0, draft.entries.indexOf(entry))
-              .filter((e) => e.exerciseId === entry.exerciseId)
-              .flatMap((e) => timedSingles(e.sets))}
-            onChange={(fn) => {
-              updateEntry(entry.key, fn);
+            isFirst={draft.entries[0] === first}
+            isLast={draft.entries.at(-1) === group?.at(-1)}
+            onMove={(by) => {
+              update(moveEntry(draft, first.key, by));
             }}
-            onRemove={() => {
-              const index = draft.entries.findIndex((e) => e.key === entry.key);
-              setRemoved([...removed, { entry, index }]);
-              update(removeEntry(draft, entry.key));
-            }}
-          />
-        ),
-      )}
+          >
+            {shownRows.map((r) => card(r, true))}
+          </GroupCard>
+        );
+      })}
 
       <section className="flex flex-col gap-2" aria-label="Add an exercise">
         <label htmlFor={ids.add} className="font-semibold">
@@ -796,6 +888,117 @@ function stepHint(steps: number, last: ReturnType<typeof lastTime>, unit: 'lb' |
   }.`;
 }
 
+/** A weight to try for a single, or what is needed before one can be suggested. */
+interface SingleTip {
+  text: string;
+  why?: string;
+  use: Weight | null;
+}
+
+const weightText = (w: Weight) => `${String(w.value)} ${w.unit}`;
+
+/** What a line is called inside a group, where the exercise is named once at the top. */
+function stepName(entry: DraftEntry): string {
+  const plan = entry.planned;
+  if (plan?.load.kind === 'ofSingle') return 'Back-offs';
+  if (plan?.tag === 'last-warm-up') return 'Last warm-up';
+  if (plan?.tag === 'warm-up') return 'Warm-up';
+  if (plan?.reps.kind === 'fixed' && plan.reps.n === 1)
+    return plan.sets === 1 ? 'Single' : 'Singles';
+  return 'Sets';
+}
+
+/** Where a back-off weight comes from: today's single, and the rounding. */
+function backOffHint(single: ReturnType<typeof singleFor>, load: OfSingleLoad): string {
+  if (single === 'none') return 'No single above this, so choose this weight yourself.';
+  if (single === 'missed') return 'Today’s single was missed, so choose this weight yourself.';
+  if (!single) return 'Fills in from today’s single once it’s done.';
+  const exact = Math.round(single.value * load.percent) / 100;
+  return `${String(load.percent)}% of today’s ${weightText(single)} single is ${String(exact)}, to the nearest ${String(load.roundTo)}.`;
+}
+
+/** One exercise done as a last warm-up, a single and back-offs: named once, its steps in order. */
+function GroupCard({
+  name,
+  last,
+  unit,
+  isFirst,
+  isLast,
+  onMove,
+  children,
+}: {
+  name: string;
+  last: ReturnType<typeof lastTime>;
+  unit: 'lb' | 'kg';
+  isFirst: boolean;
+  isLast: boolean;
+  onMove: (by: -1 | 1) => void;
+  children: ReactNode;
+}) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-4 rounded-lg bg-surface p-4">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h2 id={headingId} className="text-lead font-semibold">
+            {name}
+          </h2>
+          <LastTime last={last} unit={unit} />
+        </div>
+        <MoveButtons name={name} isFirst={isFirst} isLast={isLast} onMove={onMove} />
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function LastTime({ last, unit }: { last: ReturnType<typeof lastTime>; unit: 'lb' | 'kg' }) {
+  return (
+    <p className="text-small text-iron-2">
+      {last ? `Last time: ${setsText(last.sets, unit)}` : 'No earlier sets'}
+    </p>
+  );
+}
+
+function MoveButtons({
+  name,
+  isFirst,
+  isLast,
+  onMove,
+}: {
+  name: string;
+  isFirst: boolean;
+  isLast: boolean;
+  onMove: (by: -1 | 1) => void;
+}) {
+  return (
+    <div className="flex gap-1">
+      {!isFirst && (
+        <Button
+          kind="quiet"
+          aria-label={`Move ${name} up`}
+          onClick={() => {
+            onMove(-1);
+          }}
+        >
+          ↑
+        </Button>
+      )}
+      {!isLast && (
+        <Button
+          kind="quiet"
+          aria-label={`Move ${name} down`}
+          onClick={() => {
+            onMove(1);
+          }}
+        >
+          ↓
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function PlateStrip({ load, unit }: { load: number; unit: 'lb' | 'kg' }) {
   const plates = platesPerSide(load, unit);
   if (!plates) return null;
@@ -843,6 +1046,9 @@ function EntryCard({
   last,
   speed,
   singlesAbove,
+  step,
+  tip,
+  single,
   onChange,
   onRemove,
 }: {
@@ -861,6 +1067,12 @@ function EntryCard({
   speed: SpeedHistory;
   /** Today's timed singles of this exercise on the cards above this one. */
   singlesAbove: { kg: number; repTime: number }[];
+  /** This line's name inside a group card ("Back-offs"); null when it is a card of its own. */
+  step: string | null;
+  /** The weight to try for a planned single; null when there is nothing to say. */
+  tip: SingleTip | null;
+  /** Today's single above this line, for back-offs planned as a share of it. */
+  single: ReturnType<typeof singleFor>;
   onChange: (fn: (e: DraftEntry) => DraftEntry) => void;
   onRemove: () => void;
 }) {
@@ -875,7 +1087,9 @@ function EntryCard({
   const lastSet = entry.sets[entry.sets.length - 1];
   const lastRemoved = removedSets[removedSets.length - 1];
   const done = entry.sets.filter((s) => s.done).length;
-  const name = exercise?.name ?? 'Unknown exercise';
+  const exerciseName = exercise?.name ?? 'Unknown exercise';
+  const name = step ? `${exerciseName} ${step.toLowerCase()}` : exerciseName;
+  const Heading = step ? 'h3' : 'h2';
   // Only a plan line with no set done yet can be swapped (done sets belong to their exercise).
   const canSwap =
     (entry.prescriptionId ?? entry.replaces) !== undefined && !entry.sets.some((s) => s.done);
@@ -892,12 +1106,15 @@ function EntryCard({
   /** Whether the set's time says how hard it ended: not for a first-rep timer's longer sets. */
   const lastRepTimed = (s: DraftSet) => speed.timedRep !== 'first' || s.reps === 1;
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3 rounded-lg bg-surface p-4">
+    <section
+      aria-labelledby={headingId}
+      className={`flex flex-col gap-3 ${step ? 'border-t border-hairline pt-4' : 'rounded-lg bg-surface p-4'}`}
+    >
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 id={headingId} className="text-lead font-semibold">
-            {exercise?.name ?? 'Unknown exercise'}
-          </h2>
+          <Heading id={headingId} className={step ? 'font-semibold' : 'text-lead font-semibold'}>
+            {step ?? exerciseName}
+          </Heading>
           {entry.replaces && (
             <p className="text-small text-iron-2">
               Instead of {plannedName ?? 'the planned exercise'}
@@ -907,38 +1124,20 @@ function EntryCard({
           {entry.planned?.load.kind === 'step' && !entry.replaces && (
             <p className="text-small">{stepHint(entry.planned.load.steps, last, unit)}</p>
           )}
+          {entry.planned?.load.kind === 'ofSingle' && !entry.replaces && (
+            <p className="text-small">{backOffHint(single, entry.planned.load)}</p>
+          )}
           {entry.planned?.note && <p className="text-small text-iron-2">{entry.planned.note}</p>}
-          <p className="text-small text-iron-2">
-            {last ? `Last time: ${setsText(last.sets, unit)}` : 'No earlier sets'}
-          </p>
+          {!step && <LastTime last={last} unit={unit} />}
         </div>
         <div className="flex gap-1">
-          {!isFirst && (
-            <Button
-              kind="quiet"
-              aria-label={`Move ${exercise?.name ?? 'exercise'} up`}
-              onClick={() => {
-                onMove(-1);
-              }}
-            >
-              ↑
-            </Button>
-          )}
-          {!isLast && (
-            <Button
-              kind="quiet"
-              aria-label={`Move ${exercise?.name ?? 'exercise'} down`}
-              onClick={() => {
-                onMove(1);
-              }}
-            >
-              ↓
-            </Button>
+          {!step && (
+            <MoveButtons name={exerciseName} isFirst={isFirst} isLast={isLast} onMove={onMove} />
           )}
           {canSwap && !swapping && (
             <Button
               kind="quiet"
-              aria-label={`Swap ${exercise?.name ?? 'exercise'}`}
+              aria-label={`Swap ${name}`}
               onClick={() => {
                 setSwapping(true);
               }}
@@ -952,9 +1151,9 @@ function EntryCard({
               if (done > 0) setConfirming(true);
               else onRemove();
             }}
-            aria-label={`Remove exercise ${name}`}
+            aria-label={step ? `Remove ${name}` : `Remove exercise ${name}`}
           >
-            Remove exercise
+            {step ? 'Remove' : 'Remove exercise'}
           </Button>
         </div>
       </div>
@@ -1045,6 +1244,7 @@ function EntryCard({
               set={s}
               barbell={exercise?.loadType === 'barbell'}
               expected={expectedFor(s, i)}
+              tip={done === 0 ? tip : null}
               timeRpe={
                 s.made && s.repTime !== null && s.repTime > 0 && lastRepTimed(s)
                   ? rpeFromTime(speed.rated, s.repTime)
@@ -1119,7 +1319,7 @@ function EntryCard({
           </Button>
         )}
       </div>
-      {exercise?.lift && done > 0 && (
+      {exercise?.lift && done > 0 && !(step && entry.planned?.tag === 'last-warm-up') && (
         <Segmented<Groove | ''>
           label="How it felt"
           hideLabel={false}
@@ -1143,6 +1343,7 @@ function ActiveSet({
   set,
   barbell,
   expected,
+  tip,
   timeRpe,
   onChange,
   onUnit,
@@ -1152,6 +1353,8 @@ function ActiveSet({
   barbell: boolean;
   /** The rep time a single at this load usually takes; null when the athlete's sets can't say. */
   expected: Expected | null;
+  /** A weight to try for this single, or what a suggestion still needs. */
+  tip: SingleTip | null;
   /** The RPE the athlete has usually given the rep time typed in; null when they can't say. */
   timeRpe: TimeRpe | null;
   onChange: (patch: Partial<DraftSet>) => void;
@@ -1173,6 +1376,25 @@ function ActiveSet({
   return (
     <li className="flex flex-col gap-3 rounded-md border border-iron p-3">
       <p className="text-small font-semibold">Set {String(index + 1)}</p>
+      {tip && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className={tip.use ? 'font-semibold' : 'text-small text-iron-2'}>{tip.text}</p>
+            {tip.why && <p className="text-small text-iron-2">{tip.why}</p>}
+          </div>
+          {tip.use && !(set.load === tip.use.value && set.unit === tip.use.unit) && (
+            <Button
+              kind="quiet"
+              className="border border-hairline"
+              onClick={() => {
+                if (tip.use) onChange({ load: tip.use.value, unit: tip.use.unit });
+              }}
+            >
+              Use {weightText(tip.use)}
+            </Button>
+          )}
+        </div>
+      )}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <label htmlFor={ids.load} className="text-small text-iron-2">

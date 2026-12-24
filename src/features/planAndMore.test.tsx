@@ -105,7 +105,7 @@ describe('Plan for another athlete', () => {
 });
 
 describe('Plan', () => {
-  it('lists blocks newest first and starts the next block from the latest as a draft', async () => {
+  it('lists blocks newest first and copies the latest block as a draft when asked to', async () => {
     const calls = stubApi(base);
     window.history.pushState({}, '', '/plan');
     const { container } = render(<App />);
@@ -118,7 +118,10 @@ describe('Plan', () => {
 
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'New block' }));
-    expect(screen.getByLabelText(/Start from Mesocycle 4/)).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: 'Copy a block' }));
+    expect(screen.getByLabelText('Block to copy')).toHaveValue('b2');
+    expect(screen.getByLabelText('Starts')).toHaveValue('2026-11-03');
+    await expectNoAxeViolations(container);
     await user.type(screen.getByLabelText('Name'), 'Mesocycle 5');
     await user.click(screen.getByRole('button', { name: 'Create block' }));
     const [body] = saved(calls);
@@ -132,6 +135,153 @@ describe('Plan', () => {
         days: [{ week: 1, day: 1, date: '2026-11-03', items: [{ exerciseId: 'sq', sets: 3 }] }],
       },
     });
+  });
+
+  it('starts a new block blank, with nothing taken from the latest one', async () => {
+    const peaking = {
+      ...base,
+      blocks: [
+        {
+          id: 'b2',
+          data: {
+            ...block('Q1', '2026-11-02', 'draft'),
+            type: 'peaking',
+            weeks: 15,
+            daysPerWeek: 6,
+          },
+        },
+      ],
+    };
+    const calls = stubApi(peaking);
+    window.history.pushState({}, '', '/plan');
+    const { container } = render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'New block' }));
+    expect(screen.getByRole('radio', { name: 'Blank' })).toBeChecked();
+    expect(screen.getByLabelText('Type')).toHaveValue('strength');
+    expect(screen.getByLabelText('Starts')).toHaveValue(today);
+    expect(screen.getByLabelText('Weeks')).toHaveValue('');
+    expect(screen.getByLabelText('Days per week')).toHaveValue('');
+    await expectNoAxeViolations(container);
+
+    // Its length is asked for, never guessed.
+    await user.type(screen.getByLabelText('Name'), 'Acclimation');
+    await user.click(screen.getByRole('button', { name: 'Create block' }));
+    expect(screen.getByText('Weeks must be 1–20 and days per week 1–7.')).toBeVisible();
+    expect(saved(calls)).toHaveLength(0);
+
+    await user.type(screen.getByLabelText('Weeks'), '1');
+    await user.type(screen.getByLabelText('Days per week'), '3');
+    await user.click(screen.getByRole('button', { name: 'Create block' }));
+    expect(saved(calls)[0]).toEqual({
+      kind: 'block',
+      data: {
+        athleteId: 'a1',
+        name: 'Acclimation',
+        type: 'strength',
+        startDate: today,
+        weeks: 1,
+        daysPerWeek: 3,
+        status: 'draft',
+        days: [],
+      },
+    });
+  });
+
+  it('copies any earlier block, and leaves nothing of it behind when switched back to blank', async () => {
+    const calls = stubApi(base);
+    window.history.pushState({}, '', '/plan');
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'New block' }));
+    await user.click(screen.getByRole('radio', { name: 'Copy a block' }));
+    await user.selectOptions(screen.getByLabelText('Block to copy'), 'b1');
+    expect(screen.getByLabelText('Starts')).toHaveValue('2026-09-29');
+
+    await user.click(screen.getByRole('radio', { name: 'Blank' }));
+    expect(screen.getByLabelText('Starts')).toHaveValue(today);
+    expect(screen.getByLabelText('Weeks')).toHaveValue('');
+
+    // A start date typed in is kept whichever way the block starts.
+    fireEvent.change(screen.getByLabelText('Starts'), { target: { value: '2026-12-28' } });
+    await user.click(screen.getByRole('radio', { name: 'Copy a block' }));
+    expect(screen.getByLabelText('Starts')).toHaveValue('2026-12-28');
+    await user.type(screen.getByLabelText('Name'), 'Again');
+    await user.click(screen.getByRole('button', { name: 'Create block' }));
+    expect(saved(calls)[0]).toMatchObject({
+      data: { name: 'Again', weeks: 2, days: [{ date: '2026-12-28', items: [{ sets: 3 }] }] },
+    });
+  });
+
+  it.each(['list', 'grid'])('adds a single with its back-offs in one go (%s)', async (layout) => {
+    const calls = stubApi(base);
+    window.history.pushState({}, '', '/plan/b2?view=edit');
+    const { container } = render(<App />);
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { level: 1, name: 'Mesocycle 4' });
+    if (layout === 'grid') {
+      await user.click(screen.getByRole('radio', { name: 'Weeks side by side' }));
+      await user.click(screen.getByRole('button', { name: 'Add an exercise to week 1 day 1' }));
+    } else await user.click(screen.getByRole('button', { name: 'Add exercise' }));
+    await user.click(screen.getByRole('radio', { name: 'Single + back-offs' }));
+    await user.selectOptions(screen.getByLabelText('Exercise'), 'sq');
+    await user.type(screen.getByLabelText(/^Weight \(lb\)/), '210');
+    // The coach's share for sets of 4, by the single's RPE, until another is typed.
+    const percent = screen.getByLabelText('% of the single');
+    expect(percent).toHaveValue('82');
+    await user.selectOptions(screen.getByLabelText('Single at RPE'), '7');
+    expect(percent).toHaveValue('85');
+    await user.selectOptions(screen.getByLabelText('Single at RPE'), '8');
+    await user.clear(percent);
+    await user.type(percent, '85');
+    expect(
+      screen.getByText('For example, a 225 lb single gives back-offs at 190 lb.'),
+    ).toBeVisible();
+    await expectNoAxeViolations(container);
+    await user.click(screen.getByRole('radio', { name: '2.5 lb' }));
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(screen.getByRole('button', { name: 'Save block' }));
+    const [body] = saved(calls);
+    const one = { exerciseId: 'sq', sets: 1, reps: { kind: 'fixed', n: 1 } };
+    expect(body).toMatchObject({
+      data: {
+        days: [
+          {
+            items: [
+              { id: 'rx1' },
+              {
+                ...one,
+                load: { kind: 'weight', weight: { value: 210, unit: 'lb' } },
+                tag: 'last-warm-up',
+              },
+              { ...one, load: { kind: 'open' }, rpe: { min: 8, max: 8 }, tag: 'top' },
+              {
+                exerciseId: 'sq',
+                sets: 3,
+                reps: { kind: 'fixed', n: 4 },
+                load: { kind: 'ofSingle', percent: 85, roundTo: 2.5 },
+                tag: 'back-off',
+              },
+            ],
+          },
+        ],
+      },
+    });
+  });
+
+  it('changes a line to a share of the single, and refuses a weight typed as one', async () => {
+    stubApi(base);
+    window.history.pushState({}, '', '/plan/b2?view=edit');
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.selectOptions(screen.getByLabelText('Load as'), 'ofSingle');
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByText('The share of the single must be 40–100%.')).toBeVisible();
+    await user.clear(screen.getByLabelText('Percent'));
+    await user.type(screen.getByLabelText('Percent'), '82');
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByText('3 × 4 @ 82% of the single')).toBeVisible();
   });
 
   it('edits a prescription, copies the week with a load step, and saves the block once', async () => {

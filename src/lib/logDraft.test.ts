@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   draftFromPlan,
+  entryGroups,
+  followSingle,
+  singleFor,
   draftFromSession,
   draftStorageKey,
   leftoverAction,
@@ -781,5 +784,153 @@ describe('opening a day: the phone’s copy or the server’s', () => {
   it('opens a copy whose session was deleted elsewhere as new', () => {
     const out = phoneCopy({ ...done(), sessionId: 'gone', unsaved: false }, undefined, 'lb', noBw);
     expect(out?.sessionId).toBeUndefined();
+  });
+});
+
+describe('back-offs that follow the single', () => {
+  const lb = (value: number) => ({ value, unit: 'lb' as const });
+  const one = { exerciseId: 'bp', sets: 1, reps: { kind: 'fixed' as const, n: 1 } };
+  const benchDay: PlannedRef = {
+    ...ref,
+    day: {
+      week: 1,
+      day: 1,
+      items: [
+        {
+          id: 'pu',
+          exerciseId: 'pu',
+          sets: 1,
+          reps: { kind: 'fixed', n: 8 },
+          load: { kind: 'open' },
+          tag: 'working',
+        },
+        { ...one, id: 'lwu', load: { kind: 'weight', weight: lb(210) }, tag: 'last-warm-up' },
+        { ...one, id: 'top', load: { kind: 'open' }, rpe: { min: 8, max: 8 }, tag: 'top' },
+        {
+          id: 'bo',
+          exerciseId: 'bp',
+          sets: 3,
+          reps: { kind: 'fixed', n: 4 },
+          load: { kind: 'ofSingle', percent: 85, roundTo: 5 },
+          tag: 'back-off',
+        },
+        {
+          id: 'row',
+          exerciseId: 'row',
+          sets: 1,
+          reps: { kind: 'fixed', n: 8 },
+          load: { kind: 'open' },
+          tag: 'working',
+        },
+      ],
+    },
+  };
+  type D = ReturnType<typeof draftFromPlan>;
+  const start = () => followSingle(draftFromPlan('a', '2026-11-26', benchDay, 'lb'));
+  /** The draft with one set of a plan line changed, then the back-offs brought in line. */
+  const change = (d: D, line: string, i: number, patch: object): D =>
+    followSingle({
+      ...d,
+      entries: d.entries.map((e) =>
+        e.prescriptionId === line
+          ? { ...e, sets: e.sets.map((x, j) => (j === i ? { ...x, ...patch } : x)) }
+          : e,
+      ),
+    });
+  const loads = (d: D) =>
+    must(d.entries.find((e) => e.prescriptionId === 'bo')).sets.map((x) => x.load);
+
+  it('fills them from the single once it is made, not from the last warm-up', () => {
+    let d = change(start(), 'lwu', 0, { done: true });
+    expect(loads(d)).toEqual([null, null, null]);
+    d = change(d, 'top', 0, { load: 225 });
+    expect(loads(d)).toEqual([null, null, null]);
+    d = change(d, 'top', 0, { done: true });
+    expect(loads(d)).toEqual([190, 190, 190]);
+    expect(followSingle(d)).toEqual(d);
+  });
+
+  it('follows a corrected single, but never a finished set or a weight typed in', () => {
+    let d = change(start(), 'top', 0, { load: 225, done: true });
+    d = change(d, 'bo', 0, { done: true });
+    d = change(d, 'bo', 1, { load: 200 });
+    d = change(d, 'top', 0, { load: 240 });
+    expect(loads(d)).toEqual([190, 200, 205]);
+    // Opening a finished set again to fix its RPE keeps the weight that was lifted.
+    d = change(d, 'bo', 0, { done: false });
+    expect(loads(d)[0]).toBe(190);
+    // A box being retyped isn't filled in again under the athlete's thumb.
+    d = change(d, 'bo', 2, { load: null });
+    expect(loads(d)[2]).toBeNull();
+  });
+
+  it('leaves them blank after a missed single, and takes a filled-in weight off again', () => {
+    let d = change(start(), 'top', 0, { load: 225, done: true });
+    expect(loads(d)).toEqual([190, 190, 190]);
+    d = change(d, 'top', 0, { made: false, reps: 0 });
+    expect(loads(d)).toEqual([null, null, null]);
+  });
+
+  it('saves only what was lifted, with no trace of how the weight was filled in', () => {
+    let d = change(start(), 'top', 0, { load: 225, done: true });
+    d = change(d, 'bo', 0, { done: true });
+    const r = toSession(d, 'lb', () => false);
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.session.entries.map((e) => e.sets)).toEqual([
+      [{ load: lb(225), reps: 1, tag: 'top', made: true }],
+      [{ load: lb(190), reps: 4, tag: 'back-off', made: true }],
+    ]);
+    // Left after the single: coming back fills the back-offs from the saved one.
+    const saved = {
+      ...r.session,
+      entries: r.session.entries.slice(0, 1),
+      createdAt: '2026-11-26T20:00:00.000Z',
+    };
+    const back = followSingle(withPlan(draftFromSession('s1', saved, 'lb'), benchDay, 'lb'));
+    expect(loads(back)).toEqual([190, 190, 190]);
+  });
+
+  it('counts from the single, not from back-offs that are singles themselves', () => {
+    let d = change(start(), 'top', 0, { load: 225, done: true });
+    // The first back-off line is heavy singles; a second line follows it.
+    const bo = must(d.entries.find((e) => e.prescriptionId === 'bo'));
+    d = {
+      ...d,
+      entries: d.entries.flatMap((e) =>
+        e === bo
+          ? [
+              {
+                ...bo,
+                key: 'heavy',
+                prescriptionId: 'heavy',
+                sets: bo.sets.map((x) => ({ ...x, load: 202.5, reps: 1, done: true })),
+              },
+              bo,
+            ]
+          : [e],
+      ),
+    };
+    expect(loads(followSingle(d))).toEqual([190, 190, 190]);
+  });
+
+  it('knows when no single is left to count from', () => {
+    const d = start();
+    const single = (x: D) => singleFor(x, must(x.entries.find((e) => e.prescriptionId === 'bo')));
+    expect(single(d)).toBeNull();
+    const top = must(d.entries.find((e) => e.prescriptionId === 'top'));
+    expect(single(removeEntry(d, top.key))).toBe('none');
+    expect(single(swapEntry(d, top.key, 'pbp'))).toBe('none');
+  });
+
+  it('groups the three steps and moves them as one, others past the whole group', () => {
+    const ids = (d: D) => entryGroups(d.entries).map((g) => g.map((e) => e.prescriptionId));
+    const d = start();
+    expect(ids(d)).toEqual([['pu'], ['lwu', 'top', 'bo'], ['row']]);
+    const keyOf = (id: string) => must(d.entries.find((e) => e.prescriptionId === id)).key;
+    expect(ids(moveEntry(d, keyOf('bo'), -1))).toEqual([['lwu', 'top', 'bo'], ['pu'], ['row']]);
+    expect(ids(moveEntry(d, keyOf('row'), -1))).toEqual([['pu'], ['row'], ['lwu', 'top', 'bo']]);
+    // Two plain lines of one exercise stay separate cards.
+    const plain = d.entries.filter((e) => e.prescriptionId !== 'bo');
+    expect(entryGroups(plain)).toHaveLength(4);
   });
 });
