@@ -35,10 +35,10 @@ whenever it stops matching how the coach applies it.
      note can set a different share or single RPE for a lift.
 
    - If the facts don't hold the past weeks' singles (weekly facts log only their own week), don't
-     work out a load or call a stall from other sets: say so in `gaps`.
+     work out a load or call a peak from other sets: say so in `gaps`.
    - Never average RPE 7 and RPE 8 singles together; compare their estimated maxes instead.
    - Variations hold their weight and go up only when their main lift does.
-   - A flat or lower single during a cut is not a stall (point 7): hold or lower the load and
+   - A flat or lower single during a cut is not a peak (point 7): hold or lower the load and
      repeat the week.
    - Blocks not built around a weekly single can still use double progression (add reps over about
      3 weeks, then drop the reps and add 5 lb).
@@ -46,11 +46,27 @@ whenever it stops matching how the coach applies it.
    main lift. Stop main-lift sets when RPE climbs 1–2 at the same weight and reps, or performance
    or form drops; then move to isolation work, about 1–3 sets per muscle. Never arrive at the next
    session sore. ([sets][sets], [WR squat][wr])
-   **Deload volume when a lift stalls, not by the calendar** (coach, 2026-12-23). A stall is the
-   3-week average estimated max from the weekly single no longer rising, or the anchor single 0.1 s
-   or more slower two weeks in a row; one bad day isn't one. For one week, keep the exercises and
-   the singles and halve the back-off and accessory sets. Then change one thing, usually the reps
-   (3 × 4, then 4 × 3, then 5 × 2). No pivot weeks of different exercises.
+   **Build blocks around time to peak (TTP)** (coach, 2026-12-25). TTP is the training week of a
+   repeated-week block in which a lift's estimated max, from its weekly single, was highest. Count
+   training weeks, not calendar weeks, and each lift on its own.
+   - **Finding it:** only the first block runs past its peak. Compare week by week, not with an
+     average. The peak is called once the next two weeks come in lower, and never before week 5.
+     If nothing has clearly peaked after about 7 weeks, end the block and plan on about 5.
+   - **An early best isn't a TTP.** A best in week 1 to 3 is usually freshness, RPE noise, too much
+     work or a cut. If later weeks sit within about 2% of it, the block was flat; if they clearly
+     drop and the anchor single slows, it was too much work. Either way TTP is still unknown: say
+     so, change the dose and test again.
+   - **Using it:** end later blocks at the TTP, even while the lift still feels good, and count back
+     from a meet or max-out so the test lands in the peak week. Don't wait for a stall.
+   - **Correcting it:** a block that ends at its TTP can't prove the peak isn't later. If its best
+     week was the last one, the TTP is that long or longer: run the next block a week longer when no
+     test date fixes its length. If the best came earlier, and not in weeks 1 to 3, shorten the next
+     one to match. Trust a TTP found during a cut least.
+   - **Between blocks:** one week of deloaded volume: same exercises and singles, half the back-off
+     and accessory sets. No pivot weeks of different exercises.
+   - **What to change next:** judge a block by how much it raised the estimated max. If it worked,
+     run it again. If it barely moved, change one thing for that lift: sets, load, reps a set,
+     frequency or one variation.
 5. **Heavy exposure, in small doses.** About one top set a week, or an overwarm single above the
    working weight, usually at RPE 7 or 8: to set the back-off load (point 3), get used to heavy
    loads, see whether the program is working and where the weak points are, and set attempt or
