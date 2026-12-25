@@ -1,12 +1,12 @@
 /**
- * One block: settings, a week switcher, each day's prescriptions (edit, add, remove, reorder),
- * copy a week with progression, and one Save for all of it. Edits are held here until Save, so
- * a block is written once rather than on every change.
+ * One block: settings, a week switcher, each day's prescriptions (edit, add, remove, reorder) and
+ * copy a week with progression. Every change saves by itself (see useBlockDraft) and can be undone.
  */
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ApiError } from '../../app/api';
+import { hasUnsavedChanges, writeBlockDraft } from '../../app/blockDraftStore';
 import { useAthlete } from '../../app/athleteContext';
 import { useAppData, useData, type Rec } from '../../app/dataContext';
 import { NumberInput } from '../../app/NumberInput';
@@ -24,27 +24,13 @@ import {
   repeatWeek,
   setDay,
 } from '../../lib/planEdit';
-import {
-  blockSchema,
-  BLOCK_TYPES,
-  type Block,
-  type Exercise,
-  type PlannedDay,
-} from '../../lib/schemas';
+import { BLOCK_TYPES, type Block, type Exercise, type PlannedDay } from '../../lib/schemas';
 import { DaysGrid, LiftsGrid } from './BlockViews';
 import { DayItems } from './DayItems';
 import { FillForm } from './FillForm';
 import { WeekGrid } from './WeekGrid';
 import { field, lastLoggedText, newId, STATUS_LABEL, TYPE_LABEL } from './shared';
-
-/** JSON with object keys sorted, so two equal blocks compare equal whatever order keys were set in. */
-function canonical(value: unknown): string {
-  return JSON.stringify(value, (_key, v: unknown) =>
-    v && typeof v === 'object' && !Array.isArray(v)
-      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)))
-      : v,
-  );
-}
+import { useBlockDraft } from './useBlockDraft';
 
 type Layout = 'week' | 'grid';
 const LAYOUT_KEY = 'plan.editLayout';
@@ -157,6 +143,12 @@ function BlockReader({
         </p>
       </div>
       {switcher}
+      {hasUnsavedChanges(block.id, block.data) && (
+        <p role="status" className="text-small text-iron-2">
+          Your latest changes on this device aren’t saved yet. If this message stays, open Edit to
+          save them.
+        </p>
+      )}
       {view === 'days' ? (
         <DaysGrid
           weeks={grid.weeks}
@@ -185,21 +177,16 @@ function BlockEditor({
   switcher: ReactNode;
 }) {
   const data = useAppData();
-  const { save, remove } = useData();
+  const { remove } = useData();
   const navigate = useNavigate();
-  const [draft, setDraft] = useState<Block>(block.data);
-  const [week, setWeek] = useState(1);
+  const edits = useBlockDraft(block);
+  const { draft, unsaved, change } = edits;
+  const [chosenWeek, setWeek] = useState(1);
+  // Undo, or another device's version, can leave the block shorter than the week chosen.
+  const week = Math.min(chosenWeek, draft.weeks);
   const [layout, setLayout] = useState<Layout>(storedLayout);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-  // After a refused save (changed elsewhere), the block as it was when the save was tried. Once
-  // the reloaded block arrives, the draft restarts from it so the other change isn't overwritten.
-  const [staleFrom, setStaleFrom] = useState<Block | null>(null);
-  if (staleFrom && block.data !== staleFrom) {
-    setStaleFrom(null);
-    setDraft(block.data);
-  }
   const exercises = useMemo(
     () => [...data.exercises].sort((a, b) => a.data.name.localeCompare(b.data.name)),
     [data.exercises],
@@ -208,7 +195,6 @@ function BlockEditor({
     () => new Map(data.exercises.map((e) => [e.id, e.data.name])),
     [data.exercises],
   );
-  const dirty = canonical(draft) !== canonical(block.data);
   const [editing, setEditing] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const logged = data.sessions.filter((s) => s.data.planned?.blockId === block.id);
@@ -225,31 +211,18 @@ function BlockEditor({
       unit,
     );
 
-  const change = (next: Block) => {
-    setDraft(next);
-    setSaved(false);
-  };
-
-  async function submit() {
-    setError(null);
-    const parsed = blockSchema.safeParse(draft);
-    if (!parsed.success) {
-      setError('Some fields are missing or out of range. Check names, dates and numbers.');
-      return;
-    }
+  async function deleteBlock() {
     setBusy(true);
+    setError(null);
+    // Nothing may save the block again once it's gone.
+    await edits.close();
     try {
-      await save('block', block.id, parsed.data);
-      setDraft(parsed.data);
-      setSaved(true);
+      await remove('block', block.id);
+      writeBlockDraft(block.id, null);
+      await navigate('/plan');
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
-        setStaleFrom(block.data);
-        setError(`${e.message} The plan now shows the latest version; make your change again.`);
-      } else {
-        setError(e instanceof ApiError ? e.message : 'Saving failed. Try again.');
-      }
-    } finally {
+      edits.reopen();
+      setError(e instanceof ApiError ? e.message : 'Deleting failed. Try again.');
       setBusy(false);
     }
   }
@@ -318,11 +291,7 @@ function BlockEditor({
       >
         All blocks
       </Link>
-      {dirty ? (
-        <p className="text-small text-iron-2">Save or undo your changes to switch views.</p>
-      ) : (
-        switcher
-      )}
+      {switcher}
 
       <section
         aria-label="Block settings"
@@ -338,7 +307,7 @@ function BlockEditor({
             maxLength={60}
             value={draft.name}
             onChange={(e) => {
-              change({ ...draft, name: e.target.value });
+              change({ ...draft, name: e.target.value }, 'name');
             }}
           />
         </div>
@@ -411,7 +380,7 @@ function BlockEditor({
             onChange={(e) => {
               const rest = { ...draft };
               delete rest.goal;
-              change(e.target.value ? { ...rest, goal: e.target.value } : rest);
+              change(e.target.value ? { ...rest, goal: e.target.value } : rest, 'goal');
             }}
           />
         </div>
@@ -478,7 +447,7 @@ function BlockEditor({
               setEditing={setEditing}
               blockId={block.id}
               loggedId={loggedOn(d.week, d.day)}
-              dirty={dirty}
+              unsaved={unsaved}
               onRemove={() => {
                 change(removeDay(draft, d.week, d.day));
               }}
@@ -578,27 +547,8 @@ function BlockEditor({
       />
 
       <div role="alert">{error && <Problem>{error}</Problem>}</div>
-      <div role="status" aria-live="polite" className="empty:sr-only">
-        {saved && !dirty && <p className="text-plate-green">Saved.</p>}
-        {dirty && <p className="text-iron-2">Unsaved changes.</p>}
-        {editing !== null && <p className="text-iron-2">Finish the open exercise to save.</p>}
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Button disabled={busy || !dirty || editing !== null} onClick={() => void submit()}>
-          {busy ? 'Saving…' : 'Save block'}
-        </Button>
-        <Button
-          kind="quiet"
-          disabled={busy || !dirty}
-          onClick={() => {
-            setDraft(block.data);
-            setEditing(null);
-            setWeek((w) => Math.min(w, block.data.weeks));
-          }}
-        >
-          Undo changes
-        </Button>
-        {!confirmDelete && (
+      {!confirmDelete && (
+        <div>
           <Button
             kind="subtle"
             disabled={busy}
@@ -608,8 +558,8 @@ function BlockEditor({
           >
             Delete block
           </Button>
-        )}
-      </div>
+        </div>
+      )}
       {confirmDelete && (
         <div className="flex flex-col gap-2 rounded-lg border border-plate-red p-4">
           <p>
@@ -622,14 +572,7 @@ function BlockEditor({
             <Button
               disabled={busy}
               onClick={() => {
-                setBusy(true);
-                remove('block', block.id).then(
-                  () => navigate('/plan'),
-                  (e: unknown) => {
-                    setError(e instanceof ApiError ? e.message : 'Deleting failed. Try again.');
-                    setBusy(false);
-                  },
-                );
+                void deleteBlock();
               }}
             >
               Delete for good
@@ -645,7 +588,54 @@ function BlockEditor({
           </div>
         </div>
       )}
+      <SaveBar edits={edits} editing={editing !== null} onUndo={edits.undo} />
     </Page>
+  );
+}
+
+/** Whether the block is saved, and Undo: always in view above the tabs while editing. */
+function SaveBar({
+  edits,
+  editing,
+  onUndo,
+}: {
+  edits: ReturnType<typeof useBlockDraft>;
+  /** An exercise form is open: what's typed in it isn't in the block yet. */
+  editing: boolean;
+  onUndo: () => void;
+}) {
+  return (
+    <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-[5] -mx-4 border-t border-hairline bg-chalk px-4 py-1">
+      <div role="alert">
+        {edits.conflict && (
+          <div className="flex flex-col gap-1 py-2">
+            <Problem>
+              This block was also changed somewhere else. Keep mine saves the block as you have it
+              here, replacing the other changes.
+            </Problem>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={edits.keepMine}>Keep mine</Button>
+              <Button kind="quiet" onClick={edits.useOther}>
+                Use the other version
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <div role="status" aria-live="polite" className="text-small text-iron-2">
+          <p className={edits.problem ? 'text-plate-red' : ''}>
+            {edits.conflict
+              ? 'Not saved yet'
+              : (edits.problem ?? (edits.unsaved ? 'Saving…' : 'All changes saved'))}
+          </p>
+          {editing && <p>Finish the open exercise to save it.</p>}
+        </div>
+        <Button kind="quiet" disabled={!edits.canUndo || editing} onClick={onUndo}>
+          Undo
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -661,7 +651,7 @@ function DayCard({
   setEditing: setOpenForm,
   blockId,
   loggedId,
-  dirty,
+  unsaved,
   onMove,
 }: {
   day: PlannedDay;
@@ -678,8 +668,8 @@ function DayCard({
   blockId: string;
   /** The session logged against this day: the day stays (sessions point at its number). */
   loggedId: string | null;
-  /** The plan has unsaved changes, which leaving for Log would lose. */
-  dirty: boolean;
+  /** The newest changes aren't saved yet: Log would start from the plan before them. */
+  unsaved: boolean;
   /** Trade this day's exercises with the day before or after; absent where it can't move. */
   onMove: { up?: () => void; down?: () => void };
 }) {
@@ -738,8 +728,10 @@ function DayCard({
           )}
         </div>
       </div>
-      {dirty ? (
-        <p className="text-small text-iron-2">Save the plan to log this day.</p>
+      {unsaved ? (
+        <p className="flex min-h-11 items-center text-small text-iron-2">
+          You can log this day once the plan is saved.
+        </p>
       ) : (
         <p>
           <Link

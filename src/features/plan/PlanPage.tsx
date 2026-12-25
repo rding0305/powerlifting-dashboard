@@ -9,6 +9,7 @@ import { useAthlete } from '../../app/athleteContext';
 import { useAppData, useData } from '../../app/dataContext';
 import { NumberInput } from '../../app/NumberInput';
 import { Segmented } from '../../app/Segmented';
+import { hasUnsavedChanges } from '../../app/blockDraftStore';
 import { Button, Page, Problem } from '../../app/ui';
 import { formatDay, todayIn } from '../../lib/dates';
 import { blockEnd, nextBlockFrom } from '../../lib/planEdit';
@@ -69,6 +70,11 @@ export function PlanPage() {
                   {TYPE_LABEL[b.data.type]} · {String(b.data.weeks)}{' '}
                   {b.data.weeks === 1 ? 'week' : 'weeks'} · from {formatDay(b.data.startDate)}
                 </span>
+                {hasUnsavedChanges(b.id, b.data) && (
+                  <span className="block text-small font-semibold text-iron">
+                    Changes not saved yet
+                  </span>
+                )}
               </span>
               <span
                 className={`shrink-0 text-small font-semibold ${
@@ -210,6 +216,9 @@ function NewBlockForm({
             sets, reps, weights, RPE and notes. Dates move to the new start, and the original stays
             as it is.
           </p>
+          {copied.days.every((d) => d.items.length === 0) && (
+            <Problem>{copied.name} has no exercises yet, so the copy will be empty too.</Problem>
+          )}
         </div>
       )}
       <div>

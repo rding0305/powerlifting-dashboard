@@ -14,9 +14,18 @@ All notable changes to this project are recorded here, in
 
 ### Changed
 
+- The block editor saves by itself, like Log: a moment after each change and on leaving, with no
+  Save button. Changes made with no signal are kept on the device until they save. Undo takes back
+  one change at a time.
+- "Copy a block" says so when the block picked has no exercises.
 - New block starts blank. It used to copy the latest block unless a box was unticked, and even then
   kept that block's type, weeks and days a week. "Copy a block" now copies any of the athlete's
   blocks and says what comes along.
+
+### Fixed
+
+- Leaving the block editor without pressing Save lost every change, with no warning.
+- A block changed on two devices no longer loses either version: the editor asks which to keep.
 
 ## 2026-12-06
 

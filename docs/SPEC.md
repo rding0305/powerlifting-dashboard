@@ -130,7 +130,11 @@ then uploaded, number-checked and reviewed on a Review tab.
   swapped for another; the swap keeps its place and planned sets and is saved as done instead of
   that plan line, not as the plan (coach, 2026-11-28). Exercises move up and down; the session
   keeps that order when saved and reopened (coach, 2026-12-04).
-- **Plan:** blocks as week × day grids; copy week with progression (the load and rep step go to
+- **Plan:** blocks as week × day grids; the block editor saves by itself, a moment after each
+  change and on leaving, with no Save button; changes not saved yet are kept on the device, shown
+  on the block and in the list of blocks, and save when the block is next opened for editing; Undo takes back one change at a time until
+  leaving the editor; when a block was changed on two devices, the editor asks which version to
+  keep (coach, 2026-12-24); copy week with progression (the load and rep step go to
   competition lifts and variations only, or to everything; coach, 2026-12-08); fill one exercise
   line across weeks: sets × reps by phase, a start load and a weekly step, each week stepped, held
   or left as is, previewed before it applies; logged weeks and weeks without that day stay as they
@@ -142,7 +146,7 @@ then uploaded, number-checked and reviewed on a Review tab.
   add a last warm-up, single and back-offs in one go, the % starting from the coach's shares for
   sets of 2–6 after an RPE 7 or 8 single (coach, 2026-12-24);
   start a new block blank, asking for its weeks and days a week, or as a copy of any of the
-  athlete's blocks (coach, 2026-12-24); meets. While
+  athlete's blocks, saying so if the block to copy has no exercises (coach, 2026-12-24); meets. While
   editing, each exercise shows what was last logged of it before that day (an earlier week of
   the block, the same day number first, or before the block) (coach, 2026-11-28). The Lifts
   view also lists each day's accessories with the weeks across, every logged set or else the
