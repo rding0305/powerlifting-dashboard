@@ -250,6 +250,52 @@ describe('weekCompliance', () => {
     ],
   };
 
+  it('counts a planned last warm-up as done once it is logged', () => {
+    const [first, ...rest] = block.days;
+    const [line] = first?.items ?? [];
+    if (!first || !line) throw new Error('test setup: missing plan line');
+    const warmUp = { ...line, sets: 1, tag: 'last-warm-up' as const };
+    const planned = { ...block, days: [{ ...first, items: [warmUp] }, ...rest] };
+    const entry = {
+      exerciseId: 'squat',
+      prescriptionId: 'rx1',
+      sets: [set({ load: lb(210), reps: 1, tag: 'last-warm-up' })],
+    };
+    const [done] = weekCompliance('b1', planned, 1, [
+      session('2026-11-23', [entry], { planned: { blockId: 'b1', week: 1, day: 1 } }),
+    ]).prescriptions;
+    expect(done).toMatchObject({ plannedSets: 1, loggedSets: 1 });
+  });
+
+  it('compares back-offs planned off the single with the share of the single made that day', () => {
+    const [first, ...rest] = block.days;
+    const [line] = first?.items ?? [];
+    if (!first || !line) throw new Error('test setup: missing plan line');
+    const load = { kind: 'ofSingle' as const, percent: 85, roundTo: 5 as const };
+    const planned = { ...block, days: [{ ...first, items: [{ ...line, load }] }, ...rest] };
+    const backOffs = {
+      exerciseId: 'squat',
+      prescriptionId: 'rx1',
+      sets: [set({ load: lb(195), reps: 4 })],
+    };
+    const single = { exerciseId: 'squat', sets: [set({ load: lb(225), reps: 1, tag: 'top' })] };
+    const diff = (entries: Session['entries']) =>
+      weekCompliance('b1', planned, 1, [
+        session('2026-11-23', entries, { planned: { blockId: 'b1', week: 1, day: 1 } }),
+      ]).prescriptions[0]?.loadDiffKg;
+    // 85% of 225 is 190; 195 was lifted.
+    expect(diff([single, backOffs])).toBeCloseTo(5 * KG_PER_LB, 2);
+    expect(diff([backOffs])).toBeNull();
+    // With no single planned that day, the week's earlier one counts.
+    const monday = session('2026-11-21', [single]);
+    const wednesday = session('2026-11-23', [backOffs], {
+      planned: { blockId: 'b1', week: 1, day: 1 },
+    });
+    expect(
+      weekCompliance('b1', planned, 1, [monday, wednesday]).prescriptions[0]?.loadDiffKg,
+    ).toBeCloseTo(5 * KG_PER_LB, 2);
+  });
+
   it('counts logged and missed days and sets against the prescription', () => {
     const c = weekCompliance('b1', block, 1, [
       session(

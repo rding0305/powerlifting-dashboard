@@ -159,7 +159,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [show]);
 
   const save = useCallback(
-    async (kind: SavableKind, id: string | undefined, record: object) => {
+    async (kind: SavableKind, id: string | undefined, record: object, expected?: object) => {
       const loaded = id
         ? latest.current?.[COLLECTION[kind]].find((r) => r.id === id)?.data
         : undefined;
@@ -169,7 +169,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
             kind,
             ...(id ? { id } : {}),
             data: record,
-            ...(loaded ? { expected: loaded } : {}),
+            ...((expected ?? loaded) ? { expected: expected ?? loaded } : {}),
           },
           schema: z.object({ id: z.string() }),
         });

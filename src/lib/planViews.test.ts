@@ -464,3 +464,75 @@ describe('editGrid', () => {
     expect(editGrid(short, names, 'lb')[1]?.weeks[2]).toEqual({ week: 3, planned: null });
   });
 });
+
+describe('a last warm-up, single and back-offs in the block views', () => {
+  const single: Block = {
+    ...block,
+    weeks: 1,
+    days: [
+      {
+        week: 1,
+        day: 1,
+        date: '2026-11-02',
+        items: [
+          rx('lwu', 'sq', 1, 1, 210, 'last-warm-up'),
+          { ...rx('top', 'sq', 1, 1, null, 'top'), rpe: { min: 8, max: 8 } },
+          {
+            ...rx('bo', 'sq', 3, 4, null, 'back-off'),
+            load: { kind: 'ofSingle', percent: 85, roundTo: 5 },
+          },
+        ],
+      },
+    ],
+  };
+  const cells = (b: Block, sessions: Parameters<typeof liftRows>[2]) =>
+    liftRows('b1', b, sessions, exercises, 'lb').map((row) => [
+      row.label,
+      row.cells.map((c) => [c.load, c.detail]),
+    ]);
+
+  it('shows the RPE of a single to work up to, and the share of the single', () => {
+    const text = editGrid(single, new Map([['sq', 'Squat']]), 'lb')[0]?.rows.map(
+      (row) => row.cells[0]?.text,
+    );
+    expect(text).toEqual(['1 @ 210', '1 @ RPE 8', '3 × 4 @ 85% of the single']);
+  });
+
+  it('shows the single and the back-offs in Lifts, never the warm-up', () => {
+    expect(cells(single, [])).toEqual([
+      ['Squat', [[null, '']]],
+      ['Squat back-off', [[null, '3 × 4, 85%']]],
+    ]);
+    const logged = session('s', '2026-11-02', 1, 1, [
+      {
+        exerciseId: 'sq',
+        prescriptionId: 'lwu',
+        sets: [{ load: lb(210), reps: 1, rpe: 7, tag: 'last-warm-up', made: true }],
+      },
+      {
+        exerciseId: 'sq',
+        prescriptionId: 'top',
+        sets: [{ load: lb(225), reps: 1, rpe: 8, tag: 'top', made: true }],
+      },
+      {
+        exerciseId: 'sq',
+        prescriptionId: 'bo',
+        sets: [set(190, 4, 'back-off'), set(190, 4, 'back-off'), set(190, 4, 'back-off')],
+      },
+    ]);
+    // The same whether the warm-up was planned at a weight or left to choose that day.
+    const open: Block = {
+      ...single,
+      days: single.days.map((d) => ({
+        ...d,
+        items: d.items.map((p) => (p.id === 'lwu' ? { ...p, load: { kind: 'open' } } : p)),
+      })),
+    };
+    for (const b of [single, open]) {
+      expect(cells(b, [logged])).toEqual([
+        ['Squat', [[225, 'RPE 8']]],
+        ['Squat back-off', [[190, '3 × 4']]],
+      ]);
+    }
+  });
+});

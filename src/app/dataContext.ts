@@ -56,7 +56,13 @@ export interface DataValue {
   loading: boolean;
   error: string | null;
   reload: () => Promise<void>;
-  save: (kind: SavableKind, id: string | undefined, data: object) => Promise<string>;
+  /** `expected`: the version the change was made to, when that may not be the one now loaded. */
+  save: (
+    kind: SavableKind,
+    id: string | undefined,
+    data: object,
+    expected?: object,
+  ) => Promise<string>;
   remove: (kind: DeletableKind, id: string) => Promise<void>;
   /** One exercise logged under two names: `from` becomes `into` everywhere and is removed. */
   mergeExercise: (from: string, into: string) => Promise<{ sessions: number; blocks: number }>;

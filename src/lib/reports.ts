@@ -372,7 +372,7 @@ function changeNumbers(content: ReportContent): number[] {
     }
     if ('load' in c && c.load) {
       if (c.load.kind === 'weight') nums.push(c.load.weight.value);
-      if (c.load.kind === 'percent') nums.push(c.load.percent);
+      if (c.load.kind === 'percent' || c.load.kind === 'ofSingle') nums.push(c.load.percent);
       if (c.load.kind === 'perSet') nums.push(...c.load.each);
     }
     if ('rpe' in c && c.rpe) nums.push(c.rpe.min, c.rpe.max);

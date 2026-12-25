@@ -13,6 +13,7 @@ import type {
   Session,
   SkipReason,
 } from './schemas.js';
+import { ofSingleText } from './singleLoad.js';
 import { stepText } from './stepLoad.js';
 import { enteredText } from './units.js';
 
@@ -193,7 +194,9 @@ export function prescriptionText(p: Prescription): string {
           ? ` @ ${perSetLoadText(p.load, null)}`
           : p.load.kind === 'step'
             ? ` @ ${stepText(p.load.steps)}`
-            : '';
+            : p.load.kind === 'ofSingle'
+              ? ` @ ${ofSingleText(p.load)}`
+              : '';
   const rpe = p.rpe
     ? ` · RPE ${String(p.rpe.min)}${p.rpe.max !== p.rpe.min ? `–${String(p.rpe.max)}` : ''}`
     : '';

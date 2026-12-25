@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../app/App';
 import { expectNoAxeViolations } from '../test/axe';
+import { formatDay } from '../lib/dates';
 import { addDays, weekStart } from '../lib/days';
 import { stubApi } from '../test/stubApi';
 
@@ -1128,6 +1129,203 @@ describe('Today and Log', () => {
     );
     const week = screen.getByRole('group', { name: 'This week' });
     expect(within(week).getByRole('button', { name: /logged, today$/ })).toBeVisible();
+  });
+
+  describe('last warm-up, single and back-offs', () => {
+    const line = { exerciseId: 'sq', sets: 1, reps: { kind: 'fixed', n: 1 } };
+    const joined = () => {
+      const plan = structuredClone(withPlan);
+      const day = plan.blocks[0]?.data.days[0];
+      if (day)
+        Object.assign(day, {
+          items: [
+            {
+              ...line,
+              id: 'lwu',
+              load: { kind: 'weight', weight: lb(210) },
+              tag: 'last-warm-up',
+            },
+            { ...line, id: 'top', load: { kind: 'open' }, rpe: { min: 8, max: 8 }, tag: 'top' },
+            {
+              id: 'bo',
+              exerciseId: 'sq',
+              sets: 3,
+              reps: { kind: 'fixed', n: 4 },
+              load: { kind: 'ofSingle', percent: 85, roundTo: 5 },
+              tag: 'back-off',
+            },
+          ],
+        });
+      return plan;
+    };
+    const step = (name: string) => within(screen.getByRole('region', { name }));
+
+    it('suggests the single, then fills the back-offs from the one lifted', async () => {
+      const calls = stubApi(joined());
+      window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+      const { container } = render(<App />);
+      const user = userEvent.setup();
+      // One card: the exercise is named once, with its steps under it.
+      expect(await screen.findAllByRole('heading', { name: 'Squat' })).toHaveLength(1);
+      expect(
+        step('Single').getByText('Log the last warm-up with its RPE to get a weight to try.'),
+      ).toBeVisible();
+      expect(
+        step('Back-offs').getByText('Fills in from today’s single once it’s done.'),
+      ).toBeVisible();
+
+      const warmUp = step('Last warm-up');
+      await user.click(warmUp.getByRole('button', { name: 'Set 1 done' }));
+      expect(
+        step('Single').getByText('Rate the last warm-up’s RPE to get a weight to try.'),
+      ).toBeVisible();
+      await user.click(warmUp.getByRole('button', { name: 'Edit set 1' }));
+      await user.selectOptions(warmUp.getByLabelText('RPE'), '7');
+      await user.click(warmUp.getByRole('button', { name: 'Set 1 done' }));
+
+      // Nothing is filled in for the single until the suggestion is tapped.
+      const single = step('Single');
+      expect(single.getByText('Try 217.5 lb for RPE 8.')).toBeVisible();
+      expect(single.getByText('From 210 lb at RPE 7.')).toBeVisible();
+      expect(single.getByLabelText('Load (lb)')).toHaveValue('');
+      await user.click(single.getByRole('button', { name: 'Use 217.5 lb' }));
+      expect(single.getByLabelText('Load (lb)')).toHaveValue('217.5');
+      await expectNoAxeViolations(container);
+
+      // They took 225 instead; the back-offs go by what was lifted.
+      await user.clear(single.getByLabelText('Load (lb)'));
+      await user.type(single.getByLabelText('Load (lb)'), '225');
+      await user.click(single.getByRole('button', { name: 'Set 1 done' }));
+      const backOffs = step('Back-offs');
+      expect(backOffs.getByLabelText('Load (lb)')).toHaveValue('190');
+      expect(
+        backOffs.getByText('85% of today’s 225 lb single is 191.25, to the nearest 5.'),
+      ).toBeVisible();
+      await user.click(backOffs.getByRole('button', { name: 'Set 1 done' }));
+      await expectNoAxeViolations(container);
+      await user.click(screen.getByRole('button', { name: 'Finish session' }));
+      expect(calls.findLast((c) => c.path === '/api/edit/save')?.body).toMatchObject({
+        data: {
+          entries: [
+            { prescriptionId: 'lwu', sets: [{ load: lb(210), rpe: 7 }] },
+            { prescriptionId: 'top', sets: [{ load: lb(225), reps: 1 }] },
+            { prescriptionId: 'bo', sets: [{ load: lb(190), reps: 4 }] },
+          ],
+        },
+      });
+    });
+
+    it('fills a day with no single of its own from the week’s last one, and says which', async () => {
+      const plan = joined();
+      const day = plan.blocks[0]?.data.days[0];
+      if (day) Object.assign(day, { items: (day.items as unknown[]).slice(2) });
+      const monday = addDays(today, -2);
+      stubApi(plan, [
+        {
+          id: 's0',
+          data: {
+            athleteId: 'a1',
+            date: monday,
+            type: 'normal',
+            entries: [
+              { exerciseId: 'sq', sets: [{ load: lb(225), reps: 1, tag: 'top', made: true }] },
+            ],
+            createdAt: `${monday}T18:00:00.000Z`,
+          },
+        },
+      ]);
+      window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+      render(<App />);
+      await screen.findByRole('heading', { name: 'Squat' });
+      expect(screen.getByLabelText('Load (lb)')).toHaveValue('190');
+      expect(
+        screen.getByText(
+          `85% of the 225 lb single from ${formatDay(monday)} is 191.25, to the nearest 5.`,
+        ),
+      ).toBeVisible();
+    });
+
+    it('asks for the back-off weight after a missed single', async () => {
+      stubApi(joined());
+      window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+      render(<App />);
+      const user = userEvent.setup();
+      await screen.findByRole('heading', { name: 'Squat' });
+      const single = step('Single');
+      await user.type(single.getByLabelText('Load (lb)'), '225');
+      await user.click(single.getByLabelText('Missed'));
+      await user.click(single.getByRole('button', { name: 'Set 1 done' }));
+      const backOffs = step('Back-offs');
+      expect(
+        backOffs.getByText('Today’s single was missed, so choose this weight yourself.'),
+      ).toBeVisible();
+      expect(backOffs.getByLabelText('Load (lb)')).toHaveValue('');
+    });
+
+    it('says to choose the weight when the single was taken off', async () => {
+      stubApi(joined());
+      window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+      render(<App />);
+      const user = userEvent.setup();
+      await screen.findByRole('heading', { name: 'Squat' });
+      await user.click(screen.getByRole('button', { name: 'Remove Squat single' }));
+      expect(
+        step('Back-offs').getByText('No single to count from, so choose this weight yourself.'),
+      ).toBeVisible();
+    });
+
+    it('keeps a removed set’s Undo when the warm-up goes or the card moves', async () => {
+      const plan = joined();
+      const [squat] = plan.exercises;
+      if (squat) {
+        const row = {
+          ...squat,
+          id: 'row',
+          data: { ...squat.data, name: 'Row', role: 'variation' },
+        };
+        plan.exercises.push(row);
+      }
+      plan.blocks[0]?.data.days[0]?.items.push({
+        id: 'row',
+        exerciseId: 'row',
+        sets: 2,
+        reps: { kind: 'fixed', n: 8 },
+        load: { kind: 'weight', weight: lb(100) },
+        tag: 'working',
+      });
+      stubApi(plan);
+      window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+      render(<App />);
+      const user = userEvent.setup();
+      await screen.findByRole('heading', { name: 'Squat' });
+      await user.click(step('Back-offs').getByRole('button', { name: 'Remove last set' }));
+      const undo = { name: 'Undo removing Set 3' };
+      await user.click(screen.getByRole('button', { name: 'Remove Squat last warm-up' }));
+      expect(screen.getByRole('button', undo)).toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Move Squat down' }));
+      expect(screen.getAllByRole('heading', { level: 2 })[0]).toHaveTextContent('Row');
+      expect(screen.getByRole('button', undo)).toBeVisible();
+      // An exercise on its own card keeps its Undo when it moves, too.
+      await user.click(step('Row').getByRole('button', { name: 'Remove last set' }));
+      await user.click(screen.getByRole('button', { name: 'Move Row down' }));
+      expect(step('Row').getByRole('button', { name: 'Undo removing Set 2' })).toBeVisible();
+    });
+
+    it('keeps the card together when a step is removed and brought back', async () => {
+      stubApi(joined());
+      window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+      render(<App />);
+      const user = userEvent.setup();
+      await screen.findByRole('heading', { name: 'Squat' });
+      await user.click(screen.getByRole('button', { name: 'Remove Squat single' }));
+      expect(screen.getAllByRole('heading', { name: 'Squat' })).toHaveLength(1);
+      await user.click(screen.getByRole('button', { name: 'Undo removing Squat' }));
+      expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+        'Last warm-up',
+        'Single',
+        'Back-offs',
+      ]);
+    });
   });
 
   describe('swaps', () => {

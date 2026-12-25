@@ -13,6 +13,7 @@ import type {
   Session,
   SetTag,
 } from './schemas.js';
+import { backOffWeight, lastSingle, singleTag, type EarlierSingle } from './singleLoad.js';
 import { plannedWeightAt, type PlannedRef } from './today.js';
 
 export interface DraftSet {
@@ -24,6 +25,8 @@ export interface DraftSet {
   tag: SetTag;
   made: boolean;
   done: boolean;
+  /** The weight filled in from today's single, so a weight the athlete typed is told apart. */
+  fromSingle?: Weight;
 }
 
 export interface DraftEntry {
@@ -275,17 +278,99 @@ export function restoreEntry(d: Draft, entry: DraftEntry, index: number): Draft 
   );
 }
 
-/** Move an exercise one place up (-1) or down (1); past either end, the draft is unchanged. */
-export function moveEntry(d: Draft, entryKey: string, by: -1 | 1): Draft {
-  const from = d.entries.findIndex((e) => e.key === entryKey);
-  const to = from + by;
-  if (from < 0 || to < 0 || to >= d.entries.length) return d;
-  const entries = [...d.entries];
-  const [entry] = entries.splice(from, 1);
-  if (!entry) return d;
-  entries.splice(to, 0, entry);
-  return { ...d, entries };
+const isBackOff = (e: DraftEntry) => e.planned?.load.kind === 'ofSingle' && !e.replaces;
+
+/**
+ * The exercises as Log shows them: a last warm-up, single and back-offs of one exercise in a row
+ * are one group; everything else stands alone.
+ */
+export function entryGroups(entries: readonly DraftEntry[]): DraftEntry[][] {
+  const runs: DraftEntry[][] = [];
+  for (const e of entries) {
+    const run = runs[runs.length - 1];
+    if (!e.replaces && run?.every((x) => !x.replaces && x.exerciseId === e.exerciseId)) {
+      run.push(e);
+    } else runs.push([e]);
+  }
+  return runs.flatMap((run) => (run.slice(1).some(isBackOff) ? [run] : run.map((e) => [e])));
 }
+
+/**
+ * Move an exercise one place up (-1) or down (1), its whole group with it and past the whole of a
+ * neighbouring group; past either end, the draft is unchanged.
+ */
+export function moveEntry(d: Draft, entryKey: string, by: -1 | 1): Draft {
+  const groups = entryGroups(d.entries);
+  const from = groups.findIndex((g) => g.some((e) => e.key === entryKey));
+  const to = from + by;
+  if (from < 0 || to < 0 || to >= groups.length) return d;
+  const [group] = groups.splice(from, 1);
+  if (!group) return d;
+  groups.splice(to, 0, group);
+  return { ...d, entries: groups.flat() };
+}
+
+/** Finds an entry's single from an earlier day; see `earlierSingle`. */
+export type EarlierSingleFor = (entry: DraftEntry) => EarlierSingle;
+const noEarlier: EarlierSingleFor = () => null;
+
+/**
+ * The single a back-off entry counts from: its weight, `missed`, null when not done yet, or, when
+ * no single is left above to do, the one from an earlier day (`earlier`), else `none`.
+ */
+export function singleFor(
+  d: Draft,
+  entry: DraftEntry,
+  earlier: EarlierSingleFor = noEarlier,
+): Weight | Exclude<EarlierSingle, null> | 'missed' | 'none' | null {
+  const above = d.entries
+    .slice(0, d.entries.indexOf(entry))
+    .filter((e) => e.exerciseId === entry.exerciseId)
+    .flatMap((e) => e.sets)
+    .filter((s) => singleTag(s.tag))
+    .map((s) => ({ ...s, load: s.load === null ? null : { value: s.load, unit: s.unit } }));
+  const made = lastSingle(above.filter((s) => s.done));
+  if (made) return made;
+  // A missed single is 0 reps.
+  if (above.some((s) => s.done && !s.made && s.reps === 0)) return 'missed';
+  if (above.some((s) => !s.done && (s.reps ?? 1) <= 1)) return null;
+  return earlier(entry) ?? 'none';
+}
+
+/**
+ * Fill back-offs planned as a % of the single from the single they count from. Only sets not done
+ * and still empty or as filled follow it: a finished set and a weight the athlete typed (or
+ * cleared) stay. With no made single, a filled-in weight comes off again. Applying it twice
+ * changes nothing.
+ */
+export function followSingle(d: Draft, earlier: EarlierSingleFor = noEarlier): Draft {
+  return {
+    ...d,
+    entries: d.entries.map((entry) => {
+      const load = entry.planned?.load;
+      if (load?.kind !== 'ofSingle' || entry.replaces) return entry;
+      const single = singleFor(d, entry, earlier);
+      const weight =
+        single !== null && typeof single === 'object' ? backOffWeight(single, load) : null;
+      return {
+        ...entry,
+        sets: entry.sets.map((s) => {
+          const was = s.fromSingle;
+          const own = s.load === null ? was !== undefined : !sameWeight(s, was);
+          if (!s.done && own) return s;
+          const set = { ...s };
+          delete set.fromSingle;
+          if (s.done) return set;
+          return weight
+            ? { ...set, load: weight.value, unit: weight.unit, fromSingle: weight }
+            : { ...set, load: null };
+        }),
+      };
+    }),
+  };
+}
+
+const sameWeight = (s: DraftSet, w: Weight | undefined) => s.load === w?.value && s.unit === w.unit;
 
 /** A draft to edit a saved session: every saved set counts as done. */
 export function draftFromSession(id: string, s: Session, unit: Unit): Draft {

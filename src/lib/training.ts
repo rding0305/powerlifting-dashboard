@@ -2,6 +2,7 @@
  * Training maths for Progress and the report facts: volume, the intensity guide, RPE and rep-time
  * drift, and compliance with the plan. Pure functions over stored records; weights in kg.
  */
+import type { Weight } from './commonSchemas.js';
 import { weekStart } from './days.js';
 import type {
   Block,
@@ -10,9 +11,11 @@ import type {
   LoggedSet,
   Muscle,
   PlannedLoad,
+  Prescription,
   Session,
   SkipReason,
 } from './schemas.js';
+import { backOffWeight, earlierSingle, lastSingle, singleTag } from './singleLoad.js';
 import { heaviestWorking } from './stepLoad.js';
 import { toKg } from './units.js';
 
@@ -166,11 +169,39 @@ export interface Drift {
   repTimeChange: number | null;
 }
 
-/** The planned load in kg: the one weight, or the average of a per-set list; null if none. */
-function plannedKg(load: PlannedLoad): number | null {
+/**
+ * The planned load in kg: the one weight, the average of a per-set list, or the share of the
+ * `single` it counts from; null if none.
+ */
+function plannedKg(load: PlannedLoad, single: Weight | null): number | null {
   if (load.kind === 'weight') return toKg(load.weight);
+  if (load.kind === 'ofSingle') return single ? toKg(backOffWeight(single, load)) : null;
   if (load.kind !== 'perSet') return null;
   return mean(load.each.map((value) => toKg({ value, unit: load.unit })));
+}
+
+/**
+ * The single a line counts from: the last one of its exercise made before the line's own sets,
+ * or, on a day planned without one, the week's earlier one. Null if none.
+ */
+function singleBefore(
+  p: Prescription,
+  items: readonly Prescription[],
+  daySessions: readonly Session[],
+  sessions: readonly Session[],
+): Weight | null {
+  const s = daySessions.find((x) => x.entries.some((e) => e.prescriptionId === p.id));
+  if (!s) return null;
+  const at = s.entries.findIndex((e) => e.prescriptionId === p.id);
+  const above = s.entries
+    .slice(0, at)
+    .filter((e) => e.exerciseId === p.exerciseId)
+    .flatMap((e) => e.sets);
+  const made = lastSingle(above);
+  // A single tried and missed that day (0 reps) isn't replaced by an earlier one.
+  if (made || above.some((x) => !x.made && x.reps === 0 && singleTag(x.tag))) return made;
+  const earlier = earlierSingle(p.id, items, sessions, s);
+  return earlier === 'missed-earlier' ? null : earlier;
 }
 
 const mean = (xs: readonly number[]) =>
@@ -331,6 +362,9 @@ export function daysCompliance(
     // A day skipped on purpose (and not done after all) has no sets that were done short.
     if (daySessions.length === 0 && day.skipped) continue;
     for (const p of day.items) {
+      // A planned warm-up is done by its warm-up sets; other lines count working sets only.
+      const warmUpLine = p.tag === 'warm-up' || p.tag === 'last-warm-up';
+      const counts = (s: LoggedSet) => warmUpLine || isWorkingSet(s);
       const sets = daySessions
         .flatMap((s) => s.entries)
         // A swap whose plan line was since changed to that exercise follows the plan.
@@ -339,7 +373,7 @@ export function daysCompliance(
             e.prescriptionId === p.id || (e.replaces === p.id && e.exerciseId === p.exerciseId),
         )
         .flatMap((e) => e.sets)
-        .filter(isWorkingSet);
+        .filter(counts);
       const swaps = daySessions
         .flatMap((s) => s.entries)
         .filter((e) => e.replaces === p.id && e.exerciseId !== p.exerciseId);
@@ -353,7 +387,7 @@ export function daysCompliance(
         plannedSets: p.sets,
         loggedSets: sets.length,
         loadDiffKg: (() => {
-          const planned = plannedKg(p.load);
+          const planned = plannedKg(p.load, singleBefore(p, day.items, daySessions, sessions));
           return planned !== null && avg !== null ? Math.round((avg - planned) * 100) / 100 : null;
         })(),
         step:
@@ -366,7 +400,7 @@ export function daysCompliance(
               )
             : null,
         swappedFor: swaps[0]?.exerciseId ?? null,
-        swappedSets: swaps.flatMap((e) => e.sets).filter(isWorkingSet).length,
+        swappedSets: swaps.flatMap((e) => e.sets).filter(counts).length,
       });
     }
   }

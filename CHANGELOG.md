@@ -11,6 +11,33 @@ All notable changes to this project are recorded here, in
   week in a first block, ends later blocks there, and deloads volume for a week between blocks,
   with no pivot weeks. A best in the first weeks doesn't count as a peak.
 
+## 2026-12-24
+
+### Added
+
+- Single + back-offs: Add exercise → "Single + back-offs" plans a last warm-up, a single at an RPE
+  and back-offs at a % of the single, rounded to 2.5 or 5. Log shows the three as one card, suggests
+  the single from the last warm-up's RPE and rep time (tap to use it), and fills the back-offs in
+  from the single lifted that day. Any line can use "Load as → % of the single".
+
+### Changed
+
+- "% of the single" works on a day planned without its own single: it counts from that exercise's
+  last single in the 7 days before (Wednesday's bench at 82% of Monday's single), and Log says which
+  one. It used to leave the weight blank.
+- The block editor saves by itself, like Log: a moment after each change and on leaving, with no
+  Save button. Changes made with no signal are kept on the device until they save. Undo takes back
+  one change at a time.
+- "Copy a block" says so when the block picked has no exercises.
+- New block starts blank. It used to copy the latest block unless a box was unticked, and even then
+  kept that block's type, weeks and days a week. "Copy a block" now copies any of the athlete's
+  blocks and says what comes along.
+
+### Fixed
+
+- Leaving the block editor without pressing Save lost every change, with no warning.
+- A block changed on two devices no longer loses either version: the editor asks which to keep.
+
 ## 2026-12-23
 
 ### Changed

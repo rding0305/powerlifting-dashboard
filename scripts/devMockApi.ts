@@ -20,6 +20,7 @@ import { RecordStore } from '../api/_lib/store.js';
 import { addDays, weekStart } from '../src/lib/days.js';
 import { todayIn } from '../src/lib/dates.js';
 import type { LoggedSet, Session } from '../src/lib/schemas.js';
+import { roundLoad } from '../src/lib/singleLoad.js';
 import { LIBRARY } from './import/library.js';
 import { stableId } from './import/report.js';
 
@@ -109,13 +110,31 @@ async function seed(store: RecordStore, now: Date): Promise<void> {
           day: 2,
           date: addDays(start, (week - 1) * 7 + 2),
           items: [
+            // A last warm-up, a single, then back-offs at a share of it.
+            {
+              id: stableId(p.id, String(week), 'bp-lwu'),
+              exerciseId: ex('Bench'),
+              sets: 1,
+              reps: { kind: 'fixed' as const, n: 1 },
+              load: { kind: 'weight' as const, weight: w(roundLoad(p.bench * 0.88, 2.5)) },
+              tag: 'last-warm-up' as const,
+            },
+            {
+              id: stableId(p.id, String(week), 'bp-top'),
+              exerciseId: ex('Bench'),
+              sets: 1,
+              reps: { kind: 'fixed' as const, n: 1 },
+              load: { kind: 'open' as const },
+              rpe: { min: 8, max: 8 },
+              tag: 'top' as const,
+            },
             {
               id: stableId(p.id, String(week), 'bp'),
               exerciseId: ex('Bench'),
-              sets: 6,
-              reps: { kind: 'fixed' as const, n: 2 },
-              load: { kind: 'weight' as const, weight: w(p.bench * 0.76 + up / 2) },
-              tag: 'working' as const,
+              sets: 3,
+              reps: { kind: 'fixed' as const, n: 4 },
+              load: { kind: 'ofSingle' as const, percent: 85, roundTo: 5 as const },
+              tag: 'back-off' as const,
             },
             {
               id: stableId(p.id, String(week), 'tri'),
@@ -187,6 +206,34 @@ async function seed(store: RecordStore, now: Date): Promise<void> {
       });
     }
     await store.putMany('session', sessions);
+    // Earlier bench singles with RPE and rep time, so Log has a history to suggest from.
+    await store.putMany(
+      'session',
+      [1, 2, 3, 4, 5].map((k) => {
+        const date = addDays(start, -7 * k);
+        const single = (share: number, rpe: number, repTime: number, tag: LoggedSet['tag']) => ({
+          load: w(roundLoad(p.bench * share, 2.5)),
+          reps: 1,
+          rpe,
+          repTime: Math.round((repTime + (k % 3) * 0.02) * 100) / 100,
+          tag,
+          made: true,
+        });
+        const data: Session = {
+          athleteId: p.id,
+          date,
+          type: 'normal',
+          createdAt: `${date}T23:00:00.000Z`,
+          entries: [
+            {
+              exerciseId: ex('Bench'),
+              sets: [single(0.88, 7, 0.92, 'last-warm-up'), single(0.94, 8, 1.1, 'top')],
+            },
+          ],
+        };
+        return { id: stableId(p.id, date, 'bench-single'), month: date.slice(0, 7), data };
+      }),
+    );
     // Daily logs for the last 10 days.
     for (let i = 10; i >= 0; i--) {
       const date = addDays(today, -i);
