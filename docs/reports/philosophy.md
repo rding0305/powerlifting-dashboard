@@ -19,9 +19,10 @@ whenever it stops matching how the coach applies it.
    **Repeat the week and let the weekly single set the load** (coach, 2026-12-23; replaces double
    progression in blocks built around a weekly single):
    - Keep the same days, exercises, sets and reps each week. No planned weekly jumps.
-   - Back-off load is a share of the average of that lift's last 2–3 weekly singles at the same
-     RPE, up at most 5 lb a week and down as far as it says. In the first week or two, use the
-     planned loads:
+   - Back-off load is a share of that lift's latest single, up or down with it: the one made that
+     day or, on a day without one, the last in the 7 days before (the app's "% of the single"). If
+     that single was missed or clearly misrated, the athlete picks the load; with no single yet,
+     use the planned load. The usual shares:
 
      | Reps a set | From an RPE 7 single | From an RPE 8 single |
      | ---------- | -------------------- | -------------------- |
@@ -34,9 +35,9 @@ whenever it stops matching how the coach applies it.
      These sit about 4 points above the guide on purpose; much more than that is drift. An athlete
      note can set a different share or single RPE for a lift.
 
-   - If the facts don't hold the past weeks' singles (weekly facts log only their own week), don't
-     work out a load or call a peak from other sets: say so in `gaps`.
-   - Never average RPE 7 and RPE 8 singles together; compare their estimated maxes instead.
+   - If the facts don't hold the singles needed (weekly facts log only their own week), don't work
+     out a load or call a peak from other sets: say so in `gaps`.
+   - Compare an RPE 7 single with an RPE 8 one by their estimated maxes, not their weights.
    - Variations hold their weight and go up only when their main lift does.
    - A flat or lower single during a cut is not a peak (point 7): hold or lower the load and
      repeat the week.

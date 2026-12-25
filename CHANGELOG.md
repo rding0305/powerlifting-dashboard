@@ -10,6 +10,8 @@ All notable changes to this project are recorded here, in
 - Reports read block length by time to peak: the philosophy (point 4) now finds each lift's peak
   week in a first block, ends later blocks there, and deloads volume for a week between blocks,
   with no pivot weeks. A best in the first weeks doesn't count as a peak.
+- The philosophy (point 3) sets back-off loads from the latest single, as "% of the single" does,
+  instead of the average of the last 2–3.
 
 ## 2026-12-24
 
