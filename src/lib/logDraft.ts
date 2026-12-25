@@ -13,7 +13,7 @@ import type {
   Session,
   SetTag,
 } from './schemas.js';
-import { backOffWeight, lastSingle, singleTag } from './singleLoad.js';
+import { backOffWeight, lastSingle, singleTag, type EarlierSingle } from './singleLoad.js';
 import { plannedWeightAt, type PlannedRef } from './today.js';
 
 export interface DraftSet {
@@ -310,11 +310,19 @@ export function moveEntry(d: Draft, entryKey: string, by: -1 | 1): Draft {
   return { ...d, entries: groups.flat() };
 }
 
+/** Finds an entry's single from an earlier day; see `earlierSingle`. */
+export type EarlierSingleFor = (entry: DraftEntry) => EarlierSingle;
+const noEarlier: EarlierSingleFor = () => null;
+
 /**
- * The single a back-off entry counts from: its weight, `missed`, null when not done yet, or
- * `none` when no single is left above to do (it was removed or swapped).
+ * The single a back-off entry counts from: its weight, `missed`, null when not done yet, or, when
+ * no single is left above to do, the one from an earlier day (`earlier`), else `none`.
  */
-export function singleFor(d: Draft, entry: DraftEntry): Weight | 'missed' | 'none' | null {
+export function singleFor(
+  d: Draft,
+  entry: DraftEntry,
+  earlier: EarlierSingleFor = noEarlier,
+): Weight | Exclude<EarlierSingle, null> | 'missed' | 'none' | null {
   const above = d.entries
     .slice(0, d.entries.indexOf(entry))
     .filter((e) => e.exerciseId === entry.exerciseId)
@@ -325,22 +333,23 @@ export function singleFor(d: Draft, entry: DraftEntry): Weight | 'missed' | 'non
   if (made) return made;
   // A missed single is 0 reps.
   if (above.some((s) => s.done && !s.made && s.reps === 0)) return 'missed';
-  return above.some((s) => !s.done && (s.reps ?? 1) <= 1) ? null : 'none';
+  if (above.some((s) => !s.done && (s.reps ?? 1) <= 1)) return null;
+  return earlier(entry) ?? 'none';
 }
 
 /**
- * Fill back-offs planned as a % of the single from the single made above them. Only sets not done
+ * Fill back-offs planned as a % of the single from the single they count from. Only sets not done
  * and still empty or as filled follow it: a finished set and a weight the athlete typed (or
  * cleared) stay. With no made single, a filled-in weight comes off again. Applying it twice
  * changes nothing.
  */
-export function followSingle(d: Draft): Draft {
+export function followSingle(d: Draft, earlier: EarlierSingleFor = noEarlier): Draft {
   return {
     ...d,
     entries: d.entries.map((entry) => {
       const load = entry.planned?.load;
       if (load?.kind !== 'ofSingle' || entry.replaces) return entry;
-      const single = singleFor(d, entry);
+      const single = singleFor(d, entry, earlier);
       const weight =
         single !== null && typeof single === 'object' ? backOffWeight(single, load) : null;
       return {

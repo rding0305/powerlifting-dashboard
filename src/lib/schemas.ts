@@ -185,8 +185,9 @@ export const plannedLoadSchema = z.discriminatedUnion('kind', [
    */
   z.strictObject({ kind: z.literal('step'), steps: z.number().int().min(-5).max(5) }),
   /**
-   * Back-offs at a share of the single of the same exercise made earlier in the session, rounded
-   * to 2.5 or 5 in that single's unit (coach, 2026-12-24).
+   * Back-offs at a share of the single of the same exercise made earlier in the session, or, on a
+   * day planned without one, in the 7 days before; rounded to 2.5 or 5 in that single's unit
+   * (coach, 2026-12-24).
    */
   z.strictObject({
     kind: z.literal('ofSingle'),

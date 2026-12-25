@@ -46,8 +46,9 @@ then uploaded, number-checked and reviewed on a Review tab.
   whose steps the coach doesn't know. Log says what it counts from; the same weight is filled
   in, a step up or down is left blank for the weight the stack shows. Copy week and fill keep
   the step as it is (coach, 2026-12-10)), or for back-offs **% of the single**: 40–100% of the
-  last single of that exercise made earlier in the session (not a warm-up or a back-off), rounded to 2.5 or 5, halfway going
-  down (coach, 2026-12-24)),
+  last single of that exercise made earlier in the session (not a warm-up or a back-off) or, on a
+  day planned without its own single, the last one made in the 7 days before (Wednesday's bench
+  off Monday's single), rounded to 2.5 or 5, halfway going down (coach, 2026-12-24)),
   target RPE or range, note. The block editor shows one week at a time or all weeks side by side
   (a grid per day, a column per week, each cell editable in place; coach, 2026-12-05). A planned
   day can be marked **skipped** with a
@@ -119,7 +120,9 @@ then uploaded, number-checked and reviewed on a Review tab.
   move it by 5 lb at most, because on the coach's past singles RPE alone came closer than speed
   alone. It is applied only by tapping it. The back-offs fill in from the single made that day
   and follow it if it is corrected; a finished set or a weight typed in never changes, and after
-  a missed single, or with none left above, the weight is left for the athlete to choose.
+  a missed single, or with none left above, the weight is left for the athlete to choose. On a day
+  planned without a single, the weight comes from the week's last one and Log names its date; if
+  that one was missed, the weight is left to choose.
   The session saves as it's logged: when a set is marked done, after a pause in any other change,
   and on leaving. The phone keeps its own copy until Finish, so a save with no signal is tried
   again, and the app saves any session left on a phone when it opens. Each exercise shows the

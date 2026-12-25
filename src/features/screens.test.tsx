@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../app/App';
 import { expectNoAxeViolations } from '../test/axe';
+import { formatDay } from '../lib/dates';
 import { addDays, weekStart } from '../lib/days';
 import { stubApi } from '../test/stubApi';
 
@@ -1214,6 +1215,36 @@ describe('Today and Log', () => {
       });
     });
 
+    it('fills a day with no single of its own from the week’s last one, and says which', async () => {
+      const plan = joined();
+      const day = plan.blocks[0]?.data.days[0];
+      if (day) Object.assign(day, { items: (day.items as unknown[]).slice(2) });
+      const monday = addDays(today, -2);
+      stubApi(plan, [
+        {
+          id: 's0',
+          data: {
+            athleteId: 'a1',
+            date: monday,
+            type: 'normal',
+            entries: [
+              { exerciseId: 'sq', sets: [{ load: lb(225), reps: 1, tag: 'top', made: true }] },
+            ],
+            createdAt: `${monday}T18:00:00.000Z`,
+          },
+        },
+      ]);
+      window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
+      render(<App />);
+      await screen.findByRole('heading', { name: 'Squat' });
+      expect(screen.getByLabelText('Load (lb)')).toHaveValue('190');
+      expect(
+        screen.getByText(
+          `85% of the 225 lb single from ${formatDay(monday)} is 191.25, to the nearest 5.`,
+        ),
+      ).toBeVisible();
+    });
+
     it('asks for the back-off weight after a missed single', async () => {
       stubApi(joined());
       window.history.pushState({}, '', `/log?date=${today}&block=b1&week=1&day=1`);
@@ -1239,7 +1270,7 @@ describe('Today and Log', () => {
       await screen.findByRole('heading', { name: 'Squat' });
       await user.click(screen.getByRole('button', { name: 'Remove Squat single' }));
       expect(
-        step('Back-offs').getByText('No single above this, so choose this weight yourself.'),
+        step('Back-offs').getByText('No single to count from, so choose this weight yourself.'),
       ).toBeVisible();
     });
 

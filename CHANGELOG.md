@@ -14,6 +14,9 @@ All notable changes to this project are recorded here, in
 
 ### Changed
 
+- "% of the single" works on a day planned without its own single: it counts from that exercise's
+  last single in the 7 days before (Wednesday's bench at 82% of Monday's single), and Log says which
+  one. It used to leave the weight blank.
 - The block editor saves by itself, like Log: a moment after each change and on leaving, with no
   Save button. Changes made with no signal are kept on the device until they save. Undo takes back
   one change at a time.

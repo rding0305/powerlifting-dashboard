@@ -409,7 +409,8 @@ export function PrescriptionForm({
         <>
           <RoundTo unit={unit} value={roundTo} onChange={setRoundTo} />
           <p className="text-small text-iron-2">
-            Counts from the single of this exercise made earlier that day. Log fills the weight in.
+            Counts from the single of this exercise made earlier that day. On a day planned without
+            one, it counts from the last single in the 7 days before. Log fills the weight in.
           </p>
         </>
       )}

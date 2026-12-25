@@ -922,6 +922,23 @@ describe('back-offs that follow the single', () => {
     expect(single(swapEntry(d, top.key, 'pbp'))).toBe('none');
   });
 
+  it('counts from an earlier day’s single when today has none, and today’s once there is one', () => {
+    const earlier = () => ({ ...lb(225), date: '2026-11-24' });
+    const noTop = (d: D) =>
+      removeEntry(d, must(d.entries.find((e) => e.prescriptionId === 'top')).key);
+    const d = followSingle(noTop(start()), earlier);
+    expect(loads(d)).toEqual([190, 190, 190]);
+    const bo = must(d.entries.find((e) => e.prescriptionId === 'bo'));
+    expect(singleFor(d, bo, earlier)).toEqual({ ...lb(225), date: '2026-11-24' });
+    expect(loads(followSingle(noTop(start()), () => 'missed-earlier'))).toEqual([null, null, null]);
+    // A single still to do, made or missed today comes first.
+    expect(loads(followSingle(start(), earlier))).toEqual([null, null, null]);
+    const today = change(start(), 'top', 0, { load: 240, done: true });
+    expect(loads(followSingle(today, earlier))).toEqual([205, 205, 205]);
+    const missed = change(start(), 'top', 0, { load: 240, done: true, made: false, reps: 0 });
+    expect(loads(followSingle(missed, earlier))).toEqual([null, null, null]);
+  });
+
   it('groups the three steps and moves them as one, others past the whole group', () => {
     const ids = (d: D) => entryGroups(d.entries).map((g) => g.map((e) => e.prescriptionId));
     const d = start();

@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   backOffWeight,
+  earlierSingle,
   lastSingle,
   roundLoad,
   suggestSingle,
   targetRpe,
   usualShare,
 } from './singleLoad.js';
-import { plannedLoadSchema } from './schemas.js';
+import { plannedLoadSchema, type LoggedSet, type Prescription, type Session } from './schemas.js';
 import { usualLine } from './speedGuide.js';
 import { toKg } from './units.js';
 
@@ -107,5 +108,74 @@ describe('suggestSingle', () => {
     expect(targetRpe({ rpe: { min: 8, max: 8 } })).toBe(8);
     expect(targetRpe({ rpe: { min: 7, max: 8 } })).toBe(7.5);
     expect(targetRpe({})).toBeNull();
+  });
+});
+
+describe('earlierSingle', () => {
+  const single = (over: Partial<LoggedSet> = {}): LoggedSet => ({
+    load: lb(225),
+    reps: 1,
+    tag: 'top',
+    made: true,
+    ...over,
+  });
+  const session = (date: string, sets: LoggedSet[], athleteId = 'a', exerciseId = 'bp') =>
+    ({ athleteId, date, type: 'training', entries: [{ exerciseId, sets }] }) as unknown as Session;
+  const line: Prescription = {
+    id: 'sixes',
+    exerciseId: 'bp',
+    sets: 3,
+    reps: { kind: 'fixed', n: 6 },
+    load: { kind: 'ofSingle', percent: 82, roundTo: 5 },
+    tag: 'working',
+  };
+  const wednesday = { athleteId: 'a', date: '2027-01-13' };
+  const from = (sessions: Session[], items: Prescription[] = [line]) =>
+    earlierSingle('sixes', items, sessions, wednesday);
+
+  it('is the newest single of the exercise in the 7 days before, with its date', () => {
+    const friday = session('2027-01-08', [single({ load: lb(230) })]);
+    const monday = session('2027-01-11', [single()]);
+    expect(from([monday, friday])).toEqual({ ...lb(225), date: '2027-01-11' });
+    expect(from([friday])).toEqual({ ...lb(230), date: '2027-01-08' });
+    expect(from([session('2027-01-06', [single()])])).toMatchObject({ date: '2027-01-06' });
+  });
+
+  it('leaves out older, same-day and later ones, other exercises, athletes and warm-ups', () => {
+    expect(
+      from([
+        session('2027-01-05', [single()]),
+        session('2027-01-13', [single()]),
+        session('2027-01-15', [single()]),
+        session('2027-01-11', [single()], 'b'),
+        session('2027-01-11', [single()], 'a', 'tempo'),
+        session('2027-01-11', [single({ tag: 'last-warm-up' }), single({ reps: 4 })]),
+      ]),
+    ).toBeNull();
+  });
+
+  it('does not reach past a newer single that was missed', () => {
+    const friday = session('2027-01-08', [single()]);
+    const missed = single({ reps: 0, made: false });
+    expect(from([friday, session('2027-01-11', [missed])])).toBe('missed-earlier');
+    // A made single before the miss still counts.
+    expect(from([friday, session('2027-01-11', [single(), missed])])).toMatchObject(lb(225));
+  });
+
+  it('is for days planned without their own single only', () => {
+    const top: Prescription = {
+      id: 'top',
+      exerciseId: 'bp',
+      sets: 1,
+      reps: { kind: 'fixed', n: 1 },
+      load: { kind: 'open' },
+      tag: 'top',
+    };
+    const monday = [session('2027-01-11', [single()])];
+    expect(from(monday, [top, line])).toBeNull();
+    // A last warm-up, another exercise's single or one planned after it isn't its own.
+    expect(from(monday, [{ ...top, tag: 'last-warm-up' }, line])).not.toBeNull();
+    expect(from(monday, [{ ...top, exerciseId: 'sq' }, line, top])).not.toBeNull();
+    expect(earlierSingle('gone', [line], monday, wednesday)).toBeNull();
   });
 });

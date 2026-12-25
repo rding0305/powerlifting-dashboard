@@ -286,6 +286,14 @@ describe('weekCompliance', () => {
     // 85% of 225 is 190; 195 was lifted.
     expect(diff([single, backOffs])).toBeCloseTo(5 * KG_PER_LB, 2);
     expect(diff([backOffs])).toBeNull();
+    // With no single planned that day, the week's earlier one counts.
+    const monday = session('2026-11-21', [single]);
+    const wednesday = session('2026-11-23', [backOffs], {
+      planned: { blockId: 'b1', week: 1, day: 1 },
+    });
+    expect(
+      weekCompliance('b1', planned, 1, [monday, wednesday]).prescriptions[0]?.loadDiffKg,
+    ).toBeCloseTo(5 * KG_PER_LB, 2);
   });
 
   it('counts logged and missed days and sets against the prescription', () => {

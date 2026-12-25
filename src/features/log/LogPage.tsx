@@ -38,6 +38,7 @@ import {
   type Draft,
   type DraftEntry,
   type DraftSet,
+  type EarlierSingleFor,
 } from '../../lib/logDraft';
 import { platesPerSide, type Plate } from '../../lib/plates';
 import {
@@ -60,7 +61,7 @@ import {
 } from '../../lib/speedGuide';
 import type { Weight } from '../../lib/commonSchemas';
 import { MIN_ESTIMATE_RPE } from '../../lib/e1rm';
-import { suggestSingle, targetRpe, type OfSingleLoad } from '../../lib/singleLoad';
+import { earlierSingle, suggestSingle, targetRpe, type OfSingleLoad } from '../../lib/singleLoad';
 import { toKg } from '../../lib/units';
 import { heaviestWorking } from '../../lib/stepLoad';
 import { lastTime, prescriptionText, setsText, type PlannedRef } from '../../lib/today';
@@ -184,6 +185,16 @@ export function LogPage() {
     ? draftFromSession(editing.id, editing.data, unit)
     : draftFromPlan(athlete.id, date, ref, unit, lastGear, stepBase);
   const key = draftStorageKey(initial);
+  // A day planned without its own single takes its % from the week's last one.
+  const earlier: EarlierSingleFor = (entry) =>
+    ref && entry.prescriptionId
+      ? earlierSingle(
+          entry.prescriptionId,
+          ref.day.items,
+          data.sessions.map((s) => s.data),
+          { athleteId: athlete.id, date },
+        )
+      : null;
   return (
     <LogEditor
       key={key}
@@ -201,7 +212,9 @@ export function LogPage() {
           unit,
           stepBase,
         ),
+        earlier,
       )}
+      earlier={earlier}
       athleteName={athlete.data.name}
       unit={unit}
       timedRep={athlete.data.timedRep}
@@ -215,6 +228,7 @@ export function LogPage() {
 function LogEditor({
   storageKey,
   initial,
+  earlier,
   athleteName,
   unit,
   timedRep,
@@ -222,6 +236,8 @@ function LogEditor({
 }: {
   storageKey: string;
   initial: Draft;
+  /** The single a line counts from on a day planned without its own. */
+  earlier: EarlierSingleFor;
   athleteName: string;
   unit: 'lb' | 'kg';
   timedRep: Athlete['timedRep'];
@@ -318,7 +334,7 @@ function LogEditor({
     // A change built from an earlier render keeps the session id a save has made since.
     const withId =
       prev.sessionId && !next.sessionId ? { ...next, sessionId: prev.sessionId } : next;
-    keep({ ...followSingle(withId), unsaved: true });
+    keep({ ...followSingle(withId, earlier), unsaved: true });
     // A set just marked done saves now; typing waits for a pause.
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(
@@ -597,7 +613,7 @@ function LogEditor({
           .flatMap((e) => timedSingles(e.sets))}
         step={inGroup ? stepName(entry) : null}
         tip={tipFor(entry)}
-        single={singleFor(draft, entry)}
+        single={singleFor(draft, entry, earlier)}
         onChange={(fn) => {
           updateEntry(entry.key, fn);
         }}
@@ -908,13 +924,19 @@ function stepName(entry: DraftEntry): string {
   return 'Sets';
 }
 
-/** Where a back-off weight comes from: today's single, and the rounding. */
+/** Where a back-off weight comes from: which single, and the rounding. */
 function backOffHint(single: ReturnType<typeof singleFor>, load: OfSingleLoad): string {
-  if (single === 'none') return 'No single above this, so choose this weight yourself.';
+  if (single === 'none') return 'No single to count from, so choose this weight yourself.';
   if (single === 'missed') return 'Today’s single was missed, so choose this weight yourself.';
+  if (single === 'missed-earlier')
+    return 'The last single was missed, so choose this weight yourself.';
   if (!single) return 'Fills in from today’s single once it’s done.';
   const exact = Math.round(single.value * load.percent) / 100;
-  return `${String(load.percent)}% of today’s ${weightText(single)} single is ${String(exact)}, to the nearest ${String(load.roundTo)}.`;
+  const which =
+    'date' in single
+      ? `the ${weightText(single)} single from ${formatDay(single.date)}`
+      : `today’s ${weightText(single)} single`;
+  return `${String(load.percent)}% of ${which} is ${String(exact)}, to the nearest ${String(load.roundTo)}.`;
 }
 
 /** One exercise done as a last warm-up, a single and back-offs: named once, its steps in order. */

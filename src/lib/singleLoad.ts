@@ -3,13 +3,16 @@
  * back-offs at a share of the single actually lifted that day.
  *
  * - `backOffWeight` turns the single into the back-off weight, rounded to 2.5 or 5.
+ * - `earlierSingle` finds the single for a day planned without one (Wednesday's bench off
+ *   Monday's single).
  * - `suggestSingle` suggests the single from the last warm-up. The RPE chart sets it and rep time
  *   may move it by 5 lb at most: on the coach's own singles RPE alone came much closer than speed
  *   alone. It is only ever a suggestion; the athlete taps to use it.
  */
 import type { Unit, Weight } from './commonSchemas.js';
+import { addDays } from './days.js';
 import { chartPercent, MIN_ESTIMATE_RPE } from './e1rm.js';
-import type { PlannedLoad, Prescription, SetTag } from './schemas.js';
+import type { PlannedLoad, Prescription, Session, SetTag } from './schemas.js';
 import { expectedTime, usualLine, type Rated, type UsualLine } from './speedGuide.js';
 import { fromKg, KG_PER_LB, toKg } from './units.js';
 
@@ -66,6 +69,48 @@ export const singleTag = (tag: SetTag) =>
 /** The last single made among sets in order (warm-ups and back-offs don't count), or null. */
 export function lastSingle(sets: readonly SetLike[]): Weight | null {
   return sets.findLast((s) => s.made && s.reps === 1 && s.load && singleTag(s.tag))?.load ?? null;
+}
+
+/** How far back a day planned without its own single looks for one. */
+const EARLIER_SINGLE_DAYS = 7;
+
+/** A single from an earlier day; `missed-earlier` when the newest try at one was missed. */
+export type EarlierSingle = (Weight & { date: string }) | 'missed-earlier' | null;
+
+/**
+ * The single a line counts from when its day has none planned above it: the newest one of that
+ * exercise the athlete made in the 7 days before `on.date`. Null when the day plans its own
+ * single (one skipped or taken off that day isn't replaced), or there is none.
+ */
+export function earlierSingle(
+  lineId: string,
+  items: readonly Prescription[],
+  sessions: readonly Session[],
+  on: { athleteId: string; date: string },
+): EarlierSingle {
+  const at = items.findIndex((p) => p.id === lineId);
+  const line = items[at];
+  if (!line) return null;
+  const isSingle = (p: Prescription) =>
+    p.exerciseId === line.exerciseId &&
+    singleTag(p.tag) &&
+    (p.reps.kind === 'fixed'
+      ? p.reps.n === 1
+      : p.reps.kind === 'perSet' && p.reps.each.includes(1));
+  if (items.slice(0, at).some(isSingle)) return null;
+
+  const since = addDays(on.date, -EARLIER_SINGLE_DAYS);
+  const recent = sessions
+    .filter((s) => s.athleteId === on.athleteId && s.date >= since && s.date < on.date)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  for (const s of recent) {
+    const sets = s.entries.filter((e) => e.exerciseId === line.exerciseId).flatMap((e) => e.sets);
+    const made = lastSingle(sets);
+    if (made) return { ...made, date: s.date };
+    // A missed single is 0 reps.
+    if (sets.some((x) => !x.made && x.reps === 0 && singleTag(x.tag))) return 'missed-earlier';
+  }
+  return null;
 }
 
 /** The RPE a planned single aims for: the middle of its range, to the half point below. */
